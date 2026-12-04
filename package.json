@@ -1,0 +1,74 @@
+{
+  "name": "dsh-sansheng-libu",
+  "version": "1.0.0",
+  "description": "三省六部多智能体项目治理与 PMP 看板：中书省拟制、门下省审议、尚书省统筹、六部执行，含语音输入、附件上传、对话历史与 PMI 知识库",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "project-management",
+    "pmp",
+    "multi-agent",
+    "knowledge-base",
+    "governance"
+  ],
+  "author": "城知科技-AI工作坊",
+  "license": "MIT",
+  "icon": "./icon.svg",
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.2-rc.5"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "src",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "NOTICE.md",
+    "LICENSE",
+    "skills",
+    "knowledge",
+    "assets",
+    "docs"
+  ],
+  "scripts": {
+    "test": "node --test tests/sansheng-liubu/*.test.mjs",
+    "check": "node --check index.js && node --check client.js && node --check src/*.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jasonbenw/dsh-sansheng-libu.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jasonbenw/dsh-sansheng-libu/issues"
+  },
+  "homepage": "https://github.com/jasonbenw/dsh-sansheng-libu#readme",
+  "publishConfig": {
+    "access": "public"
+  }
+}

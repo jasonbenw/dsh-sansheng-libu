@@ -1,0 +1,179 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none" role="img" aria-label="三省六部框架的旨意看板与临朝议事入口">
+  <rect width="640" height="300" fill="#170507"/>
+  <rect x="0" y="0" width="640" height="44" fill="#1f0a0c"/>
+  <rect x="0" y="43" width="640" height="1" fill="#4a2a2c"/>
+
+  <!-- 标题条：印章 + 标题（文字用 path 化过的方块代替，避免字体依赖） -->
+  <g transform="translate(18 10)">
+    <rect x="0" y="2" width="22" height="22" rx="3" fill="#342a28"/>
+    <rect x="3" y="5" width="16" height="16" rx="2" fill="none" stroke="#f3ef9f" stroke-width="1.2"/>
+    <path d="M7 9h8M7 13h8M7 17h8M11 7v12" stroke="#f3ef9f" stroke-width="1.2" stroke-linecap="round"/>
+  </g>
+  <g fill="#e8c98a">
+    <rect x="52" y="13" width="7" height="18" rx="1.5"/>
+    <rect x="64" y="13" width="7" height="18" rx="1.5"/>
+    <rect x="76" y="13" width="7" height="18" rx="1.5"/>
+    <rect x="88" y="13" width="7" height="18" rx="1.5"/>
+    <rect x="106" y="13" width="7" height="18" rx="1.5"/>
+    <rect x="118" y="13" width="7" height="18" rx="1.5"/>
+  </g>
+  <g fill="#8a6a5c">
+    <rect x="142" y="18" width="4" height="13" rx="1.5"/>
+    <rect x="151" y="18" width="4" height="13" rx="1.5"/>
+    <rect x="160" y="18" width="4" height="13" rx="1.5"/>
+    <rect x="169" y="18" width="4" height="13" rx="1.5"/>
+    <rect x="178" y="18" width="4" height="13" rx="1.5"/>
+    <rect x="187" y="18" width="4" height="13" rx="1.5"/>
+    <rect x="196" y="18" width="4" height="13" rx="1.5"/>
+    <rect x="205" y="18" width="4" height="13" rx="1.5"/>
+  </g>
+
+  <!-- 三省六部流程条 -->
+  <g transform="translate(18 62)">
+    <g fill="#2a0e10" stroke="#4a2a2c">
+      <rect x="0" y="0" width="84" height="34" rx="8"/>
+      <rect x="96" y="0" width="84" height="34" rx="8"/>
+      <rect x="192" y="0" width="84" height="34" rx="8"/>
+      <rect x="288" y="0" width="84" height="34" rx="8"/>
+      <rect x="384" y="0" width="84" height="34" rx="8"/>
+      <rect x="480" y="0" width="84" height="34" rx="8"/>
+    </g>
+    <g fill="#e8c98a">
+      <rect x="14" y="8" width="10" height="10" rx="2"/>
+      <rect x="110" y="8" width="10" height="10" rx="2"/>
+      <rect x="206" y="8" width="10" height="10" rx="2"/>
+      <rect x="302" y="8" width="10" height="10" rx="2"/>
+      <rect x="398" y="8" width="10" height="10" rx="2"/>
+      <rect x="494" y="8" width="10" height="10" rx="2"/>
+    </g>
+    <g fill="#9b7c6b">
+      <rect x="14" y="23" width="26" height="4" rx="2"/>
+      <rect x="110" y="23" width="26" height="4" rx="2"/>
+      <rect x="206" y="23" width="26" height="4" rx="2"/>
+      <rect x="302" y="23" width="26" height="4" rx="2"/>
+      <rect x="398" y="23" width="26" height="4" rx="2"/>
+      <rect x="494" y="23" width="26" height="4" rx="2"/>
+    </g>
+    <g stroke="#6b4448" stroke-width="1.6" stroke-linecap="round">
+      <path d="M86 17h8M182 17h8M278 17h8M374 17h8M470 17h8"/>
+    </g>
+  </g>
+
+  <!-- 左侧：旨意看板 -->
+  <g transform="translate(18 118)">
+    <rect x="0" y="0" width="286" height="164" rx="10" fill="#20090b" stroke="#4a2a2c"/>
+    <g fill="#e8c98a">
+      <rect x="12" y="12" width="46" height="6" rx="3"/>
+    </g>
+    <g fill="#6b4448">
+      <rect x="64" y="13" width="26" height="4" rx="2"/>
+      <rect x="94" y="13" width="18" height="4" rx="2"/>
+    </g>
+
+    <!-- 看板列 -->
+    <g transform="translate(12 30)">
+      <g fill="#2a0e10" stroke="#4a2a2c">
+        <rect x="0" y="0" width="62" height="122" rx="8"/>
+        <rect x="70" y="0" width="62" height="122" rx="8"/>
+        <rect x="140" y="0" width="62" height="122" rx="8"/>
+        <rect x="210" y="0" width="52" height="122" rx="8"/>
+      </g>
+      <g fill="#8a6a5c">
+        <rect x="8" y="8" width="20" height="4" rx="2"/>
+        <rect x="78" y="8" width="20" height="4" rx="2"/>
+        <rect x="148" y="8" width="20" height="4" rx="2"/>
+        <rect x="218" y="8" width="20" height="4" rx="2"/>
+      </g>
+      <!-- 卡片 -->
+      <g fill="#2c1113" stroke="#5c3639">
+        <rect x="6" y="20" width="50" height="30" rx="6"/>
+        <rect x="76" y="20" width="50" height="30" rx="6"/>
+        <rect x="146" y="20" width="50" height="30" rx="6"/>
+        <rect x="216" y="20" width="40" height="30" rx="6"/>
+      </g>
+      <g fill="#a8877a">
+        <rect x="11" y="27" width="32" height="4" rx="2"/>
+        <rect x="81" y="27" width="28" height="4" rx="2"/>
+        <rect x="151" y="27" width="34" height="4" rx="2"/>
+        <rect x="221" y="27" width="26" height="4" rx="2"/>
+        <rect x="11" y="36" width="22" height="3" rx="1.5"/>
+        <rect x="81" y="36" width="20" height="3" rx="1.5"/>
+        <rect x="151" y="36" width="24" height="3" rx="1.5"/>
+        <rect x="221" y="36" width="18" height="3" rx="1.5"/>
+      </g>
+      <g fill="#2c1113" stroke="#5c3639">
+        <rect x="6" y="58" width="50" height="30" rx="6"/>
+        <rect x="76" y="58" width="50" height="30" rx="6"/>
+        <rect x="146" y="58" width="50" height="30" rx="6"/>
+      </g>
+      <g fill="#a8877a">
+        <rect x="11" y="65" width="28" height="4" rx="2"/>
+        <rect x="81" y="65" width="32" height="4" rx="2"/>
+        <rect x="151" y="65" width="26" height="4" rx="2"/>
+        <rect x="11" y="74" width="20" height="3" rx="1.5"/>
+        <rect x="81" y="74" width="24" height="3" rx="1.5"/>
+        <rect x="151" y="74" width="30" height="3" rx="1.5"/>
+      </g>
+      <!-- 进度条 -->
+      <g fill="#4a2a2c">
+        <rect x="11" y="96" width="40" height="3" rx="1.5"/>
+        <rect x="81" y="96" width="40" height="3" rx="1.5"/>
+        <rect x="151" y="96" width="40" height="3" rx="1.5"/>
+      </g>
+      <g fill="#7a9a62">
+        <rect x="11" y="96" width="24" height="3" rx="1.5"/>
+        <rect x="81" y="96" width="32" height="3" rx="1.5"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- 右侧：临朝议事 + 项目经理面板 -->
+  <g transform="translate(320 118)">
+    <rect x="0" y="0" width="302" height="78" rx="10" fill="#20090b" stroke="#4a2a2c"/>
+    <g fill="#e8c98a">
+      <rect x="12" y="12" width="34" height="6" rx="3"/>
+    </g>
+    <g fill="#6b4448">
+      <rect x="52" y="13" width="30" height="4" rx="2"/>
+    </g>
+    <g fill="#2c1113" stroke="#5c3639">
+      <rect x="12" y="28" width="278" height="24" rx="8"/>
+    </g>
+    <g fill="#a8877a">
+      <rect x="24" y="37" width="140" height="5" rx="2.5"/>
+    </g>
+    <g fill="#4a2a2c">
+      <rect x="12" y="58" width="34" height="12" rx="6"/>
+      <rect x="52" y="58" width="34" height="12" rx="6"/>
+    </g>
+    <g fill="#e8c98a">
+      <rect x="20" y="62" width="18" height="4" rx="2"/>
+      <rect x="60" y="62" width="18" height="4" rx="2"/>
+    </g>
+
+    <!-- 项目经理：准奏 / 封驳 -->
+    <rect x="0" y="88" width="302" height="76" rx="10" fill="#20090b" stroke="#4a2a2c"/>
+    <g fill="#e8c98a">
+      <rect x="12" y="100" width="40" height="6" rx="3"/>
+    </g>
+    <g fill="#6b4448">
+      <rect x="58" y="101" width="36" height="4" rx="2"/>
+    </g>
+    <g fill="#2a1410" stroke="#7a9a62">
+      <rect x="12" y="116" width="84" height="24" rx="7"/>
+    </g>
+    <g fill="#2a1410" stroke="#9a5a4a">
+      <rect x="104" y="116" width="84" height="24" rx="7"/>
+    </g>
+    <g fill="#7a9a62">
+      <rect x="24" y="125" width="40" height="6" rx="3"/>
+    </g>
+    <g fill="#9a5a4a">
+      <rect x="116" y="125" width="40" height="6" rx="3"/>
+    </g>
+    <g fill="#6b4448">
+      <rect x="200" y="118" width="90" height="4" rx="2"/>
+      <rect x="200" y="130" width="66" height="4" rx="2"/>
+    </g>
+  </g>
+</svg>
