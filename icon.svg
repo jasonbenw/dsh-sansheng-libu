@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img" aria-label="三省六部框架">
+  <!-- 玉玺：深褐印体 + 金黄篆字 -->
+  <g>
+    <rect x="7.5" y="9.5" width="21" height="21" rx="2.6" fill="#342a28"/>
+    <rect x="9.4" y="11.4" width="17.2" height="17.2" rx="1.6" fill="none" stroke="#f3ef9f" stroke-width="1.15" opacity="0.92"/>
+    <!-- 篆字笔画：四字田字格 + 中心竖画 -->
+    <g stroke="#f3ef9f" stroke-width="1.15" stroke-linecap="round" opacity="0.92">
+      <path d="M13.2 14.6h9.6M13.2 20h9.6M13.2 25.4h9.6"/>
+      <path d="M18 12.8v15.2"/>
+    </g>
+    <!-- 螭钮 -->
+    <path d="M13.4 9.4c.2-1.9 1.4-3.2 2.9-3.9.4-1.3 1.6-2.1 2.9-1.9 1.2-.2 2.4.5 2.9 1.7 1.6.6 2.9 2 3.2 4.1" fill="#342a28" stroke="#342a28" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M16.1 6.2c.7-.5 1.7-.4 2.3.2" stroke="#f3ef9f" stroke-width="1.05" stroke-linecap="round" opacity="0.92"/>
+    <!-- 底座 -->
+    <path d="M6.4 30.6h23.2" stroke="#342a28" stroke-width="1.7" stroke-linecap="round"/>
+  </g>
+</svg>

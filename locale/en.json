@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Three Departments and Six Ministries",
+    "description": "A PMP-oriented multi-agent project workspace for planning, independent review, controlled execution, acceptance, risks, changes and audit. Open the left sidebar to manage projects and kanban cards, and configure each ministry's account-provided model, prompt and skills. Dispatch creates real DSH sessions and may consume model usage. Project data is stored locally in the DSH data directory; disabling the plugin removes its UI and API but retains the ledger."
+  },
+  "shared": { "entry": { "label": "三省六部框架" } }
+}

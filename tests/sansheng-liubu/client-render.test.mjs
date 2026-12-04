@@ -1,0 +1,220 @@
+// 前端真实渲染测试：React 18 + jsdom，渲染 client.js 的 AppPage，检查真实 DOM
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { JSDOM } from '../vendor/node_modules/jsdom/lib/api.js'
+import React from '../vendor/node_modules/react/index.js'
+import * as ReactDOMClient from '../vendor/node_modules/react-dom/client.js'
+
+const PLUGIN = fileURLToPath(new URL('../../client.js', import.meta.url))
+const source = readFileSync(PLUGIN, 'utf8')
+
+const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+  url: 'http://127.0.0.1:61970/',
+  pretendToBeVisual: true,
+})
+const { window } = dom
+
+// React 18 需要这些全局
+global.window = window
+global.document = window.document
+Object.defineProperty(global, 'navigator', { value: window.navigator, configurable: true })
+global.HTMLElement = window.HTMLElement
+global.Element = window.Element
+global.Node = window.Node
+global.Event = window.Event
+global.MouseEvent = window.MouseEvent
+global.KeyboardEvent = window.KeyboardEvent
+global.getComputedStyle = window.getComputedStyle.bind(window)
+global.requestAnimationFrame = window.requestAnimationFrame?.bind(window) ?? (fn => setTimeout(fn, 16))
+global.cancelAnimationFrame = window.clearTimeout?.bind(window)
+global.IS_REACT_ACT_ENVIRONMENT = true
+
+const MOCK_STATE = {
+  schema: 3,
+  revision: 5,
+  config: {
+    roles: Object.fromEntries(
+      ['chengxiang', 'zhongshu', 'menxia', 'shangshu', 'libu_hr', 'hubu', 'libu', 'bingbu', 'xingbu', 'gongbu']
+        .map(id => [id, { provider: 'bionic', model: 'qwen/qwen3.5-9b', prompt: '角色提示词', preset: 'standard', enabled: true, skills: ['pmp-charter'] }]),
+    ),
+    concurrency: 2,
+    theme: 'qianqing',
+    chatMode: 'fast',
+    fastNoThinking: true,
+  },
+  projects: [{
+    id: 'p1', code: 'PRJ-000001', title: '测试项目', manager: '项目经理',
+    phase: 'executing', status: 'active', budget: 100, actualCost: 10,
+    objective: '测试目标内容足够长以通过门禁', scope: '测试范围内容足够长', outOfScope: '不做财务总账',
+    acceptance: '可验证验收标准内容描述', startDate: '2026-01-01', endDate: '2026-12-31',
+    milestones: [{ id: 'm1', name: '上线', date: '2026-12-01' }],
+    review: { status: 'approved' }, risks: [], changes: [],
+    history: [], createdAt: Date.now(), updatedAt: Date.now(),
+  }],
+  tasks: [{
+    id: 'task-abc12345', projectId: 'p1', title: '测试工作包', description: '任务说明内容',
+    acceptance: '验收标准内容', department: 'bingbu', domain: '整合', status: 'working',
+    priority: 'normal', dueDate: '2026-12-01', estimate: 0, dependencies: [],
+    result: '', deliverables: [], comments: [], dispatch: null, blocked: null,
+    createdAt: Date.now(), updatedAt: Date.now(), history: [],
+  }],
+  audit: [], chats: [],
+}
+
+const fetchLog = []
+global.fetch = async (url) => {
+  fetchLog.push(String(url))
+  const body = {
+    ok: true,
+    state: MOCK_STATE,
+    phases: [], statuses: [], roles: [], pmi: [],
+    models: [
+      { provider: 'bionic', id: 'qwen/qwen3.5-9b', name: 'Qwen 3.5 9B', local: true },
+      { provider: 'bionic', id: 'google/gemma-4-12b', name: 'Gemma 4 12B', local: true },
+      { provider: 'our-free-model', id: 'mistralai/mistral-large-4-1t-a52b', name: 'Mistral Large', local: false },
+    ],
+    skills: [{ name: 'pmp-charter', description: '章程技能' }],
+  }
+  if (String(url).includes('/pmi/search')) {
+    body.result = { count: 1, results: [{ id: 'domains/cost', title: '成本管理', summary: '摘要', category: 'domains', snippets: ['片段'] }], categories: [{ dir: 'domains', label: '十大知识领域', count: 8 }], total: 17 }
+  }
+  if (String(url).includes('/pmi/get')) {
+    body.result = { id: 'domains/cost', title: '成本管理', summary: '摘要', body: '正文内容' }
+  }
+  return { ok: true, status: 200, json: async () => body }
+}
+global.setInterval = () => 0
+global.clearInterval = () => {}
+window.setInterval = global.setInterval
+window.clearInterval = global.clearInterval
+
+let registered = null
+window.__ModuleLoader__ = { load: (def) => { registered = def } }
+
+const ctx = new Function('window', 'document', 'require', source)
+ctx(window, window.document, (name) => {
+  if (name === 'react') return React
+  return {}
+})
+
+if (registered === null) {
+  console.log('❌ 插件未调用 __ModuleLoader__.load')
+  process.exit(1)
+}
+
+const client = registered.factory((name) => (name === 'react' ? React : {}))
+
+let appPage = null
+const fakeCtx = {
+  locale: { register: () => () => {}, bind: () => (key) => key },
+  slots: {
+    inject: (slot, fn) => { fn(); return () => {} },
+    register: (...args) => {
+      const meta = args[0] ?? {}
+      const def = args.find(a => typeof a === 'function')
+      if (def !== undefined && meta.name === 'main') appPage = def
+      return () => {}
+    },
+  },
+  effect: (fn) => fn(),
+}
+client.apply(fakeCtx)
+
+if (appPage === null) {
+  console.log('❌ 未捕获到 AppPage')
+  process.exit(1)
+}
+
+const container = window.document.getElementById('root')
+const root = ReactDOMClient.createRoot(container)
+const act = React.act ?? ReactDOMClient.act
+
+await act(async () => {
+  root.render(React.createElement(appPage, {}))
+})
+await act(async () => {
+  await new Promise(resolve => setTimeout(resolve, 300))
+})
+
+const text = container.textContent ?? ''
+
+const results = []
+const check = (cond, label) => results.push([cond, label])
+
+console.log('fetch 调用:', JSON.stringify(fetchLog))
+console.log('')
+console.log('=== 渲染文本（前 500 字）===')
+console.log(text.slice(0, 500).replace(/\s+/g, ' '))
+console.log('')
+
+check(text.includes('旨意看板'), '主页面渲染：旨意看板标签')
+check(text.includes('临朝议事'), '主页面含「临朝议事」按钮')
+check(text.includes('PMI 知识库'), '标签名已改为「PMI 知识库」')
+check(text.includes('测试项目'), '项目数据已渲染')
+check(text.includes('测试工作包'), '工作包卡片已渲染')
+
+const chatButton = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('临朝议事'))
+check(chatButton !== undefined, '找到「临朝议事」按钮')
+if (chatButton !== undefined) {
+  await act(async () => { chatButton.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)) })
+  const chatText = container.textContent ?? ''
+  check(chatText.includes('🎙️ 语音'), 'ChatDrawer 渲染出「🎙️ 语音」按钮')
+  check(chatText.includes('📎 附件'), 'ChatDrawer 渲染出「📎 附件」按钮')
+  check(chatText.includes('快速') && chatText.includes('慢速'), 'ChatDrawer 渲染出快速/慢速模式')
+  check(chatText.includes('已关闭思考'), '快速模式提示显示已关闭思考')
+  check(container.querySelector('.sh-chat-history') === null, '历史面板默认收起')
+  const historyBtn = [...container.querySelectorAll('button')].find(b => b.textContent?.trim() === '🕘')
+  check(historyBtn !== undefined, '渲染出历史会话入口按钮')
+  if (historyBtn !== undefined) {
+    await act(async () => { historyBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+    check(container.querySelector('.sh-chat-history') !== null, '点击后展开历史会话面板')
+  }
+}
+
+const taskCard = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('测试工作包'))
+check(taskCard !== undefined, '找到工作包卡片')
+if (taskCard !== undefined) {
+  await act(async () => { taskCard.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)) })
+  const drawerText = container.textContent ?? ''
+  check(drawerText.includes('登记新交付物'), 'TaskDrawer 渲染出「登记新交付物」')
+  check(drawerText.includes('选择文件'), 'TaskDrawer 渲染出「选择文件」按钮')
+  check(container.querySelector('.sh-upload') !== null, 'FileUpload 渲染出 .sh-upload 拖拽区')
+}
+
+const pmiTab = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('PMI 知识库'))
+check(pmiTab !== undefined, '找到「PMI 知识库」标签')
+if (pmiTab !== undefined) {
+  await act(async () => { pmiTab.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+  const pmiText = container.textContent ?? ''
+  check(pmiText.includes('十大知识领域'), '知识库分类树已渲染')
+  check(pmiText.includes('成本管理'), '检索结果已渲染')
+  check(container.querySelector('.sh-kb-layout') !== null, '知识库布局 .sh-kb-layout 已渲染')
+}
+
+const rolesTab = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('官员配置'))
+if (rolesTab !== undefined) {
+  await act(async () => { rolesTab.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)) })
+  const rolesText = container.textContent ?? ''
+  check(rolesText.includes('全部用本机模型'), '角色页渲染出「全部用本机模型」按钮')
+  check(rolesText.includes('本机推理'), '角色页显示本机推理徽标')
+  check(rolesText.includes('快速模式关闭思考'), '角色页渲染出「快速模式关闭思考」开关')
+  check(rolesText.includes('本机推理'), '角色页显示「本机推理」徽标')
+  check(rolesText.includes('探测本机模型'), '角色页渲染出「探测本机模型」按钮')
+  check(rolesText.includes('0.25 秒/token'), '角色页说明本机模型速度')
+  check(rolesText.includes('优化本机模型'), '角色页渲染出「优化本机模型」按钮')
+}
+
+console.log('')
+let failed = 0
+for (const [ok, label] of results) {
+  console.log((ok ? '✅ ' : '❌ ') + label)
+  if (!ok) failed++
+}
+console.log('')
+console.log(failed === 0 ? `全部 ${results.length} 项通过` : `${failed}/${results.length} 项失败`)
+process.exit(failed === 0 ? 0 : 1)
