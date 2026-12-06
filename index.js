@@ -1,0 +1,1240 @@
+/**
+ * 三省六部框架 — DSH 宿主层。
+ * 提供项目台账、PMP 门禁、审批审计、模型枚举、真实子智能体派单与模型可调用工具。
+ */
+import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  DEFAULT_LOCAL_MODEL, DEFAULT_LOCAL_PROVIDER, DEFAULT_ROLES, PHASES, PMI_KNOWLEDGE, PMP_DOMAINS, STATUSES, auditEvent, clean, history, id,
+  makeTask, number, phaseOf, projectById, publicState, readiness, roleOf, taskById,
+  transition, validateRoleConfig,
+} from './src/domain.js'
+import { ProjectStore } from './src/store.js'
+import { listAttachments, parseMultipart, readAttachment, removeAttachment, saveAttachment } from './src/attachments.js'
+import { getKnowledgeEntry, loadKnowledgeBase, searchKnowledge } from './src/knowledge.js'
+import { transcribeAudio } from './src/voice.js'
+import { probeLocalModels } from './src/local-models.js'
+import { createLocalGate, withLocalGate } from './src/local-gate.js'
+import { probeModel } from './src/local-direct-probe.js'
+import { chatDirect, supportsDirectChat } from './src/local-direct-chat.js'
+import { optimizeLocalModels, readLoadedInstances } from './src/local-model-config.js'
+
+// Engine B：编码编排引擎（丞相府 / 群臣市场 / 国库 / 史馆）
+import * as EngineB from './src/engine-b/index.mjs'
+import { UnifiedStore } from './src/unified-store.mjs'
+import { GitOps } from './src/gitops.mjs'
+
+export const name = 'sansheng-liubu'
+export const inject = ['tools', 'systemPrompt']
+
+const API_PREFIX = '/sansheng-api'
+const ROLE_IDS = new Set(DEFAULT_ROLES.map(role => role.id))
+const BUILTIN_SKILLS = ['pmp-charter', 'pmp-wbs', 'pmp-schedule', 'pmp-cost', 'pmp-quality', 'pmp-risk', 'voice-input']
+const ROUTE_FIELDS = {
+  '/project/create': ['title', 'objective', 'scope', 'outOfScope', 'acceptance', 'startDate', 'endDate', 'manager', 'budget', 'actualCost', 'stakeholders', 'milestones', 'plan'],
+  '/project/update': ['id', 'title', 'objective', 'scope', 'outOfScope', 'acceptance', 'startDate', 'endDate', 'manager', 'budget', 'actualCost', 'stakeholders', 'milestones', 'plan'],
+  '/project/review': ['id', 'decision', 'note', 'reviewer'],
+  '/risk/add': ['projectId', 'title', 'category', 'cause', 'event', 'impact', 'probability', 'response', 'owner', 'trigger', 'status'],
+  '/change/add': ['projectId', 'title', 'reason', 'type', 'impact', 'estimatedCost', 'requestedBy', 'status'],
+  '/task/create': ['projectId', 'title', 'description', 'acceptance', 'department', 'domain', 'priority', 'assignee', 'dueDate', 'estimate', 'dependencies'],
+  '/task/update': ['id', 'status', 'title', 'description', 'acceptance', 'department', 'domain', 'priority', 'assignee', 'dueDate', 'estimate', 'result', 'plannedStatus'],
+  '/task/deliverable': ['id', 'title', 'kind', 'content', 'ref', 'files'],
+  '/task/deliverable/remove-file': ['id', 'deliverableId', 'filePath', 'fileIndex'],
+  '/task/comment': ['id', 'body', 'author'],
+  '/task/block': ['id', 'reason'],
+  '/task/unblock': ['id', 'reason'],
+  '/task/dispatch': ['id', 'department'],
+  '/role/config': ['roles', 'concurrency', 'theme', 'chatMode', 'fastNoThinking'],
+  '/models/probe-and-apply': ['provider'],
+  '/models/optimize': ['contextLength'],
+  '/chat/send': ['message', 'mode', 'projectId', 'department', 'chatId', 'files'],
+  '/chat/history': ['chatId'],
+  '/chat/list': ['projectId'],
+  '/chat/delete': ['chatId'],
+  '/attachment/delete': ['relativePath'],
+  '/pmi/search': ['query', 'category', 'limit'],
+  '/pmi/get': ['id'],
+}
+
+function dshHome(...segments) {
+  const override = process.env.DSH_HOME
+  return join(override && override.length > 0 ? override : join(homedir(), '.dsh'), ...segments)
+}
+
+function sendJson(res, status, body) {
+  const payload = JSON.stringify(body)
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-length': Buffer.byteLength(payload),
+  })
+  res.end(payload)
+}
+
+async function readJson(req) {
+  const chunks = []
+  let bytes = 0
+  for await (const chunk of req) {
+    bytes += chunk.length
+    if (bytes > 1_000_000) throw new Error('请求内容过大')
+    chunks.push(chunk)
+  }
+  if (chunks.length === 0) return {}
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) }
+  catch { throw new Error('请求内容不是有效 JSON') }
+}
+
+/** 判断请求是否为 multipart（附件上传 / 语音转写）。 */
+function isMultipart(req) {
+  return /multipart\/form-data/i.test(req.headers?.['content-type'] ?? '')
+}
+
+function rejectUnknown(body, fields, label) {
+  const unknown = Object.keys(body ?? {}).filter(key => !fields.includes(key))
+  if (unknown.length > 0) throw new Error(`${label} 不接受字段：${unknown.join('、')}`)
+}
+
+function milestoneList(value) {
+  if (!Array.isArray(value)) return []
+  return value.slice(0, 100).map(item => ({
+    id: clean(item?.id, 80) || id('mile'),
+    name: clean(item?.name, 160),
+    date: clean(item?.date, 10),
+    status: clean(item?.status, 30) || 'pending',
+  })).filter(item => item.name !== '')
+}
+
+function stakeholderList(value) {
+  if (!Array.isArray(value)) return []
+  return value.slice(0, 200).map(item => clean(item, 120)).filter(item => item !== '')
+}
+
+function createProject(input) {
+  const title = clean(input.title, 160)
+  if (title.length < 2) throw new Error('项目名称至少需要 2 个字符')
+  const now = Date.now()
+  return {
+    id: id('project'), code: `PRJ-${String(now).slice(-6)}`, title,
+    objective: clean(input.objective, 4000), scope: clean(input.scope, 12000),
+    outOfScope: clean(input.outOfScope, 8000), acceptance: clean(input.acceptance, 8000),
+    startDate: clean(input.startDate, 10), endDate: clean(input.endDate, 10),
+    manager: clean(input.manager, 80), budget: number(input.budget), actualCost: number(input.actualCost),
+    stakeholders: stakeholderList(input.stakeholders), milestones: milestoneList(input.milestones),
+    plan: clean(input.plan, 30000), phase: 'initiating', status: 'active',
+    review: { status: 'pending', decision: '', note: '', reviewer: '', at: 0 },
+    risks: [], changes: [], createdAt: now, updatedAt: now,
+    history: [{ at: now, by: '项目经理', status: 'initiating', note: '项目立项入册' }],
+  }
+}
+
+function updateProject(project, input) {
+  const fields = ['title', 'objective', 'scope', 'outOfScope', 'acceptance', 'startDate', 'endDate', 'manager', 'plan']
+  for (const field of fields) if (input[field] !== undefined) project[field] = clean(input[field], field === 'plan' ? 30000 : 12000)
+  if (input.budget !== undefined) project.budget = number(input.budget)
+  if (input.actualCost !== undefined) project.actualCost = number(input.actualCost)
+  if (input.stakeholders !== undefined) project.stakeholders = stakeholderList(input.stakeholders)
+  if (input.milestones !== undefined) project.milestones = milestoneList(input.milestones)
+  project.updatedAt = Date.now()
+}
+
+function addRisk(project, input) {
+  const title = clean(input.title, 200)
+  if (title.length < 2) throw new Error('风险名称至少需要 2 个字符')
+  const probability = Math.round(number(input.probability, 1, 5))
+  const impact = Math.round(number(input.impact, 1, 5))
+  const risk = {
+    id: id('risk'), title, category: clean(input.category, 80) || '项目风险',
+    cause: clean(input.cause, 2000), event: clean(input.event, 2000), impact: clean(input.impact, 3000),
+    probability, impactScore: impact, score: probability * impact,
+    response: clean(input.response, 4000), owner: clean(input.owner, 100), trigger: clean(input.trigger, 2000),
+    status: clean(input.status, 30) || 'open', createdAt: Date.now(),
+  }
+  project.risks.unshift(risk)
+  project.updatedAt = Date.now()
+  return risk
+}
+
+function addChange(project, input) {
+  const title = clean(input.title, 200)
+  if (title.length < 2) throw new Error('变更名称至少需要 2 个字符')
+  const change = {
+    id: id('change'), title, reason: clean(input.reason, 4000),
+    type: clean(input.type, 80) || '范围', impact: clean(input.impact, 8000),
+    estimatedCost: number(input.estimatedCost), requestedBy: clean(input.requestedBy, 100),
+    status: clean(input.status, 30) || 'pending', createdAt: Date.now(), decidedAt: 0, decidedBy: '',
+  }
+  project.changes.unshift(change)
+  project.updatedAt = Date.now()
+  return change
+}
+
+function addDeliverable(task, input) {
+  const title = clean(input.title, 200)
+  const content = clean(input.content, 100000)
+  const files = Array.isArray(input.files)
+    ? input.files.slice(0, 20).map(file => ({
+      name: clean(file?.name, 200),
+      path: clean(file?.path, 500),
+      mime: clean(file?.mime, 100),
+      size: number(file?.size),
+    })).filter(file => file.name !== '' && file.path !== '')
+    : []
+  if (content.length < 2 && clean(input.ref, 1000).length < 2 && files.length === 0) throw new Error('请填写交付物正文、引用位置或上传附件')
+  const deliverable = {
+    id: id('deliverable'), title, kind: clean(input.kind, 80) || 'document',
+    content, ref: clean(input.ref, 1000), files, createdAt: Date.now(), author: '执行智能体',
+  }
+  task.deliverables.push(deliverable)
+  task.updatedAt = Date.now()
+  return deliverable
+}
+
+function addComment(task, input, author = '项目经理') {
+  const body = clean(input.body, 10000)
+  if (body.length < 2) throw new Error('评论内容至少需要 2 个字符')
+  const comment = { id: id('comment'), at: Date.now(), author: clean(input.author, 100) || author, body }
+  task.comments.push(comment)
+  task.updatedAt = Date.now()
+  return comment
+}
+
+function requirePhaseExecuting(project) {
+  if (project.phase !== 'executing' || project.review?.status !== 'approved') {
+    throw new Error('项目尚未准奏，不能派单执行；请先完成 PMP 门禁并由项目经理准奏')
+  }
+}
+
+function roleConfig(state, roleId) {
+  return state.config.roles?.[roleId] ?? state.config.roles?.[DEFAULT_ROLES[0].id]
+}
+
+function makeWorkOrder(task, project, role, config, skills) {
+  const skillText = skills.length === 0 ? '未配置额外技能。' : `可使用技能：${skills.join('、')}。需要时加载对应技能并遵循其说明。`
+  return [
+    `你是「${role.name}」，隶属三省六部项目治理框架，当前负责工作包「${task.title}」。`,
+    `项目：${project.title}（${project.code}）`,
+    `项目 ID：${project.id}`,
+    `任务 ID：${task.id}`,
+    `你的职责：${role.duty}`,
+    `角色提示词：${config.prompt || role.prompt}`,
+    `任务说明：${task.description || '按项目范围和验收标准执行。'}`,
+    `验收标准：${task.acceptance || project.acceptance}`,
+    `PMP 知识领域：${task.domain}`,
+    `计划基准：${project.plan || '尚无正式计划文本，必须先把缺口写入评论。'}`,
+    `里程碑：${project.milestones.map(item => `${item.name} (${item.date || '待定'})`).join('；') || '待确认'}`,
+    skillText,
+    '可用工具：sansheng_project_get（id 用上面的项目 ID）、sansheng_task_get、sansheng_task_update、sansheng_task_deliverable、sansheng_task_comment、sansheng_risk_add、sansheng_change_add。',
+    '执行要求：先用 sansheng_project_get 读取项目基准、用 sansheng_task_get 读取本任务；识别事实、假设和待确认项；完成后必须调用 sansheng_task_deliverable 登记至少一项真实交付物，调用 sansheng_task_update 写明结果并把状态推进到 review，最后调用 sansheng_task_comment 留下摘要与证据。不得自行准奏、验收或伪造测试/成本/审批事实。',
+  ].join('\n\n')
+}
+
+function parseSkillFile(name) {
+  const raw = readFileSync(new URL(`./skills/${name}/SKILL.md`, import.meta.url), 'utf8')
+  const frontmatter = /^---\n([\s\S]*?)\n---\n?/.exec(raw)
+  if (frontmatter === null) return { name, description: '', content: raw }
+  const description = /^description:\s*(.+)$/m.exec(frontmatter[1])?.[1]?.trim() ?? ''
+  return { name, description, content: raw.slice(frontmatter[0].length) }
+}
+
+function toolDefinition(name, description, properties, required, execute) {
+  return {
+    name,
+    description,
+    parameters: { type: 'object', properties, ...(required.length > 0 ? { required } : {}), additionalProperties: false },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
+    },
+    execute,
+  }
+}
+
+export function apply(ctx) {
+  const store = new ProjectStore(dshHome('sansheng-liubu.json'))
+  // Engine B：编码编排引擎实例（统一存储 / git 隔离 / 朝制 / 国库 / 史馆 / Wiki）
+  const engineDataRoot = dshHome('sansheng-data')
+  const unifiedStore = new UnifiedStore(engineDataRoot)
+  const gitOps = new GitOps(dshHome(''))
+  const i18nRegime = new EngineB.I18nRegime()
+  const treasury = EngineB.createTreasury(engineDataRoot)
+  const annals = EngineB.createAnnals(engineDataRoot)
+  const wiki = EngineB.createWiki(engineDataRoot)
+  const handles = new Map()
+  const attachmentsRoot = dshHome('sansheng-liubu-attachments')
+  const knowledgeRoot = fileURLToPath(new URL('./knowledge/', import.meta.url))
+  // 本机推理共用一条串行通道，避免探测与对话互相堵塞
+  const localGate = createLocalGate()
+  let knowledgeBase = null
+  let agentServices
+  let agentOffStatus
+
+  const audit = (draft, action, target, detail, by = '项目经理') => {
+    auditEvent(draft, { action, target, detail: clean(detail, 1000), by })
+  }
+
+  const mutate = (fn) => store.mutate(fn)
+
+  const createTask = (input, by = '项目经理', draft = undefined) => {
+    const state = draft ?? store.snapshot()
+    const project = projectById(state, clean(input.projectId, 80))
+    const title = clean(input.title, 160)
+    if (title.length < 2) throw new Error('任务名称至少需要 2 个字符')
+    const task = makeTask(input, project.id, by)
+    state.tasks.push(task)
+    history(task, by, 'backlog', '工作包登记入册')
+    audit(state, 'task.create', task.id, `${project.title} / ${task.title}`, by)
+    return task
+  }
+
+  const updateTask = (input, by = '执行智能体') => {
+    const state = store.snapshot()
+    const task = taskById(state, clean(input.id, 80))
+    const project = projectById(state, task.projectId)
+    if (input.title !== undefined) task.title = clean(input.title, 160)
+    if (input.description !== undefined) task.description = clean(input.description, 12000)
+    if (input.acceptance !== undefined) task.acceptance = clean(input.acceptance, 8000)
+    if (input.department !== undefined && ROLE_IDS.has(clean(input.department, 40))) task.department = clean(input.department, 40)
+    if (input.domain !== undefined && PMP_DOMAINS.includes(input.domain)) task.domain = input.domain
+    if (input.priority !== undefined && ['high', 'normal', 'low'].includes(input.priority)) task.priority = input.priority
+    if (input.assignee !== undefined) task.assignee = clean(input.assignee, 100)
+    if (input.dueDate !== undefined) task.dueDate = clean(input.dueDate, 10)
+    if (input.estimate !== undefined) task.estimate = number(input.estimate)
+    if (input.result !== undefined) task.result = clean(input.result, 100000)
+    if (input.status !== undefined) {
+      transition(project, task, input.status)
+      history(task, by, task.status, input.status === 'review' ? '提交回奏，等待项目经理验收' : '任务状态推进')
+    }
+    task.updatedAt = Date.now()
+    audit(state, 'task.update', task.id, `${task.title} → ${task.status}`, by)
+    return task
+  }
+
+  const deliver = (input, by = '执行智能体') => {
+    const state = store.snapshot()
+    const task = taskById(state, clean(input.id, 80))
+    const item = addDeliverable(task, input)
+    audit(state, 'task.deliverable', task.id, `${task.title} / ${item.title}`, by)
+    return item
+  }
+
+  const comment = (input, by = '项目经理') => {
+    const state = store.snapshot()
+    const task = taskById(state, clean(input.id, 80))
+    const item = addComment(task, input, by)
+    audit(state, 'task.comment', task.id, item.body, by)
+    return item
+  }
+
+  const blockTask = (input, by = '项目经理') => {
+    const state = store.snapshot()
+    const task = taskById(state, clean(input.id, 80))
+    const reason = clean(input.reason, 4000)
+    if (reason.length < 2) throw new Error('请填写阻塞原因')
+    task.blocked = { at: Date.now(), by, reason }
+    history(task, by, task.status, `阻塞：${reason}`)
+    audit(state, 'task.block', task.id, reason, by)
+    return task
+  }
+
+  const unblockTask = (input, by = '项目经理') => {
+    const state = store.snapshot()
+    const task = taskById(state, clean(input.id, 80))
+    task.blocked = null
+    history(task, by, task.status, clean(input.reason, 1000) || '解除阻塞')
+    audit(state, 'task.unblock', task.id, clean(input.reason, 1000) || '解除阻塞', by)
+    return task
+  }
+
+  const reviewProject = (input, by = '项目经理') => {
+    const state = store.snapshot()
+    const project = projectById(state, clean(input.id, 80))
+    const decision = clean(input.decision, 20)
+    if (!['approve', 'reject'].includes(decision)) throw new Error('审议结论必须是 approve 或 reject')
+    const note = clean(input.note, 10000)
+    if (decision === 'reject' && note.length < 4) throw new Error('封驳必须写明整改理由')
+    if (decision === 'approve') {
+      const gate = readiness(project)
+      if (!gate.ready) throw new Error(`PMP 门禁未通过：${gate.missing.map(row => row.label).join('、')}`)
+      if (clean(project.plan).length < 20) throw new Error('项目计划尚未形成，请先补齐可审议的计划')
+    }
+    project.review = { status: decision === 'approve' ? 'approved' : 'rejected', decision, note, reviewer: clean(input.reviewer, 100) || by, at: Date.now() }
+    project.phase = decision === 'approve' ? 'executing' : 'planning'
+    project.history.push({ at: Date.now(), by, status: project.phase, note: decision === 'approve' ? `准奏：${note || '通过 PMP 门禁'}` : `封驳：${note}` })
+    project.updatedAt = Date.now()
+    audit(state, `project.${decision}`, project.id, note || '项目经理批准', by)
+    return project
+  }
+
+  const configureRoles = (input, by = '项目经理') => {
+    const state = store.snapshot()
+    if (input.roles !== undefined) {
+      const patch = validateRoleConfig(input.roles)
+      for (const [roleId, value] of Object.entries(patch)) state.config.roles[roleId] = { ...state.config.roles[roleId], ...value }
+    }
+    if (input.concurrency !== undefined) state.config.concurrency = Math.round(number(input.concurrency, 1, 8))
+    if (input.theme !== undefined) state.config.theme = input.theme === 'edict' ? 'edict' : 'qianqing'
+    if (input.chatMode !== undefined) state.config.chatMode = input.chatMode === 'slow' ? 'slow' : 'fast'
+    if (input.fastNoThinking !== undefined) state.config.fastNoThinking = input.fastNoThinking !== false
+    audit(state, 'role.config', 'roles', JSON.stringify(input.roles ?? {}).slice(0, 800), by)
+    return state.config
+  }
+
+  const listModels = async () => {
+    const llm = ctx.get?.('llm')
+    if (llm === undefined || typeof llm.listProviders !== 'function') return []
+    const output = []
+    for (const provider of llm.listProviders()) {
+      try {
+        const models = typeof llm.listModels === 'function' ? await llm.listModels(provider.id) : []
+        for (const model of models ?? []) {
+          const modelId = model?.id ?? model
+          if (typeof modelId !== 'string' || modelId === '') continue
+          output.push({ provider: provider.id, id: modelId, name: model?.name ?? modelId, description: model?.description ?? '', local: provider.id !== 'deepseek-account' })
+        }
+      } catch { /* 单个 provider 不可用时保留其它模型 */ }
+    }
+    return output
+  }
+
+  const listSkills = async () => {
+    const skills = ctx.get?.('skills')
+    if (skills === undefined || typeof skills.list !== 'function') return BUILTIN_SKILLS.map(name => ({ name, description: '', source: 'plugin' }))
+    const found = await skills.list({ cwd: process.cwd() })
+    return found.map(skill => ({ name: skill.name, description: skill.description ?? '', source: skill.source ?? skill.provider ?? '', invocation: skill.invocation }))
+  }
+
+  /** Read the real assistant reply from a live session surface. */
+  const readAssistantReply = (sessionId, sinceSeq = 0) => {
+    const agent = agentServices?.agents?.get?.(sessionId)
+    const session = agent?.session
+    const surface = session?.surface
+    if (session === undefined || session === null || surface === undefined || surface === null) return ''
+    let latest = ''
+    for (const seq of surface.nodes ?? []) {
+      if (Number(seq) <= Number(sinceSeq)) continue
+      const event = typeof session.eventAt === 'function' ? session.eventAt(seq) : undefined
+      if (event?.type !== 'assistant/message') continue
+      const message = event?.data?.message ?? event?.data
+      const content = Array.isArray(message?.content) ? message.content : []
+      // 推理模型可能把正文放在 reasoning 块里，这里一并兼容。
+      const text = content
+        .filter(block => block?.type === 'text' || block?.type === 'reasoning')
+        .map(block => String(block.text ?? block.reasoning ?? ''))
+        .join('')
+        .trim()
+      if (text !== '') latest = text
+    }
+    return latest
+  }
+
+  /** Read the real failure reason of the last turn, so rate limits are reported honestly. */
+  const readTurnFailure = (sessionId) => {
+    const agent = agentServices?.agents?.get?.(sessionId)
+    const session = agent?.session
+    const surface = session?.surface
+    if (session === undefined || session === null || surface === undefined || surface === null) return ''
+    const nodes = surface.nodes ?? []
+    for (let index = nodes.length - 1; index >= 0; index -= 1) {
+      const event = typeof session.eventAt === 'function' ? session.eventAt(nodes[index]) : undefined
+      if (event?.type !== 'turn/end') continue
+      const reason = event?.data?.reason
+      const failure = reason?.error?.failure ?? reason?.error ?? null
+      if (failure === null || failure === undefined) return ''
+      const message = String(failure.message ?? failure).trim()
+      if (message === '') return ''
+      const code = String(failure.code ?? '')
+      if (code === 'RATE_LIMIT') return `所选模型当前不可用：${message}`
+      return `模型调用失败：${message}`
+    }
+    return ''
+  }
+
+  /** Read the host default model selection defensively.
+   * Cordis proxies throw "without inject" on undeclared service access, so the
+   * whole lookup must be guarded instead of relying on optional chaining. */
+  const readDefaultSelection = () => {
+    try {
+      const service = agentServices?.agentDefaultModel
+      if (service === undefined || service === null) return undefined
+      const selection = service.currentSelection?.()
+      return selection ?? undefined
+    } catch { return undefined }
+  }
+
+  /** 快速模式使用的低延迟模型。
+   * 优先用本机 Bionic 里更小的模型；若本机没有 bionic 通道，则退回云端 Flash 档。 */
+  const FAST_LOCAL_MODEL = 'google/gemma-4-12b'
+  const FAST_CLOUD_MODEL = 'deepseek-v4.1-flash-free'
+
+  /** Run one reply turn on a role session and wait for the real assistant message.
+   * fastMode disables provider reasoning/thinking and asks for a concise answer,
+   * which cuts latency noticeably on local models that default to reasoning. */
+  const runChatTurn = async (roleId, prompt, sessionPrefix, options = {}) => {
+    const fastMode = options.fastMode === true
+    if (agentServices === undefined) throw new Error('当前环境没有 Agent 服务，无法与丞相对话')
+    const state = store.snapshot()
+    const role = roleOf(state, roleId)
+    const config = roleConfig(state, roleId)
+    if (config.enabled === false) throw new Error(`${role.name} 已停用，无法对话`)
+    const defaultSelection = readDefaultSelection()
+    const effectiveProvider = config.provider || defaultSelection?.provider || ''
+    const effectiveModel = config.model || defaultSelection?.model || ''
+    if (effectiveProvider === '' || effectiveModel === '') {
+      throw new Error(`${role.name} 尚未配置模型：请在「官员配置」中选择 provider 与模型，或先设置宿主默认模型`)
+    }
+    // 快速模式：关闭推理强度 + 优先使用低延迟模型
+    const targetModel = fastMode
+      ? (effectiveProvider === 'bionic' ? FAST_LOCAL_MODEL : (effectiveProvider === 'our-free-model' ? FAST_CLOUD_MODEL : effectiveModel))
+      : effectiveModel
+    // 不同 provider 的「关闭推理」档位命名不同：
+    // Bionic（oMLX）用 off，云端 our-free-model 用 disabled。
+    const targetEffort = fastMode
+      ? (effectiveProvider === DEFAULT_LOCAL_PROVIDER ? 'off' : 'disabled')
+      : undefined
+    const sessionId = `${sessionPrefix}-${roleId}-${effectiveProvider.replace(/[^a-z0-9]+/gi, '-')}-${targetModel.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)}`
+    // DSH 的 agents.create 不会自动应用 agentOptions 里的模型路由，
+    // 必须在 setup 回调里显式 agent.model.select(...)。
+    const setupScope = async scope => {
+      await agentServices.agentPresets.mount(scope, config.preset || 'standard')
+    }
+    const applyRoute = agent => {
+      try {
+        const selection = { provider: effectiveProvider, model: targetModel, ...(targetEffort === undefined ? {} : { reasoningEffort: targetEffort }) }
+        agent?.model?.select?.(selection)
+        return true
+      } catch { return false }
+    }
+    let agent = agentServices.agents.get(sessionId)
+    if (agent === undefined) {
+      const options = {
+        sessionId,
+        meta: { cwd: process.cwd(), agentPreset: config.preset || 'standard' },
+        setup: async (scope, createdAgent) => {
+          await setupScope(scope)
+          applyRoute(createdAgent)
+        },
+      }
+      options.agentOptions = { provider: effectiveProvider, model: targetModel }
+      if (targetEffort !== undefined) options.agentOptions.reasoningEffort = targetEffort
+      let handle
+      const resumeExisting = async () => agentServices.agents.resume({
+        resumeSessionId: sessionId,
+        setup: async (scope, resumedAgent) => {
+          await setupScope(scope)
+          applyRoute(resumedAgent)
+        },
+        agentOptions: options.agentOptions,
+      })
+      try {
+        handle = await agentServices.agents.create(options)
+      } catch (error) {
+        if (/already exists/i.test(String(error?.message ?? error))) {
+          handle = await resumeExisting()
+        } else {
+          throw error
+        }
+      }
+      handles.set(sessionId, handle)
+      agent = handle.agent
+    } else {
+      // 复用已有会话时也确保路由一致（模型可能已切换）
+      applyRoute(agent)
+    }
+    const before = Array.isArray(agent.session?.surface?.nodes)
+      ? agent.session.surface.nodes.map(seq => Number(seq)).reduce((max, value) => Math.max(max, value), 0)
+      : 0
+    // 本机推理与探测共用一条串行通道，避免互相堵塞导致假超时。
+    const isLocalProvider = effectiveProvider === DEFAULT_LOCAL_PROVIDER
+    const timeoutMs = isLocalProvider ? 240000 : 180000
+    return withLocalGate(localGate, effectiveProvider, async () => {
+      agent.followup({
+        id: `sansheng:${sessionId}:${Date.now()}`,
+        role: 'user',
+        content: [{ type: 'text', text: prompt }],
+        source: { kind: 'user' },
+      })
+      const deadline = Date.now() + timeoutMs
+      while (Date.now() < deadline) {
+        const reply = readAssistantReply(sessionId, before)
+        if (reply !== '') return { reply, sessionId, roleId, roleName: role.name, provider: effectiveProvider, model: targetModel, reasoningEffort: targetEffort }
+        const failure = readTurnFailure(sessionId)
+        if (failure !== '') throw new Error(failure)
+        await new Promise(resolve => setTimeout(resolve, 300))
+      }
+      throw new Error(isLocalProvider
+      ? `本机模型 ${targetModel} 在 90 秒内没有返回。请到「官员配置」用「🔍 探测本机模型」确认该模型是否可用；若不可用，请改选其他本机模型或切到云端通道。`
+        : `模型未在 180 秒内返回回复，可稍后重试或切换模型`)
+    })
+  }
+
+  const dispatchTask = async (taskId, department, by = '项目经理') => {
+    const state = store.snapshot()
+    const task = taskById(state, clean(taskId, 80))
+    const project = projectById(state, task.projectId)
+    const roleId = ROLE_IDS.has(department) ? department : task.department
+    requirePhaseExecuting(project)
+    if (agentServices === undefined) throw new Error('当前环境没有 Agent 服务，无法派单')
+    const role = roleOf(state, roleId)
+    const config = roleConfig(state, roleId)
+    if (config.enabled === false) throw new Error(`${role.name} 已停用，不能派单`)
+    if (!config.provider || !config.model) {
+      const defaultSelection = readDefaultSelection()
+      if (!defaultSelection?.provider || !defaultSelection?.model) {
+        throw new Error(`${role.name} 尚未配置模型：请在「官员配置」中为该省部选择 provider 与模型后再派单`)
+      }
+    }
+    const defaultSelection = readDefaultSelection()
+    const dispatchProvider = config.provider || defaultSelection?.provider || ''
+    const dispatchModel = config.model || defaultSelection?.model || ''
+    const skills = Array.isArray(config.skills) ? config.skills : []
+    const sessionId = `sansheng-${task.id}-${roleId}`
+    let agent = agentServices.agents.get(sessionId)
+    if (agent === undefined) {
+      const options = {
+        sessionId,
+        meta: { cwd: process.cwd(), agentPreset: config.preset || 'standard' },
+        setup: async (scope, createdAgent) => {
+        await agentServices.agentPresets.mount(scope, config.preset || 'standard')
+        try { createdAgent?.model?.select?.({ provider: dispatchProvider, model: dispatchModel }) } catch { /* 保留默认路由 */ }
+      },
+      }
+      options.agentOptions = { provider: dispatchProvider, model: dispatchModel }
+      let handle
+      try {
+        handle = await agentServices.agents.create(options)
+      } catch (error) {
+        if (!/already exists/i.test(String(error?.message ?? error))) throw error
+        handle = await agentServices.agents.resume({
+          resumeSessionId: sessionId,
+          setup: async (scope, resumedAgent) => {
+            await agentServices.agentPresets.mount(scope, config.preset || 'standard')
+            try { resumedAgent?.model?.select?.({ provider: dispatchProvider, model: dispatchModel }) } catch { /* 保留默认路由 */ }
+          },
+          agentOptions: { provider: dispatchProvider, model: dispatchModel },
+        })
+      }
+      handles.set(sessionId, handle)
+      agent = handle.agent
+    }
+    const stamp = Date.now()
+    // 派单同样走本机串行通道，避免与对话/探测互相堵塞
+    await withLocalGate(localGate, dispatchProvider, async () => {
+      agent.followup({
+        id: `sansheng:${sessionId}:${stamp}`,
+        role: 'user',
+        content: [{ type: 'text', text: makeWorkOrder(task, project, role, config, skills) }],
+        source: { kind: 'user' },
+      })
+    })
+    await mutate(draft => {
+      const live = taskById(draft, task.id)
+      if (live.status === 'backlog') { live.status = 'planned'; history(live, by, 'planned', '尚书省派单') }
+      if (live.status === 'planned') { live.status = 'working'; history(live, by, 'working', `${role.name}已接单`) }
+      live.dispatch = { state: 'running', roleId, roleName: role.name, sessionId, provider: config.provider, model: config.model, at: stamp, error: '' }
+      audit(draft, 'task.dispatch', live.id, `${role.name} / ${config.provider || '默认'}:${config.model || '默认'}/${sessionId}`, by)
+    })
+    return { taskId: task.id, sessionId, roleId, roleName: role.name }
+  }
+
+  const route = async (method, req, res, url) => {
+    const routePath = url.pathname.replace(/^\/sansheng-api/, '') || '/'
+
+    // ===== Engine B：编码编排 =====
+    if (routePath.startsWith('/libu/')) {
+      const libuPath = routePath.slice('/libu/'.length) || '/'
+      if (method === 'GET' && libuPath === 'edicts') {
+        const list = await unifiedStore.listEdicts()
+        sendJson(res, 200, { ok: true, edicts: list })
+        return
+      }
+      if (method === 'GET' && libuPath === 'catalog') {
+        const catalog = EngineB.CATALOG.map(item => ({
+          id: item.id,
+          name: item.name,
+          vendor: item.vendor,
+          kind: item.kind,
+          desc: item.desc,
+          needs: item.needs,
+          site: item.site,
+        }))
+        sendJson(res, 200, { ok: true, catalog })
+        return
+      }
+      if (method === 'GET' && libuPath === 'treasury') {
+        const stats = treasury.stats()
+        sendJson(res, 200, { ok: true, ...stats })
+        return
+      }
+      if (method === 'GET' && libuPath === 'lessons') {
+        const lessons = await annals.getLessons()
+        sendJson(res, 200, { ok: true, lessons })
+        return
+      }
+      if (method === 'GET' && libuPath === 'wiki') {
+        const query = clean(url.searchParams.get('q') ?? '', 200)
+        const entries = query ? await wiki.search(query) : await wiki.list()
+        sendJson(res, 200, { ok: true, entries })
+        return
+      }
+      if (method === 'GET' && libuPath === 'regime') {
+        sendJson(res, 200, { ok: true, ...i18nRegime.getState() })
+        return
+      }
+      if (method === 'POST' && libuPath === 'regime') {
+        const body = await readJson(req)
+        if (body.locale !== undefined) i18nRegime.setLocale(String(body.locale))
+        if (body.style !== undefined) i18nRegime.setStyle(String(body.style))
+        if (body.regime !== undefined) i18nRegime.setRegime(String(body.regime))
+        sendJson(res, 200, { ok: true, ...i18nRegime.getState() })
+        return
+      }
+      if (method === 'POST' && libuPath === 'edict') {
+        const body = await readJson(req)
+        const brief = clean(body.brief ?? '', 8000)
+        if (!brief) throw new Error('圣意不能为空')
+        const edict = await unifiedStore.createEdict({
+          brief,
+          workspace: clean(body.workspace ?? '', 500),
+          criteria: clean(body.criteria ?? '', 2000),
+          mode: body.mode === 'express' ? 'express' : 'standard',
+          priority: EngineB.priorityOf(brief, body.priority),
+        })
+        sendJson(res, 200, { ok: true, edict })
+        return
+      }
+      sendJson(res, 404, { ok: false, error: `未知端点：${routePath}` })
+      return
+    }
+
+    if (method === 'GET' && (routePath === '/' || routePath === '/state')) {
+      await store.ready
+      sendJson(res, 200, { ok: true, state: publicState(store.snapshot()), phases: PHASES, statuses: STATUSES, roles: DEFAULT_ROLES, pmi: PMI_KNOWLEDGE })
+      return
+    }
+    if (method === 'GET' && routePath === '/models') { sendJson(res, 200, { ok: true, models: await listModels() }); return }
+    if (method === 'GET' && routePath === '/models/probe') {
+      const provider = clean(url.searchParams.get('provider') ?? '', 80) || DEFAULT_LOCAL_PROVIDER
+      const requested = clean(url.searchParams.get('models') ?? '', 2000)
+      const all = await listModels()
+      const ids = requested === ''
+        ? all.filter(model => model.provider === provider).map(model => model.id)
+        : requested.split(',').map(id => clean(id, 160)).filter(id => id !== '')
+      const llm = ctx.get?.('llm')
+      const force = url.searchParams.get('force') === '1'
+      // 直连探测优先：绕开宿主路由附加的系统提示与工具 schema，
+      // 否则本机小模型会被十几K token 的 prefill 拖死。
+      const results = await withLocalGate(localGate, provider, async () => {
+        const rows = []
+        for (const model of ids) {
+          rows.push(await probeModel(llm, provider, model))
+        }
+        return rows
+      }, { cooldownMs: 45000 })
+      sendJson(res, 200, { ok: true, provider, results, available: results.filter(row => row.ok).map(row => row.model), _build: 'direct-v2' })
+      return
+    }
+    if (method === 'GET' && routePath === '/models/local-config') {
+      const instances = await readLoadedInstances()
+      sendJson(res, 200, {
+        ok: true,
+        instances: instances.map(row => ({
+          model: row.key,
+          contextLength: row.config?.context_length ?? 0,
+          parallel: row.config?.parallel ?? 1,
+          reasoning: row.reasoning,
+        })),
+      })
+      return
+    }
+    if (method === 'GET' && routePath === '/skills') { sendJson(res, 200, { ok: true, skills: await listSkills() }); return }
+    if (method === 'GET' && routePath === '/attachment/list') {
+      const kind = clean(url.searchParams.get('kind') ?? '', 40) || 'misc'
+      const refId = clean(url.searchParams.get('refId') ?? '', 80) || 'misc'
+      sendJson(res, 200, { ok: true, files: await listAttachments(attachmentsRoot, kind, refId) })
+      return
+    }
+    if (method === 'GET' && routePath === '/attachment/download') {
+      const relative = clean(url.searchParams.get('path') ?? '', 500)
+      if (relative === '') throw new Error('缺少附件路径')
+      const data = await readAttachment(attachmentsRoot, relative)
+      const name = relative.split('/').pop() ?? 'file'
+      res.writeHead(200, {
+        'content-type': 'application/octet-stream',
+        'content-length': data.length,
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+      })
+      res.end(data)
+      return
+    }
+    if (method !== 'POST') throw new Error(`不支持的请求：${method} ${routePath}`)
+
+    // ---- 附件上传与语音转写：走 multipart，不经过 JSON 字段白名单 ----
+    if (routePath === '/upload' || routePath === '/voice/transcribe') {
+      if (!isMultipart(req)) throw new Error('请使用 multipart/form-data 上传')
+      const { fields, files } = await parseMultipart(req)
+      if (files.length === 0) throw new Error('没有收到文件')
+      const file = files[0]
+      if (routePath === '/upload') {
+        const kind = clean(fields.kind, 40) || 'misc'
+        const refId = clean(fields.refId, 80) || 'misc'
+        const saved = await saveAttachment(attachmentsRoot, kind, refId, file)
+        await mutate(state => { audit(state, 'attachment.upload', saved.id, `${kind}/${refId} / ${saved.name}`, '项目经理') })
+        sendJson(res, 200, { ok: true, result: saved })
+        return
+      }
+      const asr = ctx.get?.('asr')
+      const result = await transcribeAudio({
+        asrService: asr,
+        attachmentsRoot,
+        audioBuffer: file.data,
+        mime: file.mime,
+        filename: file.filename,
+      })
+      sendJson(res, 200, { ok: true, result })
+      return
+    }
+
+    const body = await readJson(req)
+
+    // 优化本机模型：按目标上下文重新加载，释放内存压力并提升并行度
+    if (routePath === '/models/optimize') {
+      const contextLength = Math.min(Math.max(Number(body.contextLength) || 8192, 2048), 32768)
+      const outcome = await withLocalGate(localGate, DEFAULT_LOCAL_PROVIDER, () => optimizeLocalModels(contextLength), { cooldownMs: 0 })
+      sendJson(res, 200, { ok: true, result: outcome })
+      return
+    }
+
+    // 探测本机模型并把所有省部切到真正可用的那一个
+    if (method === 'POST' && routePath === '/models/probe-and-apply') {
+      const provider = clean(body.provider, 80) || DEFAULT_LOCAL_PROVIDER
+      const all = await listModels()
+      const ids = all.filter(model => model.provider === provider).map(model => model.id)
+      const llm = ctx.get?.('llm')
+      const results = await withLocalGate(localGate, provider, async () => {
+        const rows = []
+        for (const model of ids) {
+          rows.push(await probeModel(llm, provider, model))
+        }
+        return rows
+      }, { cooldownMs: 45000 })
+      const usable = results.filter(row => row.ok).map(row => row.model)
+      if (usable.length === 0) {
+        sendJson(res, 200, {
+          ok: true,
+          result: { provider, results, applied: false, reason: '本机没有探测通过的模型，请检查 Bionic 的模型加载状态或引擎' },
+        })
+        return
+      }
+      const preferred = usable.includes(DEFAULT_LOCAL_MODEL) ? DEFAULT_LOCAL_MODEL : usable[0]
+      await mutate(state => {
+        for (const role of DEFAULT_ROLES) {
+          const config = state.config.roles?.[role.id]
+          if (config === undefined) continue
+          config.provider = provider
+          config.model = preferred
+        }
+        audit(state, 'role.config', 'roles', `已按探测结果切到本机模型 ${provider}/${preferred}`)
+      })
+      sendJson(res, 200, { ok: true, result: { provider, results, applied: true, model: preferred } })
+      return
+    }
+
+    if (routePath === '/attachment/delete') {
+      const relative = clean(body.relativePath, 500)
+      if (relative === '') throw new Error('缺少附件路径')
+      const removed = await removeAttachment(attachmentsRoot, relative)
+      await mutate(state => { audit(state, 'attachment.delete', relative, '删除附件', '项目经理') })
+      sendJson(res, 200, { ok: true, result: removed })
+      return
+    }
+    const fields = ROUTE_FIELDS[routePath]
+    if (fields === undefined) throw new Error(`没有这个接口：${routePath}`)
+    rejectUnknown(body, fields, routePath)
+    await store.ready
+    let result
+    switch (routePath) {
+      case '/project/create':
+        result = await mutate(state => { const project = createProject(body); state.projects.push(project); audit(state, 'project.create', project.id, project.title); return project })
+        break
+      case '/project/update':
+        result = await mutate(state => { const project = projectById(state, body.id); updateProject(project, body); audit(state, 'project.update', project.id, project.title); return project })
+        break
+      case '/project/review':
+        result = await mutate(state => reviewProject(body))
+        break
+      case '/risk/add':
+        result = await mutate(state => { const project = projectById(state, body.projectId); const risk = addRisk(project, body); audit(state, 'risk.add', risk.id, `${project.title} / ${risk.title}`); return risk })
+        break
+      case '/change/add':
+        result = await mutate(state => { const project = projectById(state, body.projectId); const change = addChange(project, body); audit(state, 'change.add', change.id, `${project.title} / ${change.title}`); return change })
+        break
+      case '/task/create':
+        result = await mutate(state => createTask(body))
+        break
+      case '/task/update':
+        result = await mutate(state => updateTask(body))
+        break
+      case '/task/deliverable':
+        result = await mutate(state => deliver(body))
+        break
+      case '/task/deliverable/remove-file': {
+        const deliverableId = clean(body.deliverableId, 80)
+        const filePath = clean(body.filePath, 500)
+        const fileIndex = Number(body.fileIndex)
+        result = await mutate(state => {
+          const task = taskById(state, clean(body.id, 80))
+          const deliverable = (task.deliverables ?? []).find(row => row.id === deliverableId)
+          if (deliverable === undefined) throw new Error('没有找到这项交付物')
+          const files = Array.isArray(deliverable.files) ? deliverable.files : []
+          const target = Number.isInteger(fileIndex) && fileIndex >= 0 ? files[fileIndex] : undefined
+          const removedPath = target?.path ?? filePath
+          deliverable.files = files.filter((_, index) => index !== fileIndex).filter(file => file.path !== filePath)
+          task.updatedAt = Date.now()
+          audit(state, 'task.deliverable.remove-file', task.id, `${deliverable.title} / ${removedPath}`, '项目经理')
+          return { id: deliverable.id, files: deliverable.files, removed: removedPath }
+        })
+        break
+      }
+      case '/task/comment':
+        result = await mutate(state => comment(body))
+        break
+      case '/task/block':
+        result = await mutate(state => blockTask(body))
+        break
+      case '/task/unblock':
+        result = await mutate(state => unblockTask(body))
+        break
+      case '/task/dispatch':
+        result = await dispatchTask(body.id, body.department)
+        break
+      case '/role/config':
+        result = await mutate(state => configureRoles(body))
+        break
+      case '/chat/send': {
+        const message = clean(body.message, 20000)
+        if (message.length < 2) throw new Error('请输入要商议的内容')
+        const mode = body.mode === 'slow' ? 'slow' : 'fast'
+        const requestedChatId = clean(body.chatId, 80)
+        const now = Date.now()
+        // 续接已有会话；没有则新建。历史会话全部保留，不做截断丢弃。
+        const chatId = await mutate(state => {
+          let chat = requestedChatId === '' ? undefined : state.chats.find(row => row.id === requestedChatId)
+          if (chat === undefined) {
+            chat = {
+              id: id('chat'), mode, title: message.slice(0, 40), projectId: clean(body.projectId, 80),
+              department: clean(body.department, 40), createdAt: now, updatedAt: now, messages: [],
+            }
+            state.chats.unshift(chat)
+          } else {
+            chat.mode = mode
+            chat.updatedAt = now
+          }
+          chat.messages.push({ id: id('msg'), role: 'user', at: now, text: message, files: Array.isArray(body.files) ? body.files.slice(0, 20) : [] })
+          audit(state, 'chat.send', chat.id, `${mode === 'fast' ? '快速' : '慢速'}：${message.slice(0, 120)}`)
+          return chat.id
+        })
+        if (mode === 'fast') {
+          // 把该会话最近几轮作为上下文，让模型记得前面聊过什么
+          const context = store.snapshot().chats.find(row => row.id === chatId)?.messages
+            ?.filter(item => item.role === 'user' || item.role === 'assistant')
+            .slice(-6)
+            .map(item => `${item.role === 'user' ? '项目经理' : '丞相'}：${String(item.text ?? '').slice(0, 500)}`)
+            .join('\n') ?? ''
+          // 本机 provider 走直连：宿主 agent 路由附加的系统提示与工具 schema
+          // 会产生十几K token 的 prefill，本机小模型会被直接拖死。
+          const fastConfig = roleConfig(store.snapshot(), 'chengxiang')
+          const fastProvider = fastConfig.provider || ''
+          if (supportsDirectChat(fastProvider) && fastConfig.model) {
+            // 本机模型输出上限压低：本机推理约 0.25 秒/token，输出越长越慢。
+            const prompt = [
+              '你是三省六部项目治理框架的丞相。直接给结论，不展开推理，不调用工具，控制在 150 字以内。',
+              context === '' ? '' : `此前对话：${context.slice(-600)}\n本轮问题：`,
+              `项目经理问：${message}`,
+            ].filter(Boolean).join('\n')
+            let reply = ''
+            let usedProvider = fastProvider
+            let usedModel = fastConfig.model
+            let local = true
+            try {
+              reply = await withLocalGate(localGate, fastProvider, () => chatDirect(fastProvider, fastConfig.model, prompt, 768))
+            } catch (localError) {
+              // 本机不可用时自动回落到云端通道，并明确标注原因。
+              local = false
+              const fallback = roleConfig(store.snapshot(), 'chengxiang')
+              const fallbackProvider = fallback.provider
+              if (fallbackProvider === fastProvider || fallbackProvider === '') {
+                throw localError
+              }
+              const turn = await runChatTurn('chengxiang', [
+                '【临朝议事 · 快速模式】直接回答，不走工作流转。',
+                '只给结论与必要依据；不确定的标为待确认；不要创建任务、不要派单、不要调用工具。',
+                '回答控制在 300 字以内，直接给结论，不要展开推理过程，不要复述问题。',
+                `项目经理问：${message}`,
+              ].join('\n'), 'sansheng-chat', { fastMode: store.snapshot().config.fastNoThinking !== false })
+              reply = turn.reply
+              usedProvider = fallbackProvider
+              usedModel = fallback.model
+            }
+            await mutate(state => {
+              const chat = state.chats.find(row => row.id === chatId)
+              if (chat === undefined) return
+              chat.messages.push({ id: id('msg'), role: 'assistant', at: Date.now(), text: reply, mode: 'fast', roleId: 'chengxiang' })
+              chat.updatedAt = Date.now()
+            })
+            result = { chatId, mode, reply, provider: usedProvider, model: usedModel, local }
+            break
+          }
+          const turn = await runChatTurn('chengxiang', [
+            '【临朝议事 · 快速模式】直接回答，不走工作流转。',
+            '只给结论与必要依据；不确定的标为待确认；不要创建任务、不要派单、不要调用工具。',
+            '回答控制在 300 字以内，直接给结论，不要展开推理过程，不要复述问题。',
+            context === '' ? '' : `【此前对话记录】\n${context}\n【本轮问题】`,
+            `项目经理问：${message}`,
+          ].filter(Boolean).join('\n'), 'sansheng-chat', { fastMode: store.snapshot().config.fastNoThinking !== false })
+          await mutate(state => {
+            const chat = state.chats.find(row => row.id === chatId)
+            if (chat === undefined) return
+            chat.messages.push({ id: id('msg'), role: 'assistant', at: Date.now(), text: turn.reply, mode: 'fast', roleId: 'chengxiang' })
+            chat.updatedAt = Date.now()
+          })
+          result = { chatId, mode, reply: turn.reply, sessionId: turn.sessionId, roleName: turn.roleName, provider: turn.provider, model: turn.model }
+        } else {
+          const state = store.snapshot()
+          const project = state.projects.find(row => row.id === clean(body.projectId, 80))
+          if (project === undefined) throw new Error('慢速模式需要先选择一个项目，才能走三省六部流转')
+          if (project.phase !== 'executing' || project.review?.status !== 'approved') throw new Error('该项目尚未准奏，无法走慢速流转；请先在项目章程中完成门下审议与准奏')
+          const department = ROLE_IDS.has(clean(body.department, 40)) ? clean(body.department, 40) : 'shangshu'
+          const task = await mutate(draft => {
+            const created = createTask({
+              projectId: project.id, title: `议事·${message.slice(0, 40)}`, description: message,
+              acceptance: '按三省六部流程产出可核验的结论与交付物', department, domain: '整合', priority: 'normal',
+            }, '丞相', draft)
+            return created
+          })
+          await dispatchTask(task.id, department, '丞相')
+          result = { chatId, mode, taskId: task.id, department, roleName: roleOf(state, department).name, reply: '已按三省六部流程立旨派单，结果将在看板任务卡中回奏。' }
+          await mutate(state => {
+            const chat = state.chats.find(row => row.id === chatId)
+            if (chat === undefined) return
+            chat.messages.push({ id: id('msg'), role: 'assistant', at: Date.now(), text: result.reply, mode: 'slow', taskId: task.id, roleId: department })
+          })
+        }
+        break
+      }
+      case '/chat/history': {
+        const chatId = clean(body.chatId, 80)
+        result = store.snapshot().chats.find(row => row.id === chatId) ?? { id: chatId, messages: [] }
+        break
+      }
+      case '/chat/list': {
+        const projectId = clean(body.projectId, 80)
+        const chats = store.snapshot().chats
+          .filter(chat => projectId === '' || chat.projectId === projectId)
+          .map(chat => ({
+            id: chat.id,
+            title: chat.title,
+            mode: chat.mode,
+            projectId: chat.projectId,
+            createdAt: chat.createdAt,
+            updatedAt: chat.updatedAt ?? chat.createdAt,
+            messageCount: (chat.messages ?? []).length,
+            lastMessage: (chat.messages ?? []).at(-1)?.text?.slice(0, 120) ?? '',
+          }))
+        result = { count: chats.length, chats }
+        break
+      }
+      case '/chat/delete': {
+        const chatId = clean(body.chatId, 80)
+        if (chatId === '') throw new Error('缺少会话 ID')
+        result = await mutate(state => {
+          const index = state.chats.findIndex(row => row.id === chatId)
+          if (index === -1) throw new Error('没有找到这个会话')
+          const [removed] = state.chats.splice(index, 1)
+          audit(state, 'chat.delete', chatId, removed?.title ?? chatId)
+          return { id: chatId, deleted: true }
+        })
+        break
+      }
+      case '/pmi/search': {
+        if (knowledgeBase === null) knowledgeBase = await loadKnowledgeBase(knowledgeRoot)
+        const results = searchKnowledge(knowledgeBase, body.query, {
+          category: clean(body.category, 40),
+          limit: Math.min(Math.max(Number(body.limit) || 8, 1), 30),
+        })
+        result = { count: results.length, results, categories: knowledgeBase.categories, total: knowledgeBase.total }
+        break
+      }
+      case '/pmi/get': {
+        const entry = await getKnowledgeEntry(knowledgeRoot, clean(body.id, 200))
+        result = { id: entry.id, category: entry.category, title: entry.title, tags: entry.tags, summary: entry.summary, body: entry.body }
+        break
+      }
+      default: throw new Error(`没有这个接口：${routePath}`)
+    }
+    sendJson(res, 200, { ok: true, result, state: publicState(store.snapshot()) })
+  }
+
+  ctx.effect(() => {
+    const dispose = ctx.systemPrompt.section({ name: 'sansheng-liubu-protocol', order: 72, text: '本环境提供三省六部项目台账工具（sansheng_*）。工作时只报告真实事实，交付物与结果必须写回任务卡；不得自行代替项目经理准奏或验收。' })
+    return dispose
+  }, 'sansheng-liubu: prompt')
+
+  ctx.effect(() => {
+    const tools = []
+    const add = definition => tools.push(ctx.tools.register(definition))
+    add(toolDefinition('sansheng_task_list', '列出当前项目的工作包及其状态、部门和负责人。', { projectId: { type: 'string', description: '项目 ID 或项目编号（PRJ-xxxxxx），留空列出全部' } }, [], async args => {
+      await store.ready
+      const tasks = publicState(store.snapshot()).tasks.filter(task => !args.projectId || task.projectId === args.projectId || task.projectCode === args.projectId)
+      return { count: tasks.length, tasks }
+    }))
+    add(toolDefinition('sansheng_task_get', '读取一张任务卡的说明、验收标准、交付物、评论和流转历史。', { id: { type: 'string', description: '任务卡 ID' } }, ['id'], async args => {
+      await store.ready
+      return taskById(store.snapshot(), args.id)
+    }))
+    add(toolDefinition('sansheng_task_update', '更新任务卡并推进状态。提交回奏前必须已有结果说明和至少一项交付物。', { id: { type: 'string' }, status: { type: 'string', enum: ['planned', 'working', 'review', 'done'] }, result: { type: 'string' }, title: { type: 'string' } }, ['id'], async args => mutate(state => updateTask(args, '执行智能体'))))
+    add(toolDefinition('sansheng_task_deliverable', '给任务卡登记一项真实交付物。', { id: { type: 'string' }, title: { type: 'string' }, kind: { type: 'string' }, content: { type: 'string' }, ref: { type: 'string' } }, ['id', 'title'], async args => mutate(state => deliver(args, '执行智能体'))))
+    add(toolDefinition('sansheng_task_comment', '给任务卡留下评论、证据摘要或待确认事项。', { id: { type: 'string' }, body: { type: 'string' }, author: { type: 'string' } }, ['id', 'body'], async args => mutate(state => comment(args, '执行智能体'))))
+    add(toolDefinition('sansheng_project_get', '读取项目章程、计划、里程碑、PMP 门禁和风险变更。id 可用项目 ID 或项目编号（PRJ-xxxxxx）。', { id: { type: 'string', description: '项目 ID 或项目编号' } }, ['id'], async args => {
+      await store.ready
+      const state = store.snapshot()
+      const project = state.projects.find(row => row.id === args.id || row.code === args.id)
+      if (project === undefined) throw new Error(`没有找到项目「${args.id}」，可用项目编号：${state.projects.map(row => row.code).join('、') || '（暂无）'}`)
+      return { ...project, readiness: readiness(project) }
+    }))
+    add(toolDefinition('sansheng_risk_add', '在项目风险登记册中登记一项风险。', { projectId: { type: 'string' }, title: { type: 'string' }, probability: { type: 'number' }, impact: { type: 'number' }, response: { type: 'string' }, owner: { type: 'string' } }, ['projectId', 'title'], async args => mutate(state => {
+      const project = projectById(state, args.projectId); const risk = addRisk(project, args); audit(state, 'risk.add', risk.id, `${project.title} / ${risk.title}`, '执行智能体'); return risk
+    })))
+    add(toolDefinition('sansheng_change_add', '登记一项范围、进度、成本、质量或风险变更。', { projectId: { type: 'string' }, title: { type: 'string' }, reason: { type: 'string' }, impact: { type: 'string' } }, ['projectId', 'title'], async args => mutate(state => {
+      const project = projectById(state, args.projectId); const change = addChange(project, args); audit(state, 'change.add', change.id, `${project.title} / ${change.title}`, '执行智能体'); return change
+    })))
+    add(toolDefinition('sansheng_pmi_search', '在 PMI 知识库中检索知识条目，返回标题、摘要与匹配片段。', {
+      query: { type: 'string', description: '检索关键词，如「挣值分析」「风险应对」「WBS」' },
+      category: { type: 'string', enum: ['domains', 'process-groups', 'gates', 'templates', 'formulas'], description: '限定分类，留空搜全部' },
+      limit: { type: 'number', description: '返回条数，默认 8' },
+    }, ['query'], async args => {
+      if (knowledgeBase === null) knowledgeBase = await loadKnowledgeBase(knowledgeRoot)
+      const results = searchKnowledge(knowledgeBase, args.query, { category: clean(args.category, 40), limit: Math.min(Math.max(Number(args.limit) || 8, 1), 30) })
+      return { count: results.length, results }
+    }))
+    add(toolDefinition('sansheng_task_export', '导出任务卡的交付物与流转记录，返回可归档的 JSON 文本。', { id: { type: 'string', description: '任务卡 ID' } }, ['id'], async args => {
+      await store.ready
+      const task = taskById(store.snapshot(), args.id)
+      return JSON.stringify({
+        exportedAt: new Date().toISOString(),
+        task: {
+          id: task.id, title: task.title, status: task.status, department: task.department,
+          description: task.description, acceptance: task.acceptance, result: task.result,
+          deliverables: task.deliverables, comments: task.comments, history: task.history,
+        },
+      }, null, 2)
+    }))
+    return () => { for (const dispose of tools.splice(0).reverse()) dispose() }
+  }, 'sansheng-liubu: tools')
+
+  ctx.effect(() => {
+    let disposed = false
+    void loadKnowledgeBase(knowledgeRoot).then(kb => {
+      if (disposed) return
+      knowledgeBase = kb
+      console.log(`[sansheng-liubu] PMI 知识库已加载：${kb.total} 条（根目录 ${knowledgeRoot}）`)
+    }).catch(error => {
+      knowledgeBase = null
+      console.warn(`[sansheng-liubu] PMI 知识库加载失败（根目录 ${knowledgeRoot}）：`, error?.message ?? error)
+    })
+    return () => { disposed = true }
+  }, 'sansheng-liubu: knowledge')
+
+  // 迁移：把未配置或仍指向旧云端账号的角色统一到本地 our-free-model 通道。
+  // 用户在「官员配置」里显式选择的其他 provider 不受影响。
+  ctx.effect(() => {
+    // 先探测本机 Bionic 里到底哪个模型能真正推理，再决定默认指向谁。
+    // 探测失败时保持原配置不动，避免把省部指向一个跑不动的模型。
+    const timer = setTimeout(() => {
+      void (async () => {
+        const llm = ctx.get?.('llm')
+        const localIds = (await listModels())
+          .filter(model => model.provider === DEFAULT_LOCAL_PROVIDER)
+          .map(model => model.id)
+        if (localIds.length === 0) return
+        const probes = await probeLocalModels(llm, DEFAULT_LOCAL_PROVIDER, localIds)
+        const usable = probes.filter(row => row.ok).map(row => row.model)
+        const preferred = usable.includes(DEFAULT_LOCAL_MODEL) ? DEFAULT_LOCAL_MODEL : (usable[0] ?? '')
+        if (preferred === '') return
+
+        await mutate(state => {
+          let changed = false
+          for (const role of DEFAULT_ROLES) {
+            const config = state.config.roles?.[role.id]
+            if (config === undefined) continue
+            const provider = clean(config.provider, 80)
+            const model = clean(config.model, 160)
+            const isEmpty = provider === '' || model === ''
+            // 旧的云端账号、以及之前误当作「本地」的云端免费通道，都迁到本机 Bionic
+            const isLegacyCloud = provider === 'deepseek-account' || provider === 'our-free-model'
+            // 已经指向本机但当前探测不可用的模型，也换到可用模型
+            const isBrokenLocal = provider === DEFAULT_LOCAL_PROVIDER && !usable.includes(model)
+            if (isEmpty || isLegacyCloud || isBrokenLocal) {
+              config.provider = DEFAULT_LOCAL_PROVIDER
+              config.model = preferred
+              changed = true
+            }
+          }
+          if (changed) {
+            audit(state, 'role.config', 'roles', `已迁移到本机模型 ${DEFAULT_LOCAL_PROVIDER}/${preferred}（探测可用）`)
+          }
+          return changed
+        }).catch(() => {})
+      })().catch(() => {})
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, 'sansheng-liubu: role migration')
+
+  ctx.inject(['webServer'], webCtx => {
+    // `auth: 'anonymous'` 让面板自己的 XHR/fetch 直连本机接口。
+    // DSH 0.2.3 起 WebServer 路由默认要求认证（缺省会返回 503），
+    // 本接口只服务同机页面、不对外暴露，因此显式声明为匿名放行。
+    const dispose = webCtx.webServer.register({ kind: 'prefix', path: API_PREFIX, auth: 'anonymous', async handler(req, res) {
+      try {
+        const url = new URL(req.url ?? '/', 'http://sansheng.local')
+        await route((req.method ?? 'GET').toUpperCase(), req, res, url)
+      } catch (error) {
+        if (!res.headersSent) sendJson(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) })
+        else res.end()
+      }
+    } })
+    return () => dispose()
+  })
+
+  ctx.inject(['skills'], skillCtx => {
+    const disposers = []
+    for (const skillName of BUILTIN_SKILLS) {
+      const skill = parseSkillFile(skillName)
+      disposers.push(skillCtx.skills.register({ name: skill.name, description: skill.description, content: skill.content, source: 'custom', invocation: { modelInvocable: true, userInvocable: true } }))
+    }
+    return () => { for (const dispose of disposers.splice(0).reverse()) dispose() }
+  })
+
+  ctx.inject(['agents', 'agentPresets', 'agentDefaultModel'], services => {
+    agentServices = services
+    agentOffStatus = services.on('agent/status', ({ agent, status }) => {
+      if (status !== 'idle') return
+      void mutate(state => {
+        const task = state.tasks.find(entry => entry.dispatch?.sessionId === agent.id)
+        if (task === undefined || task.dispatch?.state !== 'running') return
+        task.dispatch = { ...task.dispatch, state: 'idle', finishedAt: Date.now() }
+        history(task, task.dispatch.roleName ?? '智能体', task.status, '智能体本轮执行结束；请核验交付物后再验收')
+      }).catch(() => {})
+    })
+    return () => {
+      agentOffStatus?.()
+      agentServices = undefined
+      const pending = [...handles.values()]
+      handles.clear()
+      return Promise.all(pending.map(handle => handle.dispose().catch(() => {}))).then(() => undefined)
+    }
+  })
+
+  ctx.effect(() => async () => { await store.close(); await unifiedStore.close() }, 'sansheng-liubu: store')
+}
