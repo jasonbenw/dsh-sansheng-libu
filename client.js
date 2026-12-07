@@ -406,6 +406,24 @@ const SSLComponents = {
 
 /* 乾清宫主题样式块（注入 sansheng-liubu/client.js） */
     const CSS = `
+      [data-sansheng] .sh-sample-actions{display:flex;align-items:center;gap:8px;margin-top:2px}
+      [data-sansheng] .sh-sample-actions .ssl-input{flex:1;min-width:0}
+/* ========== 测试样例区（v2.0） ========== */
+      [data-sansheng] .sh-sample-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:12px}
+      [data-sansheng] .sh-sample-card{border:1px solid var(--qc-line);border-radius:10px;background:var(--qc-panel2);padding:13px 14px;display:flex;flex-direction:column;gap:9px;transition:border-color .15s,box-shadow .15s}
+      [data-sansheng] .sh-sample-card:hover{border-color:var(--qc-line2);box-shadow:0 6px 18px rgba(0,0,0,.2)}
+      [data-sansheng] .sh-sample-card.is-active{border-color:var(--qc-gold);box-shadow:0 0 0 3px color-mix(in srgb,var(--qc-gold) 12%,transparent)}
+      [data-sansheng] .sh-sample-head{display:flex;align-items:flex-start;gap:10px}
+      [data-sansheng] .sh-sample-icon{font-size:20px;line-height:1.2;flex:none}
+      [data-sansheng] .sh-sample-name{font-size:13px;font-weight:700;color:var(--qc-text)}
+      [data-sansheng] .sh-sample-cat{font-size:10.5px;color:var(--qc-muted);margin-top:2px}
+      [data-sansheng] .sh-sample-brief{font-size:11.5px;color:var(--qc-text2);line-height:1.6;padding:8px 10px;border-radius:7px;background:var(--qc-panel);border:1px solid var(--qc-line);white-space:pre-wrap}
+      [data-sansheng] .sh-sample-steps{display:flex;flex-direction:column;gap:5px}
+      [data-sansheng] .sh-sample-step{display:flex;align-items:baseline;gap:8px;font-size:11px}
+      [data-sansheng] .sh-sample-step-role{color:var(--qc-gold2);font-weight:600;white-space:nowrap;min-width:112px}
+      [data-sansheng] .sh-sample-step-detail{color:var(--qc-muted)}
+      [data-sansheng] .sh-sample-expected{font-size:11px;color:var(--qc-text2);padding-top:7px;border-top:1px dashed var(--qc-line2)}
+      [data-sansheng] .sh-sample-note{font-size:10.5px;color:var(--qc-muted);line-height:1.55}
 /* ========== 双引擎切换栏（v2.0） ========== */
       [data-sansheng] .sh-engine-switch{display:flex;gap:8px;margin-bottom:14px;padding:4px;border:1px solid var(--qc-line);border-radius:10px;background:var(--qc-panel2);width:fit-content}
       [data-sansheng] .sh-engine-item{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--qc-muted);font:inherit;font-size:12.5px;cursor:pointer;transition:all .15s;white-space:nowrap}
@@ -1456,16 +1474,20 @@ const SSLComponents = {
       const [edicts, setEdicts] = React.useState([])
       const [treasury, setTreasury] = React.useState(null)
       const [catalog, setCatalog] = React.useState([])
+      const [samples, setSamples] = React.useState([])
+      const [activeSample, setActiveSample] = React.useState(null)
 
       const load = React.useCallback(async () => {
-        const [edictPayload, treasuryPayload, catalogPayload] = await Promise.all([
+        const [edictPayload, treasuryPayload, catalogPayload, samplePayload] = await Promise.all([
           api('/liubu/edicts').catch(() => ({ edicts: [] })),
           api('/liubu/treasury').catch(() => null),
           api('/liubu/catalog').catch(() => ({ catalog: [] })),
+          api('/liubu/samples').catch(() => ({ samples: [] })),
         ])
         setEdicts(Array.isArray(edictPayload.edicts) ? edictPayload.edicts : [])
         setTreasury(treasuryPayload)
         setCatalog(Array.isArray(catalogPayload.catalog) ? catalogPayload.catalog : [])
+        setSamples(Array.isArray(samplePayload.samples) ? samplePayload.samples : [])
       }, [])
 
       React.useEffect(() => { void load().catch(() => {}) }, [load])
@@ -1480,6 +1502,80 @@ const SSLComponents = {
         h('span', null, label),
       )
 
+      // 联动：编码产出 → PMP 交付物
+      const [linkedTasks, setLinkedTasks] = React.useState([])
+      const [linkTarget, setLinkTarget] = React.useState('')
+
+      React.useEffect(() => {
+        // 从台账里找可关联的工作包（未完成且属于当前项目）
+        void api('/state').then(payload => {
+          const list = (payload.state?.tasks || []).filter(task => task.status !== 'done')
+          setLinkedTasks(list)
+        }).catch(() => {})
+      }, [])
+
+      const registerAsDeliverable = async (edict) => {
+        if (!linkTarget) { notify('请先选择要关联的工作包', true); return }
+        setBusy(true)
+        try {
+          const task = linkedTasks.find(item => item.id === linkTarget)
+          await api('/libu/to-deliverable', {
+            taskId: linkTarget,
+            edictId: edict.id,
+            title: `编码产出 · ${(edict.brief || '').split('\n')[0].slice(0, 40)}`,
+            kind: 'artifact',
+            content: edict.result || edict.brief || '',
+            ref: edict.id,
+          })
+          notify(`已登记为交付物：${task?.title || linkTarget}`)
+          await load()
+        } catch (error) {
+          notify(error.message, true)
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const runSample = async (sample) => {
+        setBusy(true)
+        try {
+          const payload = await api('/liubu/sample', { sampleId: sample.id })
+          setActiveSample(sample.id)
+          await load()
+          notify(`已下旨：${sample.name}（${payload.edict.id}）`)
+        } catch (error) {
+          notify(error.message, true)
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const SampleCard = ({ sample }) => h('div', { className: `sh-sample-card${activeSample === sample.id ? ' is-active' : ''}` },
+        h('div', { className: 'sh-sample-head' },
+          h('span', { className: 'sh-sample-icon' }, sample.icon),
+          h('div', null,
+            h('div', { className: 'sh-sample-name' }, sample.name),
+            h('div', { className: 'sh-sample-cat' }, `${sample.category} · ${sample.mode === 'express' ? '急递' : '常朝'}`),
+          ),
+          h('button', {
+            className: 'sh-btn primary',
+            disabled: busy,
+            onClick: () => void runSample(sample),
+          }, '一键下旨'),
+        ),
+        h('div', { className: 'sh-sample-brief' }, sample.brief),
+        h('div', { className: 'sh-sample-steps' },
+          (sample.steps || []).map((step, index) => h('div', { className: 'sh-sample-step', key: `${step.role}-${index}` },
+            h('span', { className: 'sh-sample-step-role' }, step.label),
+            h('span', { className: 'sh-sample-step-detail' }, step.detail || ''),
+          )),
+        ),
+        h('div', { className: 'sh-sample-expected' },
+          h('b', null, '预期产出：'), sample.expected || '—',
+        ),
+        h('div', { className: 'sh-sample-note' }, sample.note || ''),
+      )
+
       return h('div', { className: 'sh-orchestration' },
         h('div', { className: 'sh-metrics' },
           h(StatCard, { label: '在朝', value: running.length, variant: running.length ? 'warn' : '' }),
@@ -1488,6 +1584,15 @@ const SSLComponents = {
           h(StatCard, { label: '累计 Token', value: totals.input ? `${Math.round((totals.input + totals.output) / 1000)}K` : '—' }),
           h(StatCard, { label: '累计成本', value: totals.costUsd ? `$${totals.costUsd.toFixed(2)}` : '—' }),
         ),
+        samples.length > 0 ? h('div', { className: 'sh-panel' },
+          h('div', { className: 'sh-card-h' },
+            h('h2', null, '起手式 · 测试样例'),
+            h('div', { className: 'sh-muted' }, '点「一键下旨」真实创建奏折，可看到完整执行链路'),
+          ),
+          h('div', { className: 'sh-sample-grid' },
+            samples.map(sample => h(SampleCard, { key: sample.id, sample })),
+          ),
+        ) : null,
         h('div', { className: 'sh-grid' },
           h('div', { className: 'sh-panel' },
             h('h2', null, '丞相府 · 候旨队列'),
@@ -1500,6 +1605,26 @@ const SSLComponents = {
                     h('span', { className: `sh-chip${item.status === 'running' ? ' warn' : ''}` }, STATUS_LABELS[item.status] || item.status),
                   ),
                   h('div', { className: 'sh-muted' }, `${item.mode || 'standard'} · ${item.priority === 2 ? '急件' : item.priority === 0 ? '不急' : '平常'} · ${new Date(item.createdAt || Date.now()).toLocaleString()}`),
+                  item.sourceTaskId
+                    ? h('div', { className: 'sh-muted' }, `↩ 来自工作包 ${item.sourceTaskId}`)
+                    : null,
+                  h('div', { className: 'sh-sample-actions' },
+                    h('select', {
+                      className: 'ssl-input',
+                      style: { fontSize: '11px', padding: '4px 7px', flex: 1, minWidth: 0 },
+                      value: linkTarget,
+                      onChange: event => setLinkTarget(event.target.value),
+                    },
+                      h('option', { value: '' }, '选择要回写的 PMP 工作包…'),
+                      linkedTasks.map(task => h('option', { key: task.id, value: task.id }, task.title)),
+                    ),
+                    h('button', {
+                      className: 'sh-btn',
+                      disabled: busy || !linkTarget,
+                      onClick: () => void registerAsDeliverable(item),
+                      title: '把这份编码产出登记为该工作包的交付物',
+                    }, '登记为交付物'),
+                  ),
                 ))),
           ),
           h('div', { className: 'sh-panel' },
@@ -1583,7 +1708,7 @@ const SSLComponents = {
             task.priority === 'high' ? h('span', { className: 'sh-chip error' }, '高优先') : null,
             task.blocked ? h('span', { className: 'sh-chip error' }, '阻塞') : null,
           ),
-          h('div', { className: 'sh-muted' }, task.dispatch?.roleName ? `${task.dispatch.roleName}正在处理` : `${ROLE_NAMES[task.department] || task.department} · ${STATUS_LABELS[task.status]}`),
+          h('div', { className: 'sh-muted' }, task.dispatch?.edictId ? `已转编码编排 · ${task.dispatch.edictId}` : task.dispatch?.roleName ? `${task.dispatch.roleName}正在处理` : `${ROLE_NAMES[task.department] || task.department} · ${STATUS_LABELS[task.status]}`),
           h('div', { className: 'sh-card-foot' }, h('span', null, task.dueDate ? `期限 ${task.dueDate}` : '未定期限'), h('span', { className: task.status === 'done' ? 'sh-chip success' : 'sh-chip' }, task.status === 'done' ? '✓ 已归档' : '● 流转中')),
         ))),
       )

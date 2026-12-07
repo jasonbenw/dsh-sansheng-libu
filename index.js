@@ -46,6 +46,8 @@ const ROUTE_FIELDS = {
   '/task/block': ['id', 'reason'],
   '/task/unblock': ['id', 'reason'],
   '/task/dispatch': ['id', 'department'],
+  '/libu/from-task': ['taskId', 'brief', 'criteria', 'mode', 'priority', 'workspace'],
+  '/libu/to-deliverable': ['taskId', 'edictId', 'title', 'kind', 'content', 'ref'],
   '/role/config': ['roles', 'concurrency', 'theme', 'chatMode', 'fastNoThinking'],
   '/models/probe-and-apply': ['provider'],
   '/models/optimize': ['contextLength'],
@@ -688,6 +690,92 @@ export function apply(ctx) {
         if (body.style !== undefined) i18nRegime.setStyle(String(body.style))
         if (body.regime !== undefined) i18nRegime.setRegime(String(body.regime))
         sendJson(res, 200, { ok: true, ...i18nRegime.getState() })
+        return
+      }
+      if (method === 'POST' && libuPath === 'from-task') {
+        // 联动：PMP 工作包 → 编码编排奏折
+        const body = await readJson(req)
+        const taskId = clean(body.taskId ?? '', 80)
+        const task = store.snapshot().tasks.find(item => item.id === taskId)
+        if (!task) throw new Error('工作包不存在')
+        const brief = clean(body.brief ?? '', 8000) || task.title || task.description || ''
+        if (!brief) throw new Error('工作包没有可用于下旨的内容')
+        const criteria = clean(body.criteria ?? '', 2000) || task.acceptance || ''
+        const edict = await unifiedStore.createEdict({
+          brief,
+          workspace: clean(body.workspace ?? '', 500),
+          criteria,
+          mode: body.mode === 'express' ? 'express' : 'standard',
+          priority: EngineB.priorityOf(brief, body.priority),
+          sourceTaskId: taskId,
+        })
+        // 在工作包上留痕：可追溯到编码奏折
+        await mutate(state => {
+          const draft = state.tasks.find(item => item.id === taskId)
+          if (!draft) return
+          draft.dispatch = {
+            ...(draft.dispatch || {}),
+            state: 'idle',
+            edictId: edict.id,
+            note: `已转编码编排：${edict.id}`,
+          }
+          history(draft, '项目经理', draft.status, `工作包转为编码编排任务 ${edict.id}`)
+          audit(state, 'task.to-edict', taskId, `转编码编排 ${edict.id}`)
+        })
+        sendJson(res, 200, { ok: true, edict, taskId })
+        return
+      }
+      if (method === 'POST' && libuPath === 'to-deliverable') {
+        // 联动：编码编排产出 → PMP 交付物
+        const body = await readJson(req)
+        const taskId = clean(body.taskId ?? '', 80)
+        const edictId = clean(body.edictId ?? '', 80)
+        const title = clean(body.title ?? '', 160) || `编码产出 ${edictId}`
+        const kind = clean(body.kind ?? '', 40) || 'artifact'
+        const content = clean(body.content ?? '', 20000)
+        const ref = clean(body.ref ?? '', 500)
+        const result = await mutate(state => {
+          const task = state.tasks.find(item => item.id === taskId)
+          if (!task) throw new Error('工作包不存在')
+          const deliverable = {
+            id: id('deliverable'),
+            title,
+            kind,
+            content,
+            ref,
+            files: [],
+            createdAt: Date.now(),
+            author: '编码编排',
+          }
+          task.deliverables = [...(task.deliverables || []), deliverable]
+          task.updatedAt = Date.now()
+          history(task, '编码编排', task.status, `登记编码产出 ${edictId}`)
+          audit(state, 'task.deliverable', taskId, `编码产出 ${edictId} 登记为交付物`)
+          return deliverable
+        })
+        sendJson(res, 200, { ok: true, deliverable: result })
+        return
+      }
+      if (method === 'GET' && libuPath === 'samples') {
+        // 测试样例库：让用户看到实际执行效果
+        sendJson(res, 200, { ok: true, samples: EngineB.SAMPLES })
+        return
+      }
+      if (method === 'POST' && libuPath === 'sample') {
+        // 一键下旨：按样例创建奏折
+        const body = await readJson(req)
+        const sampleId = clean(body.sampleId ?? '', 80)
+        const sample = EngineB.SAMPLES.find(item => item.id === sampleId)
+        if (!sample) throw new Error('样例不存在')
+        const edict = await unifiedStore.createEdict({
+          brief: sample.brief,
+          workspace: clean(body.workspace ?? sample.workspace ?? '', 500),
+          criteria: sample.criteria ?? '',
+          mode: sample.mode === 'express' ? 'express' : 'standard',
+          priority: EngineB.priorityOf(sample.brief),
+          sampleId,
+        })
+        sendJson(res, 200, { ok: true, edict, sample })
         return
       }
       if (method === 'POST' && libuPath === 'edict') {

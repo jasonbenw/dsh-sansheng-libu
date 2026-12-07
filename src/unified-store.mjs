@@ -375,6 +375,11 @@ export class UnifiedStore {
       criteria: edictData.criteria || '',
       status: 'queued',
       stage: '',
+      mode: edictData.mode || 'standard',
+      priority: edictData.priority ?? 1,
+      // 联动：来源工作包（Engine A → Engine B）与样例来源
+      sourceTaskId: edictData.sourceTaskId || '',
+      sampleId: edictData.sampleId || '',
       createdAt: Date.now(),
       updatedAt: Date.now(),
       rounds: 0,
@@ -382,17 +387,10 @@ export class UnifiedStore {
       steps: [],
       events: [],
       artifacts: [],
-      locale: 'zh',
-      autonomous: false,
+      locale: edictData.locale || 'zh',
+      autonomous: edictData.autonomous === true,
       interrupted: false,
-      redoneAs: '',
-      plan: null,
-      steps: [],
-      events: [],
-      artifacts: [],
-      workspace: edictData.workspace ? resolve(edictData.workspace) : process.cwd(),
-      criteria: edictData.criteria || '',
-      brief: edictData.brief || ''
+      redoneAs: ''
     }
 
     // 保存奏折元数据
@@ -405,6 +403,8 @@ export class UnifiedStore {
         mode: edictData.mode || 'standard',
         priority: edictData.priority ?? 1,
         criteria: edictData.criteria || '',
+        sourceTaskId: edictData.sourceTaskId || '',
+        sampleId: edictData.sampleId || '',
         createdAt: Date.now(),
         updatedAt: Date.now()
       }
@@ -479,6 +479,8 @@ export class UnifiedStore {
         state.edicts[edict.id].mode = edict.mode || state.edicts[edict.id].mode || 'standard'
         state.edicts[edict.id].priority = edict.priority ?? state.edicts[edict.id].priority ?? 1
         state.edicts[edict.id].criteria = edict.criteria || state.edicts[edict.id].criteria || ''
+        state.edicts[edict.id].sourceTaskId = edict.sourceTaskId ?? state.edicts[edict.id].sourceTaskId ?? ''
+        state.edicts[edict.id].sampleId = edict.sampleId ?? state.edicts[edict.id].sampleId ?? ''
         state.edicts[edict.id].note = edict.note || ''
         state.edicts[edict.id].workspace = edict.workspace
         state.edicts[edict.id].locale = edict.locale || 'zh'
