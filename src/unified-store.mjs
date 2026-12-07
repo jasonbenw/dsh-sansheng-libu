@@ -402,6 +402,9 @@ export class UnifiedStore {
         brief: edictData.brief || '',
         workspace: edictData.workspace ? resolve(edictData.workspace) : process.cwd(),
         status: 'queued',
+        mode: edictData.mode || 'standard',
+        priority: edictData.priority ?? 1,
+        criteria: edictData.criteria || '',
         createdAt: Date.now(),
         updatedAt: Date.now()
       }
@@ -473,6 +476,9 @@ export class UnifiedStore {
       if (state.edicts[edict.id]) {
         state.edicts[edict.id].status = edict.status
         state.edicts[edict.id].stage = edict.stage
+        state.edicts[edict.id].mode = edict.mode || state.edicts[edict.id].mode || 'standard'
+        state.edicts[edict.id].priority = edict.priority ?? state.edicts[edict.id].priority ?? 1
+        state.edicts[edict.id].criteria = edict.criteria || state.edicts[edict.id].criteria || ''
         state.edicts[edict.id].note = edict.note || ''
         state.edicts[edict.id].workspace = edict.workspace
         state.edicts[edict.id].locale = edict.locale || 'zh'

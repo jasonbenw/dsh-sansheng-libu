@@ -384,6 +384,10 @@ const SSLComponents = {
   return SSLComponents
 }
 
+    // 组件库必须是**模块级单例**：若在渲染函数体内调用，每次渲染都会生成新的组件函数，
+    // React 视为组件类型变化 → 卸载重建 DOM → onClick 处理器丢失（表现为点击无效）。
+    const SSL = createSSLComponents(React)
+
     function flowIndex(task) {
       return { backlog: 1, planned: 3, working: 4, review: 5, done: 6 }[task.status] ?? 1
     }
@@ -1425,8 +1429,7 @@ const SSLComponents = {
     }
 
     /** 双引擎切换栏：项目治理 (Engine A) / 编码编排 (Engine B) */
-    function EngineSwitch({ engine, onChange }) {
-      const SSL = createSSLComponents(React)
+    function EngineSwitch({ engine, onSelect }) {
       const items = [
         { id: 'A', icon: '🏛️', label: '项目治理', gloss: 'PMP 章程 · 派单 · 验收 · 风险' },
         { id: 'B', icon: '⚔️', label: '编码编排', gloss: '丞相府 · 跨工具互审 · 隔离分支 · 国库' },
@@ -1434,15 +1437,12 @@ const SSLComponents = {
       return h('div', { className: 'sh-engine-switch', role: 'tablist', 'aria-label': '引擎切换' },
         items.map(item => h('button', {
           key: item.id,
+          type: 'button',
           role: 'tab',
           className: `sh-engine-item${engine === item.id ? ' is-active' : ''}`,
           'aria-selected': engine === item.id ? 'true' : 'false',
           title: item.gloss,
-          onClick: () => {
-            setEngine(item.id)
-            setTab(item.id === 'A' ? 'board' : 'chancellor')
-            try { window.localStorage.setItem('sansheng-liubu:engine', item.id) } catch { /* 隐私模式忽略 */ }
-          },
+          onClick: () => onSelect(item.id),
         },
           h('span', { className: 'sh-engine-icon' }, item.icon),
           h('span', { className: 'sh-engine-label' }, item.label),
@@ -1470,7 +1470,6 @@ const SSLComponents = {
 
       React.useEffect(() => { void load().catch(() => {}) }, [load])
 
-      const SSL = createSSLComponents(React)
       const totals = treasury?.totals || {}
       const needsYou = edicts.filter(item => item.status === 'awaiting-input' || item.status === 'awaiting-approval')
       const running = edicts.filter(item => item.status === 'running')
@@ -1606,7 +1605,14 @@ const SSLComponents = {
       return h('div', { 'data-sansheng': '', 'data-theme': theme },
         h('style', null, CSS),
         h('header', { className: 'sh-head' },
-          h(EngineSwitch, { engine, onChange: setEngine }),
+          h(EngineSwitch, {
+            engine,
+            onSelect: (next) => {
+              setEngine(next)
+              setTab(next === 'A' ? 'board' : 'chancellor')
+              try { window.localStorage.setItem('sansheng-liubu:engine', next) } catch { /* 隐私模式忽略 */ }
+            },
+          }),
           h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, theme === 'qianqing' ? '乾清宫 · 三省六部朝议' : '军机处 · 三省六部总控台'), h('div', { className: 'sh-sub' }, `项目经理视角 · ${state.tasks.length} 道旨意 · ${state.projects.length} 个项目`))), h('div', { className: 'sh-actions' }, h('button', { className: 'sh-btn', onClick: () => setTheme(current => current === 'qianqing' ? 'edict' : 'qianqing'), title: '切换宫廷主题 / 原版墨紫主题' }, theme === 'qianqing' ? '墨紫' : '乾清宫'), h('button', { className: 'sh-btn', onClick: () => setChatOpen(true), title: '与丞相对话（支持快速 / 慢速模式）' }, '💬 临朝议事'), h('button', { className: 'sh-btn', onClick: () => void reload() }, '刷新'), engine === 'A' ? h('button', { className: 'sh-btn primary', onClick: () => setModal({ type: 'project' }) }, '＋ 新建项目') : null)),
           engine === 'A' ? h('nav', { className: 'sh-tabs', role: 'tablist' }, tabItems.map(([id, label]) => h('button', { key: id, className: 'sh-tab', role: 'tab', 'aria-selected': tab === id ? 'true' : 'false', onClick: () => setTab(id) }, label))) : null,
         ),
