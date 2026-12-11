@@ -21,6 +21,13 @@ import { probeModel } from './src/local-direct-probe.js'
 import { chatDirect, supportsDirectChat } from './src/local-direct-chat.js'
 import { optimizeLocalModels, readLoadedInstances } from './src/local-model-config.js'
 
+// Engine B：编码编排引擎（丞相府 / 群臣市场 / 国库 / 史馆）
+import * as EngineB from './src/engine-b/index.mjs'
+import { runCourt, holderFor } from './src/engine-b/court-runner.mjs'
+import { dshAgent, pickHostModel, pickFromModels, listHostModels, ensureHostAgent, runDshAgent } from './src/engine-b/host-agent.mjs'
+import { UnifiedStore } from './src/unified-store.mjs'
+import { GitOps } from './src/gitops.mjs'
+
 export const name = 'sansheng-liubu'
 export const inject = ['tools', 'systemPrompt']
 
@@ -41,6 +48,8 @@ const ROUTE_FIELDS = {
   '/task/block': ['id', 'reason'],
   '/task/unblock': ['id', 'reason'],
   '/task/dispatch': ['id', 'department'],
+  '/libu/from-task': ['taskId', 'brief', 'criteria', 'mode', 'priority', 'workspace'],
+  '/libu/to-deliverable': ['taskId', 'edictId', 'title', 'kind', 'content', 'ref'],
   '/role/config': ['roles', 'concurrency', 'theme', 'chatMode', 'fastNoThinking'],
   '/models/probe-and-apply': ['provider'],
   '/models/optimize': ['contextLength'],
@@ -248,6 +257,14 @@ function toolDefinition(name, description, properties, required, execute) {
 
 export function apply(ctx) {
   const store = new ProjectStore(dshHome('sansheng-liubu.json'))
+  // Engine B：编码编排引擎实例（统一存储 / git 隔离 / 朝制 / 国库 / 史馆 / Wiki）
+  const engineDataRoot = dshHome('sansheng-data')
+  const unifiedStore = new UnifiedStore(engineDataRoot)
+  const gitOps = new GitOps(dshHome(''))
+  const i18nRegime = new EngineB.I18nRegime()
+  const treasury = EngineB.createTreasury(engineDataRoot)
+  const annals = EngineB.createAnnals(engineDataRoot)
+  const wiki = EngineB.createWiki(engineDataRoot)
   const handles = new Map()
   const attachmentsRoot = dshHome('sansheng-liubu-attachments')
   const knowledgeRoot = fileURLToPath(new URL('./knowledge/', import.meta.url))
@@ -627,6 +644,273 @@ export function apply(ctx) {
 
   const route = async (method, req, res, url) => {
     const routePath = url.pathname.replace(/^\/sansheng-api/, '') || '/'
+
+    // ===== Engine B：编码编排 =====
+    if (routePath.startsWith('/libu/')) {
+      const libuPath = routePath.slice('/libu/'.length) || '/'
+      if (method === 'GET' && libuPath === 'edicts') {
+        const list = await unifiedStore.listEdicts()
+        sendJson(res, 200, { ok: true, edicts: list })
+        return
+      }
+      if (method === 'GET' && libuPath === 'catalog') {
+        const catalog = EngineB.CATALOG.map(item => ({
+          id: item.id,
+          name: item.name,
+          vendor: item.vendor,
+          kind: item.kind,
+          desc: item.desc,
+          needs: item.needs,
+          site: item.site,
+        }))
+        sendJson(res, 200, { ok: true, catalog })
+        return
+      }
+      if (method === 'GET' && libuPath === 'treasury') {
+        const stats = treasury.stats()
+        sendJson(res, 200, { ok: true, ...stats })
+        return
+      }
+      if (method === 'GET' && libuPath === 'lessons') {
+        const lessons = await annals.getLessons()
+        sendJson(res, 200, { ok: true, lessons })
+        return
+      }
+      if (method === 'GET' && libuPath === 'wiki') {
+        const query = clean(url.searchParams.get('q') ?? '', 200)
+        const entries = query ? await wiki.search(query) : await wiki.list()
+        sendJson(res, 200, { ok: true, entries })
+        return
+      }
+      if (method === 'GET' && libuPath === 'regime') {
+        sendJson(res, 200, { ok: true, ...i18nRegime.getState() })
+        return
+      }
+      if (method === 'POST' && libuPath === 'regime') {
+        const body = await readJson(req)
+        if (body.locale !== undefined) i18nRegime.setLocale(String(body.locale))
+        if (body.style !== undefined) i18nRegime.setStyle(String(body.style))
+        if (body.regime !== undefined) i18nRegime.setRegime(String(body.regime))
+        sendJson(res, 200, { ok: true, ...i18nRegime.getState() })
+        return
+      }
+      if (method === 'POST' && libuPath === 'from-task') {
+        // 联动：PMP 工作包 → 编码编排奏折
+        const body = await readJson(req)
+        const taskId = clean(body.taskId ?? '', 80)
+        const task = store.snapshot().tasks.find(item => item.id === taskId)
+        if (!task) throw new Error('工作包不存在')
+        const brief = clean(body.brief ?? '', 8000) || task.title || task.description || ''
+        if (!brief) throw new Error('工作包没有可用于下旨的内容')
+        const criteria = clean(body.criteria ?? '', 2000) || task.acceptance || ''
+        const edict = await unifiedStore.createEdict({
+          brief,
+          workspace: clean(body.workspace ?? '', 500),
+          criteria,
+          mode: body.mode === 'express' ? 'express' : 'standard',
+          priority: EngineB.priorityOf(brief, body.priority),
+          sourceTaskId: taskId,
+        })
+        // 在工作包上留痕：可追溯到编码奏折
+        await mutate(state => {
+          const draft = state.tasks.find(item => item.id === taskId)
+          if (!draft) return
+          draft.dispatch = {
+            ...(draft.dispatch || {}),
+            state: 'idle',
+            edictId: edict.id,
+            note: `已转编码编排：${edict.id}`,
+          }
+          history(draft, '项目经理', draft.status, `工作包转为编码编排任务 ${edict.id}`)
+          audit(state, 'task.to-edict', taskId, `转编码编排 ${edict.id}`)
+        })
+        sendJson(res, 200, { ok: true, edict, taskId })
+        return
+      }
+      if (method === 'POST' && libuPath === 'to-deliverable') {
+        // 联动：编码编排产出 → PMP 交付物
+        const body = await readJson(req)
+        const taskId = clean(body.taskId ?? '', 80)
+        const edictId = clean(body.edictId ?? '', 80)
+        const title = clean(body.title ?? '', 160) || `编码产出 ${edictId}`
+        const kind = clean(body.kind ?? '', 40) || 'artifact'
+        const content = clean(body.content ?? '', 20000)
+        const ref = clean(body.ref ?? '', 500)
+        const result = await mutate(state => {
+          const task = state.tasks.find(item => item.id === taskId)
+          if (!task) throw new Error('工作包不存在')
+          const deliverable = {
+            id: id('deliverable'),
+            title,
+            kind,
+            content,
+            ref,
+            files: [],
+            createdAt: Date.now(),
+            author: '编码编排',
+          }
+          task.deliverables = [...(task.deliverables || []), deliverable]
+          task.updatedAt = Date.now()
+          history(task, '编码编排', task.status, `登记编码产出 ${edictId}`)
+          audit(state, 'task.deliverable', taskId, `编码产出 ${edictId} 登记为交付物`)
+          return deliverable
+        })
+        sendJson(res, 200, { ok: true, deliverable: result })
+        return
+      }
+      if (method === 'GET' && libuPath === 'samples') {
+        // 测试样例库：让用户看到实际执行效果
+        sendJson(res, 200, { ok: true, samples: EngineB.SAMPLES })
+        return
+      }
+      if (method === 'POST' && libuPath === 'sample') {
+        // 一键下旨：按样例创建奏折
+        const body = await readJson(req)
+        const sampleId = clean(body.sampleId ?? '', 80)
+        const sample = EngineB.SAMPLES.find(item => item.id === sampleId)
+        if (!sample) throw new Error('样例不存在')
+        const edict = await unifiedStore.createEdict({
+          brief: sample.brief,
+          workspace: clean(body.workspace ?? sample.workspace ?? '', 500),
+          criteria: sample.criteria ?? '',
+          mode: sample.mode === 'express' ? 'express' : 'standard',
+          priority: EngineB.priorityOf(sample.brief),
+          sampleId,
+          autonomous: body.autonomous === true,
+        })
+        sendJson(res, 200, { ok: true, edict, sample })
+        return
+      }
+      if (method === 'POST' && libuPath === 'probe-model') {
+        // 诊断：直接看模型对拟旨提示词的原始输出
+        const body = await readJson(req)
+        const llm = ctx.get?.('llm')
+        const { runDshAgent } = await import('./src/engine-b/host-agent.mjs')
+        const { draftPrompt } = await import('./src/engine-b/prompts.mjs')
+        // 不指定 model 时留空 → 触发自动选型 + 多模型回退
+        const agent = dshAgent({
+          id: 'probe',
+          name: 'probe',
+          provider: String(body.provider ?? ''),
+          model: String(body.model ?? ''),
+        })
+        const prompt = body.prompt ? String(body.prompt) : draftPrompt(
+          { brief: String(body.brief ?? '测试'), criteria: String(body.criteria ?? ''), mode: 'standard' },
+          [],
+          { ministries: [{ id: 'war', title: '兵部', duty: '写代码' }], autonomous: false, maxSteps: 6, locale: 'zh' },
+        )
+        const probeOpts = { locale: 'zh' }
+        if (body.withTools === true) {
+          const { workspaceTools } = await import('./src/engine-b/host-agent.mjs')
+          probeOpts.tools = workspaceTools(String(body.workspace ?? ''), { readOnly: body.readOnly === true })
+        }
+        const result = await runDshAgent(ctx, agent, prompt, probeOpts)
+        sendJson(res, 200, { ok: true, output: result.output, error: result.error, model: result.model, provider: result.provider, tooled: result.tooled, usage: result.usage })
+        return
+      }
+      if (method === 'POST' && libuPath === 'run') {
+        // 真实执行一道奏折：拟旨→封驳→六部并行→巡查→复核→待批红
+        const body = await readJson(req)
+        const edictId = clean(body.edictId ?? '', 80)
+        if (!edictId) throw new Error('缺少 edictId')
+        const runtime = {
+          ctx,
+          store: unifiedStore,
+          emit: (edict, type, data) => { void edict; void type; void data },
+          setStage: (edict, stageId, note) => { edict.stage = stageId; if (note) edict.stageNote = note },
+          message: (edict, message) => {
+            edict.events = [...(edict.events ?? []), { at: Date.now(), type: 'message', data: message }].slice(-500)
+          },
+        }
+        const edict = await runCourt(runtime, edictId)
+        sendJson(res, 200, { ok: true, edict })
+        return
+      }
+      if (method === 'GET' && libuPath === 'roster') {
+        // 群臣名册：可用岗位与承办方（含 DSH 自适配器）
+        await unifiedStore.readyPromise()
+        const llm = ctx.get?.('llm')
+        const hostModels = await listHostModels(llm)
+        const chosen = pickFromModels(hostModels)
+        // 确保有一名 DSH 群臣（不要求装外部 CLI）
+        const agents = unifiedStore.state.agents ?? (unifiedStore.state.agents = [])
+        const hostAgent = await ensureHostAgent(agents, llm, { refresh: true })
+        if (!hostAgent) {
+          sendJson(res, 200, {
+            ok: false,
+            error: '宿主没有可用模型，无法排班',
+          })
+          return
+        }
+        const roster = EngineB.OFFICES.map(roleId => {
+          const holder = holderFor(roleId, { agents, roles: unifiedStore.state.roles ?? {}, rules: unifiedStore.state.rules ?? {}, ctx })
+          return {
+            roleId,
+            title: EngineB.roleTitle('zh', roleId),
+            agentId: holder.agent?.id ?? '',
+            agentName: holder.agent?.name ?? '',
+            deputy: holder.deputy,
+          }
+        })
+        sendJson(res, 200, {
+          ok: true, roster, hostModel: chosen,
+        })
+        return
+      }
+      if (method === 'POST' && libuPath === 'sample') {
+        // 一键下旨并立即开朝：先建奏折，再真跑一遍
+        const body = await readJson(req)
+        const sampleId = clean(body.sampleId ?? '', 80)
+        const sample = EngineB.SAMPLES.find(item => item.id === sampleId)
+        if (!sample) throw new Error('样例不存在')
+        const edict = await unifiedStore.createEdict({
+          brief: sample.brief,
+          workspace: clean(body.workspace ?? sample.workspace ?? '', 500),
+          criteria: sample.criteria ?? '',
+          mode: sample.mode === 'express' ? 'express' : 'standard',
+          priority: EngineB.priorityOf(sample.brief),
+          sampleId,
+          autonomous: body.autonomous === true || sample.autonomous === true,
+        })
+        if (body.run !== false) {
+          const runtime = {
+            ctx,
+            store: unifiedStore,
+            emit: () => {},
+            setStage: (target, stageId, note) => { target.stage = stageId; if (note) target.stageNote = note },
+            message: (target, message) => {
+              target.events = [...(target.events ?? []), { at: Date.now(), type: 'message', data: message }].slice(-500)
+            },
+          }
+          try {
+            await runCourt(runtime, edict.id)
+          } catch (error) {
+            // 执行失败不回滚建单：让用户看到失败原因
+          }
+        }
+        const latest = await unifiedStore.getEdict(edict.id)
+        sendJson(res, 200, { ok: true, edict: latest, sample })
+        return
+      }
+      if (method === 'POST' && libuPath === 'edict') {
+        const body = await readJson(req)
+        const brief = clean(body.brief ?? '', 8000)
+        if (!brief) throw new Error('圣意不能为空')
+        const edict = await unifiedStore.createEdict({
+          brief,
+          workspace: clean(body.workspace ?? '', 500),
+          criteria: clean(body.criteria ?? '', 2000),
+          mode: body.mode === 'express' ? 'express' : 'standard',
+          priority: EngineB.priorityOf(brief, body.priority),
+          autonomous: body.autonomous === true,
+        })
+        sendJson(res, 200, { ok: true, edict })
+        return
+      }
+      sendJson(res, 404, { ok: false, error: `未知端点：${routePath}` })
+      return
+    }
+
     if (method === 'GET' && (routePath === '/' || routePath === '/state')) {
       await store.ready
       sendJson(res, 200, { ok: true, state: publicState(store.snapshot()), phases: PHASES, statuses: STATUSES, roles: DEFAULT_ROLES, pmi: PMI_KNOWLEDGE })
@@ -1114,8 +1398,17 @@ export function apply(ctx) {
     // `auth: 'anonymous'` 让面板自己的 XHR/fetch 直连本机接口。
     // DSH 0.2.3 起 WebServer 路由默认要求认证（缺省会返回 503），
     // 本接口只服务同机页面、不对外暴露，因此显式声明为匿名放行。
+    // 安全边界由宿主连接准入兜底：handler 入口调用 connection.requestRejection(req)，
+    // 未通过准入的请求（无浏览器会话/无 API 凭证、或非可信 Host/Origin）直接返回 403/401，
+    // 与 DSH 自身 /api 通道使用同一套校验，浏览器中任意网页无法直接调用本接口。
+    const connection = ctx.get?.('connection')
     const dispose = webCtx.webServer.register({ kind: 'prefix', path: API_PREFIX, auth: 'anonymous', async handler(req, res) {
       try {
+        const rejection = connection?.requestRejection?.(req)
+        if (rejection !== undefined) {
+          sendJson(res, rejection, { ok: false, error: 'forbidden' })
+          return
+        }
         const url = new URL(req.url ?? '/', 'http://sansheng.local')
         await route((req.method ?? 'GET').toUpperCase(), req, res, url)
       } catch (error) {
@@ -1155,5 +1448,5 @@ export function apply(ctx) {
     }
   })
 
-  ctx.effect(() => async () => { await store.close() }, 'sansheng-liubu: store')
+  ctx.effect(() => async () => { await store.close(); await unifiedStore.close() }, 'sansheng-liubu: store')
 }

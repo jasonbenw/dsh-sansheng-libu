@@ -11,7 +11,7 @@
 - **交付物附件**：任务卡「登记新交付物」支持多附件上传，交付物列表显示附件芯片与下载入口，支持删除已上传附件；附件类型覆盖 document/plan/report/code/test/meeting/file/image/audio。
 - **对话历史**：临朝议事支持会话列表查看、历史加载、会话删除；同一项目内自动续接会话，模型可感知前文。
 - **快速模式加速**：「快速模式关闭思考」开关（默认开启）关闭模型推理并优先使用低延迟 Flash 模型，响应从分钟级降到秒级；可单独关闭。
-- **PMI 知识库**：17 条结构化条目（十大知识领域 8、五大过程组 5、门禁 1、模板 2、公式 1），支持关键词检索、分类筛选、原文展开；另提供 `sansheng_pmi_search` 模型工具。
+- **PMI 知识库**：17 个知识条目文件（十大知识领域 8、五大过程组 5、门禁 1、模板 2、公式 1），每个文件内含若干可检索小节，支持关键词检索、分类筛选、原文展开；另提供 `sansheng_pmi_search` 模型工具。
 - 内置 `pmp-charter`、`pmp-wbs`、`pmp-schedule`、`pmp-cost`、`pmp-quality`、`pmp-risk`、`voice-input` 七个中文技能。
 - 各省部可独立配置模型、角色提示词、预设与技能；门下省只提交准奏/封驳建议，不代替项目经理决策。
 - 风险、变更、预算与实际成本、项目健康度及操作审计集中呈现。
@@ -111,6 +111,19 @@ Bionic 默认按 `autoFitMinContextLength`（本机实测 120K）给模型分配
 
 附件实际文件存放在 `~/.dsh/sansheng-liubu-attachments/<kind>/<refId>/`，与台账分离。
 
+## 兼容性
+
+| DSH 版本 | 状态 |
+|---|---|
+| `0.2.2-rc.5` | ✅ 已实测安装并跑通完整流程 |
+| `0.2.3-alpha.3` | ✅ 已按官方升级指南逐项核对并修复（见下） |
+
+`engines.dsh` 声明为 `>=0.2.2-rc.5`。DSH 用 `semver.satisfies(version, range, { includePrerelease: true })` 判定，因此该范围覆盖 `0.2.2-rc.5` 及其后的全部版本，同时**不会**意外匹配更早的 `0.2.2-alpha.2`。
+
+> 升级到 DSH 0.2.3 时需要改动的点已在本版本处理：
+> DSH 0.2.3 起 WebServer 路由默认要求认证，插件的 `/sansheng-api`
+> 已显式声明 `auth: 'anonymous'`（该接口只服务同机页面）。
+
 ## 本机实测记录（2026-11-21）
 
 已在本机 Desktop profile 安装并实测：
@@ -133,7 +146,8 @@ npm test        # 领域模型 / 附件 / 知识库 / 前端渲染测试
 
 测试覆盖：PMP 门禁、任务状态机、本地模型默认与迁移、台账持久化、multipart 中文文件名、附件读写与路径穿越防护、知识库检索、前端 React 真实渲染（19 项界面断言）。
 
-安装：`plugin_manager` `install_bundle`，目标指向本插件目录。
+安装：在 DSH 的 **Plugins** 页面点击 **Add plugin**，填入本插件的 npm 包名 `dsh-sansheng-libu`；
+或从源码目录安装 —— `plugin_manager` `install_bundle`，目标指向本插件目录。
 
 ## 模型配置
 

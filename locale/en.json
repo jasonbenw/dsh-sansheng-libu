@@ -1,7 +1,12 @@
 {
   "meta": {
     "title": "Three Departments and Six Ministries",
-    "description": "A PMP-oriented multi-agent project workspace for planning, independent review, controlled execution, acceptance, risks, changes and audit. Open the left sidebar to manage projects and kanban cards, and configure each ministry's account-provided model, prompt and skills. Dispatch creates real DSH sessions and may consume model usage. Project data is stored locally in the DSH data directory; disabling the plugin removes its UI and API but retains the ledger."
+    "description": "A multi-agent project-governance workspace for project managers: the Secretariat drafts, the Censor reviews independently, the Department of State Affairs dispatches, and the six ministries execute, following the PMP process groups from initiation to closure. Supports voice input and file attachments in the council chat, deliverable attachments with deletion, persisted conversation history, a searchable PMI knowledge base of 17 entry files, and live health checks plus runtime tuning for local Bionic models. Each ministry can pick its own model, prompt and skills. Dispatch creates real DSH sessions and may consume model usage; data stays in the local DSH data directory.",
+    "detail": "docs/DETAIL.md"
   },
-  "shared": { "entry": { "label": "三省六部框架" } }
+  "shared": {
+    "entry": {
+      "label": "三省六部框架"
+    }
+  }
 }
