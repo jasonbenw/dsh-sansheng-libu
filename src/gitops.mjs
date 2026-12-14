@@ -368,10 +368,17 @@ function readJson(file, fallback) {
 }
 
 async function writeJson(file, value) {
-  await import('node:fs/promises').then(fs => fs.mkdir(dirname(file), { recursive: true }))
-  const tmp = `${file}.${process.pid}.tmp`
-  await import('node:fs/promises').then(fs => fs.writeFile(tmp, JSON.stringify(value, null, 2), 'utf8'))
-  await import('node:fs/promises').then(fs => fs.rename(tmp, file))
+  const fs = await import('node:fs/promises')
+  await fs.mkdir(dirname(file), { recursive: true })
+  // 临时文件名唯一化：同进程并发写同一文件时共用固定 tmp 会互相抢走文件，rename 报 ENOENT
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`
+  try {
+    await fs.writeFile(tmp, JSON.stringify(value, null, 2), 'utf8')
+    await fs.rename(tmp, file)
+  } catch (error) {
+    await fs.rm(tmp, { force: true }).catch(() => {})
+    throw error
+  }
 }
 
 export default GitOps

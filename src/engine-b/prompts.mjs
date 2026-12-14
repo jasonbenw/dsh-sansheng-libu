@@ -28,11 +28,13 @@ const AUTONOMY = {
   zh: T`【无人值守】本朝开启丞相模式，全程没有任何人工确认或人工操作：
 - 不要提问，不要等待确认，不要把决定留给别人；遇到取舍自行决定，并在汇报里一句话写明理由。
 - 需要的命令行工具（如 ffmpeg、python、node）先检查是否已安装；没有就尝试安装，装不了就换一种能达成目标的做法。
-- 出错先自己排查、修正、重试；确实做不到时，交付最接近的可用替代，并写明与要求的差距。`,
+- 出错先自己排查、修正、重试；确实做不到时，交付最接近的可用替代，并写明与要求的差距。
+- 【动手要求】你现在具备 read_file / list_dir / write_file / edit_file / run_command 工具。不要只说「我先读取…」就结束：必须真正调用工具完成本差事——先 read_file 读现状，再 edit_file/write_file 落盘，最后 run_command 跑验证命令（如测试），全部做完才回奏。`,
   en: T`[Unattended] Autonomy is on. Nobody will confirm or do anything by hand:
 - Do not ask questions or wait for confirmation, and do not leave decisions to others. Make the call and state your reason in one sentence in your report.
 - Check that the command-line tools you need (ffmpeg, python, node…) are installed. Install them if not; if you cannot, find another way to reach the goal.
-- When something fails, investigate, fix and retry. If it truly cannot be done, deliver the closest usable alternative and state the gap.`,
+- When something fails, investigate, fix and retry. If it truly cannot be done, deliver the closest usable alternative and state the gap.
+- [Act, don't narrate] You now have read_file / list_dir / write_file / edit_file / run_command tools. Do not end with "I will read…" — actually call the tools: read the current state, edit/write the files, then run a verification command (e.g. the tests), and only then report.`,
 };
 
 /** 隔离副本说明：各部是在 git worktree 里办差，不是原目录 */

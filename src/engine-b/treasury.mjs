@@ -208,9 +208,15 @@ export function createTreasury(root) {
   }
   if (!Array.isArray(data.entries)) data.entries = [];
   const save = () => {
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(data), 'utf8');
-    fs.renameSync(tmp, file);
+    // 临时文件名唯一化：并发 save 会互相抢走固定 .tmp 文件导致 rename ENOENT
+    const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+    try {
+      fs.writeFileSync(tmp, JSON.stringify(data), 'utf8');
+      fs.renameSync(tmp, file);
+    } catch (error) {
+      try { fs.rmSync(tmp, { force: true }); } catch { /* 清理失败不掩盖原始错误 */ }
+      throw error;
+    }
   };
 
   /** 一次调用入账（同 id 覆盖：收尾时会回填它最终算不算废料） */

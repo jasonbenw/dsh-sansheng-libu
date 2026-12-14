@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { initialRoles, initialState, validateRoleConfig, DEFAULT_LOCAL_PROVIDER, DEFAULT_LOCAL_MODEL } from './domain.js'
 
@@ -54,9 +54,15 @@ export class ProjectStore {
         this.state.revision = backup.revision + 1
         this.state.updatedAt = Date.now()
         await mkdir(dirname(this.file), { recursive: true })
-        const tmp = `${this.file}.${process.pid}.tmp`
-        await writeFile(tmp, JSON.stringify(this.state, null, 2), 'utf8')
-        await rename(tmp, this.file)
+        // 临时文件名唯一化，避免同进程并发写互相抢文件导致 rename ENOENT
+        const tmp = `${this.file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`
+        try {
+          await writeFile(tmp, JSON.stringify(this.state, null, 2), 'utf8')
+          await rename(tmp, this.file)
+        } catch (error) {
+          await rm(tmp, { force: true }).catch(() => {})
+          throw error
+        }
         return value
       } catch (error) {
         this.state = backup

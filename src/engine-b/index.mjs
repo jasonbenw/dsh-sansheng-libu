@@ -12,6 +12,8 @@ export { runEdict, normalizeSteps, normalizeVerdict, deliverablePath } from './c
 export { I18nRegime, getI18nRegime, createI18nRegime, REGIME_STYLES, REGIME_IDS } from '../i18n-regime.mjs'
 export { UnifiedStore } from '../unified-store.mjs'
 export { SAMPLES, samplesByCategory, sampleById } from './samples.mjs'
+export { runCourt, holderFor } from './court-runner.mjs'
+export { dshAgent, runDshAgent, pickHostModel, pickFromModels, listHostModels, runAgentWithHost } from './host-agent.mjs'
 export { GitOps } from '../gitops.mjs'
 export {
   createChancellor, runChancellor, splitRequests, priorityOf, triage,
