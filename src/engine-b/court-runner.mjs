@@ -22,7 +22,7 @@ import { draftPrompt, reviewPrompt, taskPrompt, recheckPrompt, inspectPrompt, ex
 import { tr, roleTitle, langOf, voiced } from './i18n.mjs'
 import { regimeOf, powerOf } from './regime.mjs'
 
-const SETTLED = new Set(['done', 'failed', 'skipped'])
+
 const HANDOFF_BUDGET = 3
 const pad = number => String(number).padStart(2, '0')
 const clampInt = (value, min, max, fallback) => {
@@ -104,27 +104,33 @@ const validateVerdict = value => {
 export async function runCourt(runtime, edictId) {
   const { ctx, store } = runtime
   const edict = await store.getEdict(edictId)
+  if (edict && runtime.agent) edict.usage = runtime.usage
   if (!edict) throw new Error('奏折不存在')
 
   const locale = edict.locale || 'zh'
   const T = (key, vars) => tr(locale, key, vars)
   const rules = store.state.rules ?? {}
   const roles = store.state.roles ?? {}
-  const agents = store.state.agents ?? []
+  const agents = runtime.agent ? [runtime.agent] : store.state.agents ?? []
   const autonomous = edict.autonomous === true
   const mode = edict.mode || 'standard'
   const maxRounds = clampInt(rules.maxReviewRounds, 1, 5, 2)
   const maxSteps = clampInt(rules.maxSteps, 1, 12, 6)
-  const parallel = clampInt(rules.parallel, 1, 4, 2)
+  const parallel = runtime.agent ? 1 : clampInt(rules.parallel, 1, 4, 2)
   const maxRetries = clampInt(rules.maxRetries, 0, 3, 1)
 
   let lastRawOutput = ''
   const emit = (type, data = {}) => runtime.emit?.(edict, type, data)
   const stage = (stageId, note) => runtime.setStage?.(edict, stageId, note)
-  const save = async () => { await store.saveEdict(edict) }
+  let pending = Promise.resolve()
+  const save = () => {
+    const copy = structuredClone(edict)
+    pending = pending.then(() => store.saveEdict(copy))
+    return pending
+  }
 
   // 确保有一个 DSH 自适配器可用（用宿主模型当群臣，不要求装外部 CLI）
-  await ensureHostAgent(agents, ctx?.get?.('llm'), { refresh: true })
+  if (!runtime.agent) await ensureHostAgent(agents, ctx?.get?.('llm'), { preferLocal: true })
 
   const roleName = roleId => roleTitle(locale, roleId)
   const holder = roleId => holderFor(roleId, { agents, roles, rules, ctx })
@@ -150,10 +156,10 @@ export async function runCourt(runtime, edictId) {
         const target = path.isAbsolute(step.deliverable) ? path.resolve(step.deliverable) : path.resolve(root, step.deliverable)
         if (target !== root && !target.startsWith(root + path.sep)) {
           findings.push(`${roleName(step.ministry)}产出路径越界，未落盘到工作目录`)
-        } else if (!fs.existsSync(target)) {
+        } else if (!fs.existsSync(target) || !fs.statSync(target).isFile() || !fs.statSync(target).size || !fs.realpathSync(target).startsWith(fs.realpathSync(root) + path.sep)) {
           findings.push(`${roleName(step.ministry)}产出文件未生成：${step.deliverable}（请真正调用 write_file/edit_file 落盘后重奏）`)
         }
-      } catch { /* 巡查异常不阻断主流程 */ }
+      } catch { findings.push('无法核验产出文件') }
     }
     return findings
   }
@@ -173,7 +179,7 @@ export async function runCourt(runtime, edictId) {
       steps.push({
         seq: 1, ministry: target, title: edict.brief.replace(/\s+/g, ' ').slice(0, 60),
         instruction: `${edict.brief}${edict.criteria ? `\n\n验收标准：${edict.criteria}` : ''}`,
-        deliverable: '', after: [], status: 'pending', summary: '', depth: 0,
+        deliverable: runtime.agent ? '成果.md' : '', after: [], status: 'pending', summary: '', depth: 0,
       })
       runtime.message?.(edict, { from: 'shangshu', to: target, kind: 'dispatch', title: '急递', summary: `直派${roleName(target)}` })
     } else {
@@ -215,13 +221,10 @@ export async function runCourt(runtime, edictId) {
             summary: (review.issues ?? []).join('; ') || '未说明理由',
           })
           if (round >= maxRounds) {
-            if (!autonomous) {
-              edict.status = 'failed'
-              edict.note = T('errVetoed', { n: maxRounds })
-              await save()
-              throw new Error(edict.note)
-            }
-            break   // 丞相模式：按最后一版执行
+            edict.status = 'review'
+            edict.note = '门下省封驳达到上限，停止执行，等待人工裁决'
+            await save()
+            return edict
           }
           continue
         }
@@ -232,9 +235,11 @@ export async function runCourt(runtime, edictId) {
     // ---------- 六部按依赖并行 ----------
     if (!plan) throw new Error('没有可执行的方案')
     const rawSteps = Array.isArray(plan.steps) ? plan.steps : []
-    for (const [index, item] of rawSteps.slice(0, maxSteps).entries()) {
+    if (rawSteps.length > maxSteps) throw new Error('方案超出步骤上限，请重新拆分')
+    for (const [index, item] of rawSteps.entries()) {
+      if (item?.after !== undefined && (!Array.isArray(item.after) || item.after.some(n => !Number.isInteger(n) || n < 1 || n > index))) throw new Error('依赖编号必须指向已有前序步骤')
       const ministry = String(item?.ministry ?? '').trim()
-      if (!ministry) continue
+      if (!ministry) throw new Error('缺少承办部门')
       steps.push({
         seq: steps.length + 1,
         ministry,
@@ -247,6 +252,7 @@ export async function runCourt(runtime, edictId) {
         depth: 0,
       })
     }
+    if (runtime.agent && steps.some(s => !s.deliverable)) throw new Error('每步必须指定交付文件')
     if (steps.length === 0) throw new Error('方案里没有可执行的差事')
 
     edict.steps = steps
@@ -254,10 +260,15 @@ export async function runCourt(runtime, edictId) {
 
     const running = new Map()
     for (;;) {
-      const settled = new Set(steps.filter(item => SETTLED.has(item.status)).map(item => item.seq))
-      const known = new Set(steps.map(item => item.seq))
+      await runtime.checkpoint?.(edict)
+      for (const step of steps) {
+        if (step.status === 'pending' && step.after.some(n => ['blocked','failed'].includes(steps[n-1].status))) {
+          step.status = 'blocked'
+          step.summary = '前置任务未完成，暂停交付'
+        }
+      }
       const ready = steps.filter(item => item.status === 'pending' && !running.has(item.seq)
-        && (item.after ?? []).every(seq => settled.has(seq) || !known.has(seq)))
+        && item.after.every(n => steps[n-1].status === 'done'))
 
       while (running.size < parallel && ready.length) {
         const step = ready.shift()
@@ -277,13 +288,15 @@ export async function runCourt(runtime, edictId) {
           let output = ''
           let lastError = ''
           for (let attempt = 1; attempt <= maxRetries + 1; attempt += 1) {
+            await runtime.checkpoint?.(edict)
             const result = await callAgent(ctx, office.agent,
-              taskPrompt(edict, step, { title: roleName(step.ministry), duty: '' }, { previous: [], retryError: attempt > 1 ? lastError : '', autonomous, locale, ministries: [] }),
+              (runtime.agent ? '在空白隔离目录中工作。只可用文件工具，不可运行命令。必须写入指定文件：' + step.deliverable + '。不能完成须如实说明。\n' : '') + taskPrompt(edict, step, { title: roleName(step.ministry), duty: '' }, { previous: step.after.map(n => ({ ...steps[n-1], roleTitle: roleName(steps[n-1].ministry) })), retryError: attempt > 1 ? lastError : '', autonomous, locale, ministries: [] }),
               { locale, workspace: edict.workspace })
             if (!result.ok) { lastError = result.error ?? '执行失败'; continue }
             output = result.output
             // 确定式巡查
             const findings = inspectDeterministic(step, output)
+            if (runtime.evidence) findings.push(...runtime.evidence(edict, step))
             if (findings.length > 0) {
               lastError = findings.join('; ')
               runtime.message?.(edict, {
@@ -313,12 +326,12 @@ export async function runCourt(runtime, edictId) {
       if (running.size === 0) {
         const stuck = steps.find(item => item.status === 'pending')
         if (!stuck) break
-        stuck.after = []
-        continue
+        throw new Error('依赖未满足，禁止跳过前置任务')
       }
       await Promise.race(running.values())
     }
 
+    await runtime.checkpoint?.(edict)
     // ---------- 门下复核 ----------
     stage('rechecking', T('stageRecheck'))
     const menxia = holder('menxia')
@@ -330,29 +343,31 @@ export async function runCourt(runtime, edictId) {
         validateVerdict, { locale, workspace: edict.workspace, readOnly: true })
       recheck = checked.parsed ?? { verdict: 'unknown', issues: [T('recheckUnparsable')] }
     }
+    await runtime.checkpoint?.(edict)
     edict.recheck = recheck
     await save()
 
     // ---------- 汇总上奏 ----------
     const succeeded = steps.filter(item => item.status === 'done').length
-    const failed = steps.filter(item => item.status === 'failed').length
+    const failed = steps.length - succeeded
     edict.result = steps.map(item => `### ${item.seq}. ${roleName(item.ministry)} · ${item.title}\n${item.status === 'done' ? '✓' : '✗'} ${item.summary}`).join('\n\n')
-    edict.status = failed === 0 && recheck.verdict !== 'reject' ? 'awaiting-approval' : 'review'
-    edict.note = failed === 0
+    edict.status = failed === 0 && recheck.verdict === 'approve' ? 'awaiting-approval' : 'review'
+    edict.note = edict.status === 'awaiting-approval'
       ? T('noteAwaiting')
-      : `${failed} 件差事未通过；${(recheck.issues ?? []).join('; ') || '待人工裁决'}`
+      : `${failed} 件差事未通过；${recheck.verdict === 'unknown' ? '复核无结论' : recheck.verdict === 'reject' ? '复核退回' : '需整改'}；${(recheck.issues ?? []).join('; ') || '待人工裁决'}`
     await save()
 
     runtime.message?.(edict, {
       from: 'shangshu', to: 'emperor', kind: 'memorial', title: T('titleMemorial'),
-      ok: failed === 0, summary: `${succeeded} 件成办，${failed} 件受阻；复核：${recheck.verdict}`,
+      ok: edict.status === 'awaiting-approval', summary: `${succeeded} 件成办，${failed} 件受阻；复核：${recheck.verdict}`,
     })
+    await save()
     emit('close', { status: edict.status, succeeded, failed, recheck: recheck.verdict })
     return edict
   } catch (error) {
     edict.status = 'failed'
     edict.note = String(error?.message ?? error).slice(0, 500)
-    edict.debug = { lastRawOutput: lastRawOutput ?? '', at: Date.now() }
+    if (error.code === 'HALT') edict.status = 'stopped'
     await save()
     emit('error', { error: edict.note })
     throw error

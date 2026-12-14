@@ -378,7 +378,7 @@ export class UnifiedStore {
     const edict = {
       id: edictId,
       brief: edictData.brief || '',
-      workspace: edictData.workspace ? resolve(edictData.workspace) : process.cwd(),
+      workspace: edictData.workspace ? resolve(edictData.workspace) : '',
       criteria: edictData.criteria || '',
       status: 'queued',
       stage: '',
@@ -386,6 +386,9 @@ export class UnifiedStore {
       priority: edictData.priority ?? 1,
       // 联动：来源工作包（Engine A → Engine B）与样例来源
       sourceTaskId: edictData.sourceTaskId || '',
+      projectId: edictData.projectId || '',
+      baseline: edictData.baseline || 0,
+      taskVersion: edictData.taskVersion || '',
       sampleId: edictData.sampleId || '',
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -405,12 +408,15 @@ export class UnifiedStore {
       state.edicts[edictId] = {
         id: edictId,
         brief: edictData.brief || '',
-        workspace: edictData.workspace ? resolve(edictData.workspace) : process.cwd(),
+        workspace: edictData.workspace ? resolve(edictData.workspace) : '',
         status: 'queued',
         mode: edictData.mode || 'standard',
         priority: edictData.priority ?? 1,
         criteria: edictData.criteria || '',
         sourceTaskId: edictData.sourceTaskId || '',
+      projectId: edictData.projectId || '',
+      baseline: edictData.baseline || 0,
+      taskVersion: edictData.taskVersion || '',
         sampleId: edictData.sampleId || '',
         createdAt: Date.now(),
         updatedAt: Date.now()
@@ -450,7 +456,7 @@ export class UnifiedStore {
       edicts = edicts.filter(e => e.status === filter.status)
     }
     if (filter.projectId) {
-      // 这里需要根据 projectId 过滤，暂时返回所有
+      edicts = edicts.filter(e => e.projectId === filter.projectId)
     }
     return edicts
   }
@@ -481,7 +487,7 @@ export class UnifiedStore {
     // 更新索引
     await this.mutate(state => {
       if (state.edicts[edict.id]) {
-        state.edicts[edict.id].status = edict.status
+        Object.assign(state.edicts[edict.id], { status: edict.status, recheck: edict.recheck, steps: edict.steps, result: edict.result, usage: edict.usage, model: edict.model, review: edict.review, decision: edict.decision, artifacts: edict.artifacts })
         state.edicts[edict.id].stage = edict.stage
         state.edicts[edict.id].mode = edict.mode || state.edicts[edict.id].mode || 'standard'
         state.edicts[edict.id].priority = edict.priority ?? state.edicts[edict.id].priority ?? 1

@@ -45,10 +45,14 @@ test('chancellor is the default conversation target', () => {
   assert.match(client, /默认与丞相对话/)
 })
 
-test('palace theme tokens define dark red, gold and blue', () => {
-  assert.match(client, /--qc-bg:#170507/)
-  assert.match(client, /--qc-gold:#e8b75c/)
-  assert.match(client, /--qc-blue:#2f5d8f/)
+test('宫墙、工作台和暗色模式使用当前主题配色', () => {
+  assert.match(client, /--qc-wall:#1b0f10/)
+  assert.match(client, /--qc-desk:#f4f4f2/)
+  assert.ok(client.includes('--qc-bg:var(--qc-desk)'))
+  assert.match(client, /--qc-gold:#b08a3c/)
+  assert.match(client, /--qc-info:#2e6f9e/)
+  assert.ok(client.includes('--qc-blue:var(--qc-info)'))
+  assert.match(client, /--qc-gold:#7fa6e8/)
   assert.match(client, /data-theme="edict"/)
   assert.match(client, /乾清宫/)
 })

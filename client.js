@@ -1017,6 +1017,7 @@ const SSLComponents = {
         acceptance: form.acceptance, startDate: form.startDate, endDate: form.endDate,
         manager: form.manager, budget: Number(form.budget) || 0, actualCost: Number(form.actualCost) || 0,
         stakeholders: Array.isArray(form.stakeholders) ? form.stakeholders : [], plan: form.plan || '',
+        ...(initial ? { changeReason: form.changeReason, changeImpact: form.changeImpact } : {}),
         milestones: (form.milestones || []).filter(item => item.name),
       })
       return h(Modal, { title: initial ? '编辑项目章程' : '新建项目', onClose },
@@ -1028,6 +1029,16 @@ const SSLComponents = {
         h(Field, { label: '起止日期' }, h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' } }, h(Text, { type: 'date', value: form.startDate, onChange: v => set('startDate', v) }), h(Text, { type: 'date', value: form.endDate, onChange: v => set('endDate', v) }))),
         h(Field, { label: '项目责任人' }, h(Text, { value: form.manager, onChange: v => set('manager', v) })),
         h(Field, { label: '预算' }, h(Text, { type: 'number', value: form.budget, onChange: v => set('budget', v) })),
+        h('fieldset', null, h('legend', null, '里程碑'),
+          (form.milestones || []).map((m,i) => h('div', { key: i, className: 'sh-actions' },
+            h(Text, { value: m.name, placeholder: '里程碑名称', onChange: name => set('milestones', form.milestones.map((x,j) => i === j ? {...x,name} : x)) }),
+            h(Text, { type: 'date', value: m.date, onChange: date => set('milestones', form.milestones.map((x,j) => i === j ? {...x,date} : x)) }),
+            h('button', {className:'sh-btn',onClick:()=>set('milestones',form.milestones.filter((_,j)=>i!==j))},'移除'))),
+          h('button',{className:'sh-btn',onClick:()=>set('milestones',[...(form.milestones||[]),{name:'',date:''}])},'增加里程碑')),
+        initial && (initial.baselines?.length || initial.review?.status==='approved') ? h('div', null,
+          h('p', null, '修改已批准的基准会暂停派单，须重新审议。'),
+          h(Field,{label:'变更原因'},h(Area,{value:form.changeReason||'',onChange:v=>set('changeReason',v)})),
+          h(Field,{label:'范围、进度、资源、费用、质量与验收影响'},h(Area,{value:form.changeImpact||'',onChange:v=>set('changeImpact',v)}))) : null,
         h(Field, { label: '计划正文' }, h(Area, { value: form.plan, onChange: v => set('plan', v), rows: 6, placeholder: '中书省形成的可审议计划；至少包含范围、进度、成本、质量、风险、资源和干系人安排' })),
         h('div', { className: 'sh-actions', style: { justifyContent: 'flex-end', marginTop: '14px' } }, h('button', { className: 'sh-btn', onClick: onClose }, '取消'), h('button', { className: 'sh-btn primary', onClick: save }, '保存')),
       )
@@ -1734,6 +1745,14 @@ const SSLComponents = {
           h('div', { className: 'sh-drawer-head' }, h('div', null, h('div', { className: 'sh-card-id' }, `JJC-${task.id.replace(/^task-/, '').slice(0, 8).toUpperCase()}`), h('h2', { style: { margin: '4px 0', fontSize: '22px' } }, task.title), h('div', { className: 'sh-sub' }, `${project?.title || ''} · ${ROLE_NAMES[task.department] || task.department}`)), h('button', { className: 'sh-btn', onClick: onClose, 'aria-label': '关闭' }, '×')),
           h('div', { className: 'sh-stage-banner' }, h('span', { className: 'icon' }, ROLE_ICONS[task.department] || '▤'), h('div', null, h('div', { className: 'name' }, ROLE_NAMES[task.department] || task.department), h('div', { className: 'action' }, `当前阶段：${STATUS_LABELS[task.status]} · ${project?.title || ''}`)), h('span', { className: 'sh-chip', style: { marginLeft: 'auto' } }, task.dispatch?.state === 'running' ? '● 执行中' : '● 台账已同步')),
           h(Pipeline, { task, full: true }),
+          h('div',{className:'sh-actions'},
+            h('button',{className:'sh-btn',disabled:busy || !project || project.review?.status!=='approved' || ['review','done'].includes(task.status) || !!task.blocked,
+              onClick:()=>act(async()=>{
+                if(task.dispatch?.edictId && !window.confirm('重新转办后旧奏折保留历史，不能再回写。继续吗？')) return
+                await api('/libu/from-task',{taskId:task.id})
+                notify('已创建奏折，请到编码编排确认执行')
+              })},'转编码编排'),
+            h('span',{className:'sh-muted'},project?.review?.status!=='approved'?'项目准奏后可转办':(task.edictHistory||[]).join(' → '))),
           h('div', { className: 'sh-grid' },
             h('div', { className: 'sh-panel' }, h('h2', null, '任务说明'), h('div', { className: 'sh-pre' }, task.description || '暂无说明'), h('h3', { style: { fontSize: '13px' } }, '验收标准'), h('div', { className: 'sh-pre' }, task.acceptance || '暂无')),
             h('div', { className: 'sh-panel' }, h('h2', null, '执行与回奏'), h(Field, { label: '结果说明' }, h(Area, { value: result, onChange: setResult })), h('div', { className: 'sh-actions' }, h('button', { className: 'sh-btn', disabled: busy || task.status === 'done', onClick: dispatch }, '派给' + (ROLE_NAMES[task.department] || '承办部')), h('button', { className: 'sh-btn primary', disabled: busy || task.status === 'done', onClick: submitReview }, '提交回奏'), task.status === 'review' ? h('button', { className: 'sh-btn primary', disabled: busy, onClick: accept }, '验收通过') : null)),
@@ -1790,7 +1809,7 @@ const SSLComponents = {
     }
 
     /** 编码编排视图：丞相府候旨队列 + 工具目录 + 国库概览 */
-    function OrchestrationView({ state, notify, onReload }) {
+    function OrchestrationView({ state, projectId, notify, onReload }) {
       const [busy, setBusy] = React.useState(false)
       const [edicts, setEdicts] = React.useState([])
       const [treasury, setTreasury] = React.useState(null)
@@ -1798,20 +1817,30 @@ const SSLComponents = {
       const [samples, setSamples] = React.useState([])
       const [activeSample, setActiveSample] = React.useState(null)
 
+      const [failure,setFailure] = React.useState('')
+      const [loading,setLoading] = React.useState(true)
+      const [execution,setExecution] = React.useState({models:[]})
+      const [model,setModel] = React.useState('')
+      const [kind,setKind] = React.useState('code')
+      const [brief,setBrief] = React.useState('')
+      const [criteria,setCriteria] = React.useState('')
+      const [mode,setMode] = React.useState('standard')
+      const [filter,setFilter] = React.useState('全部')
       const load = React.useCallback(async () => {
-        const [edictPayload, treasuryPayload, catalogPayload, samplePayload] = await Promise.all([
-          api('/liubu/edicts').catch(() => ({ edicts: [] })),
-          api('/liubu/treasury').catch(() => null),
-          api('/liubu/catalog').catch(() => ({ catalog: [] })),
-          api('/liubu/samples').catch(() => ({ samples: [] })),
-        ])
-        setEdicts(Array.isArray(edictPayload.edicts) ? edictPayload.edicts : [])
-        setTreasury(treasuryPayload)
-        setCatalog(Array.isArray(catalogPayload.catalog) ? catalogPayload.catalog : [])
-        setSamples(Array.isArray(samplePayload.samples) ? samplePayload.samples : [])
-      }, [])
-
-      React.useEffect(() => { void load().catch(() => {}) }, [load])
+        try {
+          const [a,b,c,d,e] = await Promise.all([api('/libu/edicts?projectId='+encodeURIComponent(projectId||'')),api('/libu/treasury'),api('/libu/catalog'),api('/libu/samples'),api('/libu/execution')])
+          if (![a.edicts,c.catalog,d.samples,e.models].every(Array.isArray)) throw new Error('返回数据不完整')
+          setEdicts(a.edicts); setTreasury(b); setCatalog(c.catalog); setSamples(d.samples); setExecution(e)
+          setModel(old=>e.models.includes(old)?old:e.models[0]||'')
+          setFailure('')
+        } catch(error) { setFailure(/403|401|forbidden/.test(error.message)?'无权访问，请检查宿主登录状态':error.message) }
+        finally { setLoading(false) }
+      }, [projectId])
+      React.useEffect(()=>{
+        void load()
+        const timer=window.setInterval(load,5000)
+        return ()=>window.clearInterval(timer)
+      },[load])
 
       const totals = treasury?.totals || {}
       const needsYou = edicts.filter(item => item.status === 'awaiting-input' || item.status === 'awaiting-approval')
@@ -1823,47 +1852,33 @@ const SSLComponents = {
         h('span', null, label),
       )
 
-      // 联动：编码产出 → PMP 交付物
-      const [linkedTasks, setLinkedTasks] = React.useState([])
-      const [linkTarget, setLinkTarget] = React.useState('')
-
-      React.useEffect(() => {
-        // 从台账里找可关联的工作包（未完成且属于当前项目）
-        void api('/state').then(payload => {
-          const list = (payload.state?.tasks || []).filter(task => task.status !== 'done')
-          setLinkedTasks(list)
-        }).catch(() => {})
-      }, [])
-
-      const registerAsDeliverable = async (edict) => {
-        if (!linkTarget) { notify('请先选择要关联的工作包', true); return }
+      const action = async (route,body,success) => {
         setBusy(true)
         try {
-          const task = linkedTasks.find(item => item.id === linkTarget)
-          await api('/libu/to-deliverable', {
-            taskId: linkTarget,
-            edictId: edict.id,
-            title: `编码产出 · ${(edict.brief || '').split('\n')[0].slice(0, 40)}`,
-            kind: 'artifact',
-            content: edict.result || edict.brief || '',
-            ref: edict.id,
-          })
-          notify(`已登记为交付物：${task?.title || linkTarget}`)
-          await load()
-        } catch (error) {
-          notify(error.message, true)
-        } finally {
-          setBusy(false)
+          const res=await api('/libu/'+route,body)
+          notify(res.edict?.note || success)
+          await onReload()
+        } catch(error) { notify(error.message,true) }
+        finally { setBusy(false); await load() }
+      }
+      if (loading) return h('div',{role:'status'},'正在读取编排数据…')
+      if (failure) return h('div',{className:'sh-panel',role:'alert'},'加载失败 · '+failure,h('button',{className:'sh-btn',onClick:load},'重试'))
+      const start=item=>{
+        if(window.confirm('确认使用本机 Bionic 模型 '+model+'？仅在 '+execution.root+' 下新建空白隔离目录，允许读取和写入文件，不执行命令、不合并、不切换云端。耗时和资源成本未知。')) {
+          void action('run',{edictId:item.id,confirm:true,model},'执行结束，请查看复核意见')
         }
       }
-
+      const decide=(item,decision)=>{
+        const note=window.prompt('请填写裁决理由')
+        if(note) void action('decision',{edictId:item.id,note,decision},'已记录裁决')
+      }
       const runSample = async (sample) => {
         setBusy(true)
         try {
-          const payload = await api('/liubu/sample', { sampleId: sample.id })
+          const payload = await api('/libu/sample', { sampleId: sample.id })
           setActiveSample(sample.id)
           await load()
-          notify(`已下旨：${sample.name}（${payload.edict.id}）`)
+          notify(`已入队，尚未执行：${sample.name}（${payload.edict.id}）`)
         } catch (error) {
           notify(error.message, true)
         } finally {
@@ -1883,6 +1898,7 @@ const SSLComponents = {
             disabled: busy,
             onClick: () => void runSample(sample),
           }, '一键下旨'),
+          h('button',{className:'sh-btn',onClick:()=>{if((brief||criteria)&&!window.confirm('替换当前草稿？'))return;setBrief(sample.brief);setCriteria(sample.criteria);setMode(sample.mode)}},'填入上方草稿'),
         ),
         h('div', { className: 'sh-sample-brief' }, sample.brief),
         h('div', { className: 'sh-sample-steps' },
@@ -1894,7 +1910,7 @@ const SSLComponents = {
         h('div', { className: 'sh-sample-expected' },
           h('b', null, '预期产出：'), sample.expected || '—',
         ),
-        h('div', { className: 'sh-sample-note' }, sample.note || ''),
+        h('div', { className: 'sh-sample-note' }, '样例预期仅供参考。当前仅可生成隔离文件，不连接真实仓库。'),
       )
 
       return h('div', { className: 'sh-orchestration' },
@@ -1905,10 +1921,26 @@ const SSLComponents = {
           h(StatCard, { label: '累计 Token', value: totals.input ? `${Math.round((totals.input + totals.output) / 1000)}K` : '—' }),
           h(StatCard, { label: '累计成本', value: totals.costUsd ? `$${totals.costUsd.toFixed(2)}` : '—' }),
         ),
+        h('section',{className:'sh-panel'},
+          h('h2',null,'临朝 · 新建独立任务'),
+          h('div',{className:'sh-actions',style:{flexWrap:'wrap'}},['软件开发','产品设计','项目管理','研究分析','方案编制','办公协作','数据分析'].map((title,i)=>h('button',{key:title,className:'sh-btn',onClick:()=>{
+            if((brief||criteria)&&!window.confirm('替换当前草稿？')) return
+            setBrief(title+' · 请根据以下材料生成'+['实现方案与测试清单','产品需求文档','阶段计划与风险登记表','研究报告','建设方案','会议纪要','数据分析报告'][i]+'，缺失信息列为待确认。材料如下\n')
+            setCriteria(['包含输入输出、异常、测试预期，区分实测与计划','覆盖用户、流程、权限、验收和异常','列出目标、任务、负责人、日期、依赖和风险','逐项注明来源、日期和不确定性','列范围、实施路径、成本、责任和验收','分清结论、分歧、责任人、时限和待确认事项','列口径、单位、缺失值、计算过程和局限'][i])
+          }},title))),
+          h(Field,{label:'任务与输入材料'},h(Area,{value:brief,onChange:setBrief})),
+          h(Field,{label:'验收标准'},h(Area,{value:criteria,onChange:setCriteria})),
+          h('div',{className:'sh-muted'},model?'本机 Bionic · 空目录 · 文件读写 · 不运行命令':'无可用本机模型。可以创建任务，暂不能执行。'),
+          h('div',{className:'sh-actions',style:{flexWrap:'wrap'}},
+            h('select',{'aria-label':'执行模式',value:mode,onChange:e=>setMode(e.target.value)},h('option',{value:'standard'},'常朝 · 拟制与审议'),h('option',{value:'express'},'急递 · 直接生成成果')),
+            h('select',{'aria-label':'本机模型',value:model,onChange:e=>setModel(e.target.value)},execution.models.map(m=>h('option',{key:m,value:m},m))),
+            h('select',{'aria-label':'登记类型',value:kind,onChange:e=>setKind(e.target.value)},['code','test','document','report'].map((k,i)=>h('option',{key:k,value:k},['代码','测试','文档','报告'][i]))),
+            h('button',{className:'sh-btn primary',disabled:busy||!brief.trim()||!criteria.trim(),onClick:()=>action('edict',{brief,criteria,mode},'已创建，待确认执行')},'仅创建任务'))),
+        h('div',{className:'sh-actions'},['全部','御案','朝堂'].map((v,i)=>h('button',{key:v,className:'sh-btn'+(filter===v?' primary':''),onClick:()=>setFilter(v)},['全部任务','御案 · 待处理','朝堂 · 执行中'][i]))),
         samples.length > 0 ? h('div', { className: 'sh-panel' },
           h('div', { className: 'sh-card-h' },
             h('h2', null, '起手式 · 测试样例'),
-            h('div', { className: 'sh-muted' }, '点「一键下旨」真实创建奏折，可看到完整执行链路'),
+            h('div', { className: 'sh-muted' }, '样例展示预期流程。仅创建待办，不会修改原仓库或自动合并。'),
           ),
           h('div', { className: 'sh-sample-grid' },
             samples.map(sample => h(SampleCard, { key: sample.id, sample })),
@@ -1917,34 +1949,27 @@ const SSLComponents = {
         h('div', { className: 'sh-grid' },
           h('div', { className: 'sh-panel' },
             h('h2', null, '丞相府 · 候旨队列'),
-            h('div', { className: 'sh-muted', style: { marginBottom: '10px' } }, 'Router–Worker：拆单、分拣、排队、派发；确定式逻辑，不耗 token。'),
+            h('div', { className: 'sh-muted', style: { marginBottom: '10px' } }, '创建不调用模型。执行、重试和复核会使用本机算力。'),
             edicts.length === 0
-              ? h(Empty, { text: '暂无奏折。下旨后，丞相府会自动拆单并排队派发。' })
-              : h('div', { className: 'sh-list' }, edicts.map(item => h('div', { key: item.id, className: 'sh-item' },
+              ? h(Empty, { text: '暂无奏折。可从工作包转办或创建任务。' })
+              : h('div', { className: 'sh-list' }, edicts.filter(item=>filter==='全部'||(filter==='御案'?['review','failed','awaiting-approval','interrupted'].includes(item.status):item.status==='running')).map(item => h('div', { key: item.id, className: 'sh-item' },
                   h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '10px' } },
                     h('h3', null, item.brief || item.title || item.id),
-                    h('span', { className: `sh-chip${item.status === 'running' ? ' warn' : ''}` }, STATUS_LABELS[item.status] || item.status),
+                    h('span', { className: `sh-chip${item.status === 'running' ? ' warn' : ''}` }, ({queued:'待执行',running:'执行中',interrupted:'中断',stopped:'已停止',failed:'失败',review:'待整改','awaiting-approval':'待裁决',done:'已签收'})[item.status] || item.status),
                   ),
                   h('div', { className: 'sh-muted' }, `${item.mode || 'standard'} · ${item.priority === 2 ? '急件' : item.priority === 0 ? '不急' : '平常'} · ${new Date(item.createdAt || Date.now()).toLocaleString()}`),
                   item.sourceTaskId
                     ? h('div', { className: 'sh-muted' }, `↩ 来自工作包 ${item.sourceTaskId}`)
                     : null,
-                  h('div', { className: 'sh-sample-actions' },
-                    h('select', {
-                      className: 'ssl-input',
-                      style: { fontSize: '11px', padding: '4px 7px', flex: 1, minWidth: 0 },
-                      value: linkTarget,
-                      onChange: event => setLinkTarget(event.target.value),
-                    },
-                      h('option', { value: '' }, '选择要回写的 PMP 工作包…'),
-                      linkedTasks.map(task => h('option', { key: task.id, value: task.id }, task.title)),
-                    ),
-                    h('button', {
-                      className: 'sh-btn',
-                      disabled: busy || !linkTarget,
-                      onClick: () => void registerAsDeliverable(item),
-                      title: '把这份编码产出登记为该工作包的交付物',
-                    }, '登记为交付物'),
+                  h('div',{className:'sh-pre'},item.criteria, '\n',item.note, '\n',item.recheck?.issues?.join('；')),
+                  item.workspace && h('div',{className:'sh-muted',style:{overflowWrap:'anywhere'}},item.workspace),
+                  (item.steps||[]).map(s=>h('details',{key:s.seq},h('summary',null,s.seq+' · '+s.title+' · '+({done:'完成',failed:'失败',running:'执行中',blocked:'前置失败',pending:'等待'}[s.status]||s.status)),h('div',{className:'sh-pre'},s.deliverable,'\n',s.summary))),
+                  h('div',{className:'sh-sample-actions',style:{flexWrap:'wrap'}},
+                    ['queued','review','failed','interrupted','stopped'].includes(item.status) && h('button',{className:'sh-btn primary',disabled:busy||!model,onClick:()=>start(item)},item.status==='queued'?'确认执行':'新建隔离目录重试'),
+                    item.status==='running' && ['paused','running','stopped'].map((v,i)=>h('button',{className:'sh-btn',key:v,onClick:()=>action('control',{edictId:item.id,state:v},'指令已登记')},['步骤结束后暂停','继续','步骤结束后停止'][i])),
+                    item.status==='awaiting-approval' && h('button',{className:'sh-btn',disabled:busy,onClick:()=>decide(item,'reject')},'退回整改'),
+                    item.status==='awaiting-approval' && !item.sourceTaskId && h('button',{className:'sh-btn',disabled:busy,onClick:()=>decide(item,'accept')},'人工签收'),
+                    item.status==='awaiting-approval' && item.sourceTaskId && h('button',{className:'sh-btn',disabled:busy||!state.tasks.some(t=>t.projectId===projectId&&t.dispatch?.edictId===item.id&&!t.deliverables?.some(d=>d.edictId===item.id)),onClick:()=>action('to-deliverable',{edictId:item.id,taskId:item.sourceTaskId,kind},'已登记，请回原工作包提交验收')},'登记到原工作包'),
                   ),
                 ))),
           ),
@@ -2063,7 +2088,7 @@ const SSLComponents = {
           engine === 'A' ? h('nav', { className: 'sh-tabs', role: 'tablist' }, tabItems.map(([id, label]) => h('button', { key: id, className: 'sh-tab', role: 'tab', 'aria-selected': tab === id ? 'true' : 'false', onClick: () => setTab(id) }, label))) : null,
         ),
         h('main', { className: 'sh-body' },
-          engine === 'B' ? h(OrchestrationView, { state, notify, onReload: reload }) : null,
+          engine === 'B' ? h(OrchestrationView, { key: project?.id, projectId: project?.id, state, notify, onReload: reload }) : null,
           engine === 'A' && state.projects.length === 0 && tab !== 'roles' ? h(Empty, { text: '还没有项目。先建立项目章程，再由中书拟诏、门下审议。', action: '新建第一个项目', onAction: () => setModal({ type: 'project' }) }) : null,
           h('div', { id: 'sh-panel-host' },
           engine === 'B' ? null : tab === 'board' ? Board : null,
@@ -2092,6 +2117,9 @@ const SSLComponents = {
       const gate = project.readiness || { ready: false, checks: [], missing: [] }
       return h(Modal, { title: `门下审议 · ${project.title}`, onClose },
         h('div', { className: 'sh-panel' }, h('h2', null, 'PMP 门禁'), h('div', null, gate.checks.map(check => h('div', { className: 'sh-check', key: check.id }, h('span', null, check.label), h('span', { className: check.pass ? 'sh-chip success' : 'sh-chip warn' }, check.pass ? '通过' : '缺失'))))),
+        h('div',{className:'sh-pre'},'当前草案 · '+project.scope+'\n'+project.plan+'\n验收 · '+project.acceptance),
+        (project.changes||[]).filter(c=>c.changed&&c.status==='pending').map(c=>h('p',{key:c.id},c.reason+' · '+c.impact)),
+        (project.baselines||[]).map(b=>h('details',{key:b.version},h('summary',null,'已批基准 '+b.version),h('pre',{className:'sh-pre'},JSON.stringify(b.data,null,2)))),
         h('div', { style: { marginTop: '12px' } }, h(Field, { label: '审议意见' }, h(Area, { value: note, onChange: setNote, rows: 5, placeholder: '写明阻断项、整改要求或批准依据' }))),
         h('div', { className: 'sh-actions', style: { justifyContent: 'flex-end', marginTop: '12px' } }, h('button', { className: 'sh-btn danger', onClick: () => onSave({ id: project.id, decision: 'reject', note }) }, '封驳'), h('button', { className: 'sh-btn primary', disabled: !gate.ready, onClick: () => onSave({ id: project.id, decision: 'approve', note }) }, '准奏')),
       )

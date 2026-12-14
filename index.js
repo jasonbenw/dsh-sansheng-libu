@@ -23,7 +23,8 @@ import { optimizeLocalModels, readLoadedInstances } from './src/local-model-conf
 
 // Engine B：编码编排引擎（丞相府 / 群臣市场 / 国库 / 史馆）
 import * as EngineB from './src/engine-b/index.mjs'
-import { runCourt, holderFor } from './src/engine-b/court-runner.mjs'
+import { amend, recordDecision, source, execution, checkResult } from './src/governance.mjs'
+import { holderFor } from './src/engine-b/court-runner.mjs'
 import { dshAgent, pickHostModel, pickFromModels, listHostModels, ensureHostAgent, runDshAgent } from './src/engine-b/host-agent.mjs'
 import { UnifiedStore } from './src/unified-store.mjs'
 import { GitOps } from './src/gitops.mjs'
@@ -36,7 +37,7 @@ const ROLE_IDS = new Set(DEFAULT_ROLES.map(role => role.id))
 const BUILTIN_SKILLS = ['pmp-charter', 'pmp-wbs', 'pmp-schedule', 'pmp-cost', 'pmp-quality', 'pmp-risk', 'voice-input']
 const ROUTE_FIELDS = {
   '/project/create': ['title', 'objective', 'scope', 'outOfScope', 'acceptance', 'startDate', 'endDate', 'manager', 'budget', 'actualCost', 'stakeholders', 'milestones', 'plan'],
-  '/project/update': ['id', 'title', 'objective', 'scope', 'outOfScope', 'acceptance', 'startDate', 'endDate', 'manager', 'budget', 'actualCost', 'stakeholders', 'milestones', 'plan'],
+  '/project/update': ['id', 'changeReason', 'changeImpact', 'title', 'objective', 'scope', 'outOfScope', 'acceptance', 'startDate', 'endDate', 'manager', 'budget', 'actualCost', 'stakeholders', 'milestones', 'plan'],
   '/project/review': ['id', 'decision', 'note', 'reviewer'],
   '/risk/add': ['projectId', 'title', 'category', 'cause', 'event', 'impact', 'probability', 'response', 'owner', 'trigger', 'status'],
   '/change/add': ['projectId', 'title', 'reason', 'type', 'impact', 'estimatedCost', 'requestedBy', 'status'],
@@ -265,6 +266,7 @@ export function apply(ctx) {
   const treasury = EngineB.createTreasury(engineDataRoot)
   const annals = EngineB.createAnnals(engineDataRoot)
   const wiki = EngineB.createWiki(engineDataRoot)
+  const jobs = execution({ ctx, store: unifiedStore, ledger: store, root: engineDataRoot, treasury })
   const handles = new Map()
   const attachmentsRoot = dshHome('sansheng-liubu-attachments')
   const knowledgeRoot = fileURLToPath(new URL('./knowledge/', import.meta.url))
@@ -307,6 +309,8 @@ export function apply(ctx) {
     if (input.estimate !== undefined) task.estimate = number(input.estimate)
     if (input.result !== undefined) task.result = clean(input.result, 100000)
     if (input.status !== undefined) {
+      if (['working','review','done'].includes(input.status)) requirePhaseExecuting(project)
+      if (input.status === 'done' && by !== '项目经理') throw new Error('仅项目经理可验收')
       transition(project, task, input.status)
       history(task, by, task.status, input.status === 'review' ? '提交回奏，等待项目经理验收' : '任务状态推进')
     }
@@ -364,6 +368,7 @@ export function apply(ctx) {
       if (clean(project.plan).length < 20) throw new Error('项目计划尚未形成，请先补齐可审议的计划')
     }
     project.review = { status: decision === 'approve' ? 'approved' : 'rejected', decision, note, reviewer: clean(input.reviewer, 100) || by, at: Date.now() }
+    recordDecision(project)
     project.phase = decision === 'approve' ? 'executing' : 'planning'
     project.history.push({ at: Date.now(), by, status: project.phase, note: decision === 'approve' ? `准奏：${note || '通过 PMP 门禁'}` : `封驳：${note}` })
     project.updatedAt = Date.now()
@@ -649,7 +654,10 @@ export function apply(ctx) {
     if (routePath.startsWith('/libu/')) {
       const libuPath = routePath.slice('/libu/'.length) || '/'
       if (method === 'GET' && libuPath === 'edicts') {
-        const list = await unifiedStore.listEdicts()
+        await store.ready
+        const projectId = url.searchParams.get('projectId')
+        const list = (await unifiedStore.listEdicts()).filter(e => !projectId || !e.sourceTaskId || e.projectId === projectId)
+          .map(e => ({ ...e, control: jobs.active.get(e.id)?.state, status: e.status === 'running' && !jobs.active.has(e.id) ? 'interrupted' : e.status }))
         sendJson(res, 200, { ok: true, edicts: list })
         return
       }
@@ -698,23 +706,25 @@ export function apply(ctx) {
         // 联动：PMP 工作包 → 编码编排奏折
         const body = await readJson(req)
         const taskId = clean(body.taskId ?? '', 80)
-        const task = store.snapshot().tasks.find(item => item.id === taskId)
-        if (!task) throw new Error('工作包不存在')
-        const brief = clean(body.brief ?? '', 8000) || task.title || task.description || ''
-        if (!brief) throw new Error('工作包没有可用于下旨的内容')
-        const criteria = clean(body.criteria ?? '', 2000) || task.acceptance || ''
+        await store.ready
+        const { task, projectId, baseline, taskVersion } = source(store.snapshot(), taskId)
+        if (task.dispatch?.edictId && jobs.active.has(task.dispatch.edictId)) throw new Error('请先停止现有任务')
+        const brief = [task.title, task.description, clean(body.brief, 8000)].filter(Boolean).join('\n')
+        const criteria = [...new Set([task.acceptance, clean(body.criteria, 2000)].filter(Boolean))].join('\n')
+        if (!criteria) throw new Error('请填写工作包验收标准')
         const edict = await unifiedStore.createEdict({
           brief,
           workspace: clean(body.workspace ?? '', 500),
           criteria,
           mode: body.mode === 'express' ? 'express' : 'standard',
           priority: EngineB.priorityOf(brief, body.priority),
-          sourceTaskId: taskId,
+          sourceTaskId: taskId, projectId, baseline, taskVersion,
         })
         // 在工作包上留痕：可追溯到编码奏折
         await mutate(state => {
           const draft = state.tasks.find(item => item.id === taskId)
-          if (!draft) return
+          if (!draft) throw new Error('工作包不存在')
+          draft.edictHistory = [...(draft.edictHistory || []), edict.id]
           draft.dispatch = {
             ...(draft.dispatch || {}),
             state: 'idle',
@@ -732,14 +742,19 @@ export function apply(ctx) {
         const body = await readJson(req)
         const taskId = clean(body.taskId ?? '', 80)
         const edictId = clean(body.edictId ?? '', 80)
-        const title = clean(body.title ?? '', 160) || `编码产出 ${edictId}`
-        const kind = clean(body.kind ?? '', 40) || 'artifact'
-        const content = clean(body.content ?? '', 20000)
-        const ref = clean(body.ref ?? '', 500)
+        const edict = await unifiedStore.getEdict(edictId)
+        if (!edict || edict.sourceTaskId !== taskId) throw new Error('奏折与工作包不匹配')
+        const kind = ['document','code','test','report'].includes(body.kind) ? body.kind : 'artifact'
         const result = await mutate(state => {
-          const task = state.tasks.find(item => item.id === taskId)
-          if (!task) throw new Error('工作包不存在')
-          const deliverable = {
+          const { task } = source(state, taskId, edict)
+          checkResult(edict)
+          const existing = task.deliverables?.find(d => d.edictId === edictId)
+          if (existing) return existing
+          const title = '编码产出 · ' + task.title
+          const content = edict.result
+          const ref = edict.id
+          if (['backlog','planned'].includes(task.status)) task.status = 'working'
+          const deliverable = { edictId, baseline: edict.baseline, evidence: edict.artifacts, workspace: edict.workspace,
             id: id('deliverable'),
             title,
             kind,
@@ -770,7 +785,7 @@ export function apply(ctx) {
         const sample = EngineB.SAMPLES.find(item => item.id === sampleId)
         if (!sample) throw new Error('样例不存在')
         const edict = await unifiedStore.createEdict({
-          brief: sample.brief,
+          brief: clean(body.brief,8000) || sample.brief,
           workspace: clean(body.workspace ?? sample.workspace ?? '', 500),
           criteria: sample.criteria ?? '',
           mode: sample.mode === 'express' ? 'express' : 'standard',
@@ -781,48 +796,34 @@ export function apply(ctx) {
         sendJson(res, 200, { ok: true, edict, sample })
         return
       }
-      if (method === 'POST' && libuPath === 'probe-model') {
-        // 诊断：直接看模型对拟旨提示词的原始输出
-        const body = await readJson(req)
-        const llm = ctx.get?.('llm')
-        const { runDshAgent } = await import('./src/engine-b/host-agent.mjs')
-        const { draftPrompt } = await import('./src/engine-b/prompts.mjs')
-        // 不指定 model 时留空 → 触发自动选型 + 多模型回退
-        const agent = dshAgent({
-          id: 'probe',
-          name: 'probe',
-          provider: String(body.provider ?? ''),
-          model: String(body.model ?? ''),
-        })
-        const prompt = body.prompt ? String(body.prompt) : draftPrompt(
-          { brief: String(body.brief ?? '测试'), criteria: String(body.criteria ?? ''), mode: 'standard' },
-          [],
-          { ministries: [{ id: 'war', title: '兵部', duty: '写代码' }], autonomous: false, maxSteps: 6, locale: 'zh' },
-        )
-        const probeOpts = { locale: 'zh' }
-        if (body.withTools === true) {
-          const { workspaceTools } = await import('./src/engine-b/host-agent.mjs')
-          probeOpts.tools = workspaceTools(String(body.workspace ?? ''), { readOnly: body.readOnly === true })
-        }
-        const result = await runDshAgent(ctx, agent, prompt, probeOpts)
-        sendJson(res, 200, { ok: true, output: result.output, error: result.error, model: result.model, provider: result.provider, tooled: result.tooled, usage: result.usage })
+      if (method === 'GET' && libuPath === 'execution') {
+        sendJson(res, 200, { ok: true, models: await jobs.models(), root: join(engineDataRoot,'runs') })
         return
       }
-      if (method === 'POST' && libuPath === 'run') {
-        // 真实执行一道奏折：拟旨→封驳→六部并行→巡查→复核→待批红
+      if (method === 'POST' && ['run','control','decision'].includes(libuPath)) {
         const body = await readJson(req)
-        const edictId = clean(body.edictId ?? '', 80)
-        if (!edictId) throw new Error('缺少 edictId')
-        const runtime = {
-          ctx,
-          store: unifiedStore,
-          emit: (edict, type, data) => { void edict; void type; void data },
-          setStage: (edict, stageId, note) => { edict.stage = stageId; if (note) edict.stageNote = note },
-          message: (edict, message) => {
-            edict.events = [...(edict.events ?? []), { at: Date.now(), type: 'message', data: message }].slice(-500)
-          },
+        if (libuPath === 'control') {
+          jobs.control(body.edictId, body.state)
+          sendJson(res, 200, { ok: true })
+          return
         }
-        const edict = await runCourt(runtime, edictId)
+        if (libuPath === 'decision') {
+          const edict = await unifiedStore.getEdict(body.edictId)
+          if (!edict || edict.status !== 'awaiting-approval') throw new Error('当前不能裁决')
+          const note = clean(body.note, 2000)
+          if (!note || !['accept','reject'].includes(body.decision)) throw new Error('请填写裁决理由')
+          if (body.decision === 'accept') {
+            if (edict.sourceTaskId) throw new Error('关联工作包须回写后由项目经理验收')
+            checkResult(edict)
+          }
+          edict.decision = { at: Date.now(), note, decision: body.decision }
+          edict.status = body.decision === 'accept' ? 'done' : 'review'
+          edict.note = note
+          await unifiedStore.saveEdict(edict)
+          sendJson(res, 200, { ok: true, edict })
+          return
+        }
+        const edict = await jobs.start(body)
         sendJson(res, 200, { ok: true, edict })
         return
       }
@@ -855,41 +856,6 @@ export function apply(ctx) {
         sendJson(res, 200, {
           ok: true, roster, hostModel: chosen,
         })
-        return
-      }
-      if (method === 'POST' && libuPath === 'sample') {
-        // 一键下旨并立即开朝：先建奏折，再真跑一遍
-        const body = await readJson(req)
-        const sampleId = clean(body.sampleId ?? '', 80)
-        const sample = EngineB.SAMPLES.find(item => item.id === sampleId)
-        if (!sample) throw new Error('样例不存在')
-        const edict = await unifiedStore.createEdict({
-          brief: sample.brief,
-          workspace: clean(body.workspace ?? sample.workspace ?? '', 500),
-          criteria: sample.criteria ?? '',
-          mode: sample.mode === 'express' ? 'express' : 'standard',
-          priority: EngineB.priorityOf(sample.brief),
-          sampleId,
-          autonomous: body.autonomous === true || sample.autonomous === true,
-        })
-        if (body.run !== false) {
-          const runtime = {
-            ctx,
-            store: unifiedStore,
-            emit: () => {},
-            setStage: (target, stageId, note) => { target.stage = stageId; if (note) target.stageNote = note },
-            message: (target, message) => {
-              target.events = [...(target.events ?? []), { at: Date.now(), type: 'message', data: message }].slice(-500)
-            },
-          }
-          try {
-            await runCourt(runtime, edict.id)
-          } catch (error) {
-            // 执行失败不回滚建单：让用户看到失败原因
-          }
-        }
-        const latest = await unifiedStore.getEdict(edict.id)
-        sendJson(res, 200, { ok: true, edict: latest, sample })
         return
       }
       if (method === 'POST' && libuPath === 'edict') {
@@ -1062,7 +1028,7 @@ export function apply(ctx) {
         result = await mutate(state => { const project = createProject(body); state.projects.push(project); audit(state, 'project.create', project.id, project.title); return project })
         break
       case '/project/update':
-        result = await mutate(state => { const project = projectById(state, body.id); updateProject(project, body); audit(state, 'project.update', project.id, project.title); return project })
+        result = await mutate(state => { const project = projectById(state, body.id); amend(project, body, updateProject); audit(state, 'project.update', project.id, project.title); return project })
         break
       case '/project/review':
         result = await mutate(state => reviewProject(body))
@@ -1077,7 +1043,7 @@ export function apply(ctx) {
         result = await mutate(state => createTask(body))
         break
       case '/task/update':
-        result = await mutate(state => updateTask(body))
+        result = await mutate(state => updateTask(body, '项目经理'))
         break
       case '/task/deliverable':
         result = await mutate(state => deliver(body))

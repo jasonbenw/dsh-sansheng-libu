@@ -114,8 +114,8 @@ test('联动：工作包 ↔ 奏折', async (t) => {
 
   // 先建项目与工作包
   const projectRes = await callApi(harness, 'POST', '/sansheng-api/project/create', {
-    title: '联动测试项目', objective: '目标', scope: '范围', outOfScope: '不做',
-    acceptance: '验收标准', startDate: '2026-01-01', endDate: '2026-12-31', manager: '项目经理',
+    title: '联动测试项目', objective: '验证完整的编码交付流程', scope: '实现并测试登录异常流程', outOfScope: '不做',
+    acceptance: '登录成功并能处理错误', milestones:[{name:'联调',date:'2026-06-01'}],plan:'完成需求确认、开发、测试、联调和交付，并记录风险与验收结论。', startDate: '2026-01-01', endDate: '2026-12-31', manager: '项目经理',
   })
   assert.equal(projectRes.body.ok, true)
   const projectId = projectRes.body.result.id
@@ -127,13 +127,16 @@ test('联动：工作包 ↔ 奏折', async (t) => {
   assert.equal(taskRes.body.ok, true)
   const taskId = taskRes.body.result.id
 
+  const post=async(path,data)=> (await callApi(harness,'POST','/sansheng-api/'+path,data)).body
+  assert.equal((await post('libu/from-task',{taskId})).ok,false)
+  assert.equal((await post('project/review',{id:projectId,decision:'approve'})).ok,true)
   await t.test('工作包 → 奏折', async () => {
     const res = await callApi(harness, 'POST', '/sansheng-api/libu/from-task', {
-      taskId, criteria: '错误不再复现',
+      taskId, mode:'express', criteria: '错误不再复现',
     })
     assert.equal(res.body.ok, true)
     assert.ok(res.body.edict.id.startsWith('edict-'))
-    assert.equal(res.body.edict.brief, '修登录接口 500')
+    assert.match(res.body.edict.brief, /修登录接口 500\n定位并修复/)
     assert.equal(res.body.edict.criteria, '错误不再复现')
     assert.equal(res.body.edict.sourceTaskId, taskId)
   })
@@ -151,23 +154,40 @@ test('联动：工作包 ↔ 奏折', async (t) => {
     const edict = edicts.body.edicts.find(item => item.sourceTaskId === taskId)
     assert.ok(edict, '找到关联奏折')
 
-    const res = await callApi(harness, 'POST', '/sansheng-api/libu/to-deliverable', {
-      taskId, edictId: edict.id, title: '编码产出 · 登录接口修复',
-      kind: 'artifact', content: '已修复根因并补回归测试', ref: edict.id,
-    })
-    assert.equal(res.body.ok, true)
-    assert.equal(res.body.deliverable.title, '编码产出 · 登录接口修复')
-    assert.equal(res.body.deliverable.kind, 'artifact')
-
-    const state = await callApi(harness, 'GET', '/sansheng-api/state')
-    const task = state.body.state.tasks.find(item => item.id === taskId)
-    assert.ok(task.deliverables.some(item => item.title === '编码产出 · 登录接口修复'))
+    const edictId=edict.id
+    const link={taskId,edictId,content:'不可采信的客户端结果'}
+    assert.equal((await post('libu/to-deliverable',link)).ok,false)
+    const original=harness.ctx.get
+    let calls=0
+    harness.ctx.get=name=>name==='llm'?{models:[{provider:'bionic',model:'模拟'}],async *stream(){
+      calls++
+      yield {type:'usage',usage:{input:2,output:1}}
+      if(calls===1) yield {type:'block-end',block:{type:'tool-call',id:'write',name:'write_file',arguments:JSON.stringify({path:'成果.md',content:'模拟测试报告'})}}
+      else yield {type:'text-delta',text:calls===2?'模拟产出完成':'{"verdict":"approve"}'}
+    }}:original(name)
+    assert.equal((await post('libu/run',{edictId,model:'模拟'})).ok,false)
+    const run=await post('libu/run',{edictId,model:'模拟',confirm:true})
+    assert.equal(run.edict?.status,'awaiting-approval',run.error||run.edict?.note)
+    assert.equal(run.edict.usage.calls,3)
+    assert.equal((await post('libu/to-deliverable',{...link,taskId:'其他项目'})).ok,false)
+    const a=await post('libu/to-deliverable',link)
+    assert.equal(a.ok,true,a.error)
+    assert.match(a.deliverable.content,/模拟产出完成/)
+    assert.equal((await post('libu/to-deliverable',link)).deliverable.id,a.deliverable.id)
+    const state=(await callApi(harness,'GET','/sansheng-api/state')).body.state
+    assert.equal(state.tasks.find(t=>t.id===taskId).deliverables.length,1)
+    const change={id:projectId,scope:'增加新的验收要求并补充测试'}
+    assert.equal((await post('project/update',change)).ok,false)
+    assert.equal((await post('project/update',{...change,changeReason:'补充',changeImpact:'追加联调'})).ok,true)
+    assert.equal((await post('libu/from-task',{taskId})).ok,false)
+    assert.equal((await post('project/review',{id:projectId,decision:'approve'})).ok,true)
+    assert.equal((await post('libu/to-deliverable',link)).ok,false)
   })
 
   await t.test('不存在的工作包被拒绝', async () => {
     const res = await callApi(harness, 'POST', '/sansheng-api/libu/from-task', { taskId: 'task-nope' })
     assert.equal(res.body.ok, false)
-    assert.match(res.body.error, /工作包不存在/)
+    assert.match(res.body.error, /没有找到这张任务卡/)
   })
 })
 

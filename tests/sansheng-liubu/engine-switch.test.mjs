@@ -17,6 +17,7 @@ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></
 const { window } = dom
 
 global.window = window
+Object.defineProperty(globalThis,'localStorage',{value:window.localStorage,configurable:true})
 global.document = window.document
 Object.defineProperty(global, 'navigator', { value: window.navigator, configurable: true })
 global.HTMLElement = window.HTMLElement
@@ -63,7 +64,14 @@ const MOCK_STATE = {
 }
 
 // fetch mock：返回 Engine A 与 Engine B 各自的数据
-global.fetch = async (url) => {
+import { apply, createHarness, callApi } from './harness.mjs'
+const harness = createHarness()
+apply(harness.ctx)
+global.fetch = async (url,init={}) => {
+  if(String(url).includes('/libu/')){
+    const {status,body}=await callApi(harness,init.method || 'GET',url,init.body?JSON.parse(init.body):undefined)
+    return {ok:status===200,status,json:async()=>body}
+  }
   // client.js 用相对路径 `${API}${path}`（API = '/sansheng-api'）
   const raw = String(url)
   const path = raw.startsWith('http')
@@ -74,9 +82,6 @@ global.fetch = async (url) => {
   else if (path === '') payload = { ok: true, state: MOCK_STATE, phases: [], statuses: {}, roles: [], pmi: [] }
   else if (path === '/models') payload = { ok: true, models: [] }
   else if (path === '/skills') payload = { ok: true, skills: [] }
-  else if (path === '/liubu/edicts') payload = { ok: true, edicts: [{ id: 'edict-1', brief: '修复登录接口', status: 'queued', mode: 'standard', priority: 2, createdAt: Date.now() }] }
-  else if (path === '/liubu/treasury') payload = { ok: true, totals: { calls: 3, input: 1200, output: 800, costUsd: 0.42 } }
-  else if (path === '/liubu/catalog') payload = { ok: true, catalog: [{ id: 'claude', name: 'Claude Code', vendor: 'Anthropic', desc: { zh: '编程助手' } }] }
   else payload = { ok: true }
   return { ok: true, status: 200, json: async () => payload }
 }
@@ -125,7 +130,8 @@ const act = React.act ?? ReactDOMClient.act
 await act(async () => { root.render(React.createElement(appPage, {})) })
 await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
 
-test('双引擎切换栏：渲染、点击、视图切换', async () => {
+test('双引擎切换栏：渲染、点击、视图切换', async t => {
+  t.after(async()=>{await act(async()=>testRoot.unmount());window.close()})
   // 1) 切换栏存在
   const switcher = container.querySelector('.sh-engine-switch')
   assert.ok(switcher, '引擎切换栏已渲染')
@@ -163,6 +169,10 @@ test('双引擎切换栏：渲染、点击、视图切换', async () => {
   assert.ok(container.textContent.includes('候旨'), '含「候旨」统计')
   assert.ok(container.textContent.includes('Claude Code'), '群臣市场已加载工具目录')
 
+  assert.equal(container.querySelectorAll('.sh-sample-card').length,6)
+  const sampleButton=container.querySelector('.sh-sample-card button')
+  await act(async()=>{sampleButton.click();await new Promise(r=>setTimeout(r,150))})
+  assert.match(container.textContent,/待执行/)
   // 7) 项目治理页签已隐藏
   assert.equal(container.querySelector('.sh-tabs'), null, '项目治理页签已隐藏')
 
@@ -177,6 +187,5 @@ test('双引擎切换栏：渲染、点击、视图切换', async () => {
   assert.ok(container.querySelector('.sh-tabs'), '项目治理页签已恢复')
   assert.equal(container.querySelector('.sh-orchestration'), null, '编码编排视图已隐藏')
 
-  // 卸载 root，清掉 12 秒轮询定时器，避免测试进程挂住
-  await act(async () => { testRoot.unmount() })
+
 })

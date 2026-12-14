@@ -18,7 +18,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { spawnSync } from 'node:child_process'
+
 import { runAgent } from './adapters.mjs'
 
 const MAX_TOOL_OUTPUT = 60 * 1024 // 单个工具结果上限，防止把上下文撑爆
@@ -109,7 +109,17 @@ function resolveInWorkspace(workspace, target) {
   const value = String(target ?? '').trim()
   if (value === '') return root
   const abs = path.isAbsolute(value) ? path.resolve(value) : path.resolve(root, value)
-  if (abs === root || abs.startsWith(root + path.sep)) return abs
+  if (abs === root || abs.startsWith(root + path.sep)) {
+    let current = abs
+    while (current !== root) {
+      try {
+        const meta = fs.lstatSync(current)
+        if (meta.isSymbolicLink() || (meta.isFile() && meta.nlink > 1)) return ''
+      } catch (error) { if (error.code !== 'ENOENT') return '' }
+      current = path.dirname(current)
+    }
+    return abs
+  }
   return ''
 }
 
@@ -128,6 +138,7 @@ function clipToolOutput(text) {
  * @returns {Array<{ schema, execute }>}
  */
 export function workspaceTools(workspace, { readOnly = false } = {}) {
+  if (!workspace || !path.isAbsolute(workspace) || !fs.statSync(workspace).isDirectory()) throw new Error('需要明确的工作目录')
   const root = path.resolve(workspace || process.cwd())
   const read = {
     name: 'read_file',
@@ -216,32 +227,6 @@ export function workspaceTools(workspace, { readOnly = false } = {}) {
         return { ok: true, text: `已替换 ${target}（1 处）` }
       } catch (error) {
         return { ok: false, text: `替换失败：${error?.message ?? error}` }
-      }
-    },
-  })
-  tools.push({
-    name: 'run_command',
-    description: '在工作目录里执行一条 shell 命令（运行测试、构建、git、python/node 等），返回 stdout、stderr 与退出码。',
-    parameters: { type: 'object', properties: { command: { type: 'string', description: '要执行的命令（在工作目录里运行）' } }, required: ['command'] },
-    execute: async (args) => {
-      const command = String(args?.command ?? '').trim()
-      if (!command) return { ok: false, text: '命令为空' }
-      try {
-        const res = spawnSync(command, {
-          cwd: root,
-          shell: true,
-          encoding: 'utf8',
-          timeout: 60000,
-          maxBuffer: 20 * 1024 * 1024,
-        })
-        const stdout = clipToolOutput(res.stdout || '')
-        const stderr = clipToolOutput(res.stderr || '')
-        const parts = [stdout, stderr ? `[stderr]\n${stderr}` : ''].filter(Boolean)
-        const body = parts.join('\n') || '（无输出）'
-        const signal = res.signal ? `（被信号 ${res.signal} 终止）` : ''
-        return { ok: res.status === 0, text: `退出码 ${res.status ?? '无'}${signal}\n${body}` }
-      } catch (error) {
-        return { ok: false, text: `执行失败：${error?.message ?? error}` }
       }
     },
   })
@@ -362,11 +347,12 @@ export async function runDshAgent(ctx, agent, prompt, options = {}) {
 
       let output = ''
       if (tools.length) {
-        const looped = await runToolLoop(llm, chosen, messages, tools, { maxTurns, maxTokens: options.maxTokens, signal })
+        const looped = await runToolLoop(llm, chosen, messages, tools, { maxTurns, maxTokens: options.maxTokens, signal, account: agent.account })
         output = looped?.text ?? ''
         usage = looped?.usage
       } else {
         const collected = await collectTurn(llm, buildStreamOptions(chosen, messages, { maxTokens: options.maxTokens, signal }))
+        agent.account?.(normalizeUsage(collected.usage))
         output = collected.text
         usage = collected.usage
       }
@@ -419,11 +405,12 @@ function buildStreamOptions(chosen, messages, { maxTokens, signal, tools }) {
  * 工具循环：模型要 tool-call 就真的执行，把结果挂回对话再问，直到模型给出最终答案。
  * 返回最终正文（空串表示失败）。
  */
-async function runToolLoop(llm, chosen, messages, tools, { maxTurns, maxTokens, signal }) {
+async function runToolLoop(llm, chosen, messages, tools, { maxTurns, maxTokens, signal, account }) {
   let usage
   for (let turn = 0; turn < maxTurns; turn += 1) {
     const streamOptions = buildStreamOptions(chosen, messages, { maxTokens, signal, tools })
     const collected = await collectTurn(llm, streamOptions)
+    account?.(normalizeUsage(collected.usage))
     if (collected.usage) usage = collected.usage
     if (collected.error) throw new Error(collected.error)
 
