@@ -15,6 +15,7 @@ try {
   await writeFile(join(root,'sansheng-readers','demo.json'),JSON.stringify({version:1,edicts:[id]}))
   process.env.DSH_HOME = root
   process.env.SANSHENG_READER = 'demo'
+  delete process.env.SANSHENG_DRAFTS
   await import('./mcp.mjs')
 } finally {
   await rm(root,{recursive:true,force:true})

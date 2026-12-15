@@ -3,7 +3,10 @@ import { readerTools } from './reader.mjs'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
 const {version} = createRequire(import.meta.url)('../package.json')
-const tools = readerTools(process.env.DSH_HOME, process.env.SANSHENG_READER)
+import { draftTool } from './access.mjs'
+const {DSH_HOME,SANSHENG_READER,SANSHENG_DRAFTS} = process.env
+const extra = SANSHENG_DRAFTS==='1' ? [draftTool(DSH_HOME,SANSHENG_READER)] : []
+const tools = [...readerTools(DSH_HOME,SANSHENG_READER,extra),...extra]
 const versions = ['2025-11-25','2025-06-18','2025-03-26','2024-11-05']
 let phase = 'start'
 const object = x => x !== null && typeof x === 'object' && !Array.isArray(x)
@@ -32,9 +35,9 @@ async function respond(line) {
       capabilities:{tools:{}},serverInfo:{name:'dsh-sansheng-libu',version}})
   }
   if (phase !== 'ready') return error(id,-32002,'请先完成初始化')
-  if (method === 'tools/list') return ok({tools:tools.map(({name,description,properties,required})=>({
+  if (method === 'tools/list') return ok({tools:tools.map(({name,description,properties,required,write})=>({
     name,description,inputSchema:{type:'object',properties,required,additionalProperties:false},
-    annotations:{readOnlyHint:true,openWorldHint:false}
+    annotations:{readOnlyHint:!write,destructiveHint:false,openWorldHint:false}
   }))})
   if (method !== 'tools/call') return error(id,-32601,'方法不可用')
   const tool = tools.find(t=>t.name===params.name)
@@ -42,7 +45,7 @@ async function respond(line) {
   try {
     const value = await tool.execute(params.arguments ?? {})
     return ok({content:[{type:'text',text:JSON.stringify(value)}]})
-  } catch { return ok({isError:true,content:[{type:'text',text:'参数无效或奏折不可读'}]}) }
+  } catch { return ok({isError:true,content:[{type:'text',text:'参数无效、未获授权或操作失败'}]}) }
 }
 
 async function send(response) {

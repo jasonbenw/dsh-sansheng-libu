@@ -1107,6 +1107,7 @@ const SSLComponents = {
 
     async function api(path, body) {
       const init = body === undefined ? { method: 'GET' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+      if(path==='/libu/access')init.headers['x-sansheng-panel']='1'
       const response = await fetch(API + path, init)
       let payload = {}
       try { payload = await response.json() } catch { /* 非 JSON 错误 */ }
@@ -2479,7 +2480,7 @@ const SSLComponents = {
         catch(error){notify(error.message,true)}
         finally{setBusy(false)}
       }
-      React.useEffect(()=>{if(decree){if(decree.clear){setBrief('');setPlan(null);setPriority('auto');advise(null)}select(decree.id);setFilter('全部');if(decree.id)void load();else if(!decree.clear)window.requestAnimationFrame(()=>document.querySelector('.sh-scroll-sheet textarea')?.focus())}},[decree])
+      React.useEffect(()=>{if(decree){if(decree.draft){setBrief(decree.draft);choose('独立办差');setMode('standard');setPriority('auto');setAdopt(false);setPlan(null);advise(null);setBatch([]);setInvite([])}if(decree.clear){setBrief('');setPlan(null);setPriority('auto');advise(null)}select(decree.id);setFilter('全部');if(decree.id)void load();else if(!decree.clear)window.requestAnimationFrame(()=>document.querySelector('.sh-scroll-sheet textarea')?.focus())}},[decree])
       const [selected,select]=React.useState('')
       const [invite,setInvite]=React.useState([])
       React.useEffect(()=>setInvite([]),[selected])
@@ -2880,6 +2881,91 @@ const SSLComponents = {
       )
     }
 
+    function Envoys({go,importDraft,notify}){
+      const fresh=()=>({reader:'',revision:'',edicts:[],allowDraft:false,expiresAt:new Date(Date.now()+7*86400000).toISOString()})
+      const [form,set]=React.useState(fresh)
+      const [data,show]=React.useState(null)
+      const [busy,lock]=React.useState(false)
+      const [error,fail]=React.useState('')
+      const patch=value=>set(prev=>({...prev,...value}))
+      const call=body=>api('/libu/access',body)
+      const load=async()=>{
+        const [result,rows]=await Promise.all([call({action:'list'}),api('/libu/edicts')])
+        show({...result,edicts:rows.edicts})
+      }
+      async function run(fn){
+        lock(true);fail('')
+        try {await fn()} catch(e){fail(e.message)} finally {lock(false)}
+      }
+      React.useEffect(()=>{void run(load)},[])
+      const button=(text,fn,primary=false)=>h('button',{className:'sh-btn'+(primary?' primary':''),disabled:busy,onClick:fn},text)
+      const actions=(...items)=>h('div',{className:'sh-actions',style:{flexWrap:'wrap',margin:'10px 0'}},...items)
+      const time=v=>v?new Date(v).toLocaleString('zh-CN'):'长期'
+      const local=v=>v&&Number.isFinite(Date.parse(v))?new Date(Date.parse(v)-new Date(v).getTimezoneOffset()*60000).toISOString().slice(0,16):''
+      const edit=(row,action)=>run(async()=>{
+        const message=action==='grant'?'确认授权 '+row.reader+' 查看 '+row.edicts.length+' 份奏折进度'+(row.allowDraft?'并允许代拟':'')+'？到期时间为 '+time(row.expiresAt)+'。变更会使此前待审稿失效。':'确认撤销 '+row.reader+' 的全部权限？'
+        if(!window.confirm(message))return
+        await call({...row,action,confirm:true})
+        set(fresh());notify(action==='grant'?'授权已保存':'授权已撤销');await load()
+      })
+      const decide=(row,action)=>run(async()=>{
+        if(!window.confirm(action==='accept'?'已核对外部内容？将替换当前未提交的拟旨草稿，不会自动下旨。':'确认退回这份代拟稿？'))return
+        const result=await call({id:row.id,revision:row.revision,action,confirm:true})
+        if(action==='accept')return importDraft(result.brief)
+        await load()
+      })
+      return h('section',{className:'sh-list',style:{overflowWrap:'anywhere'}},
+        h('div',{className:'sh-panel'},
+          h('h2',null,'使馆 · 智能体接入'),
+          h('p',null,'外部智能体只能查询获准的进度。代拟须单独授权，采纳后仍由你决定是否下旨。'),
+          actions(button('刷新授权与来稿',()=>run(load)),button('初入朝堂 · 使用引导',()=>go('guide'))),
+          error&&h('p',{role:'alert'},error),busy&&h('p',{role:'status'},'正在核对…')),
+        data&&h('div',{className:'sh-grid'},
+          h('div',{className:'sh-panel'},
+            h('h2',null,form.revision?'修改授权':'新增授权'),
+            h('label',null,'调用方标识',h('input',{className:'sh-input',value:form.reader,disabled:!!form.revision,maxLength:64,placeholder:'英文字母、数字或短横线，例如 visitor',onChange:e=>patch({reader:e.target.value})})),
+            h('label',null,'到期时间（本地）',h('input',{className:'sh-input',type:'datetime-local',value:local(form.expiresAt),onChange:e=>patch({expiresAt:e.target.value?new Date(e.target.value).toISOString():''})})),
+            h('p',null,'允许查询的奏折 · 已选 '+form.edicts.length),
+            h('div',{className:'sh-list',style:{maxHeight:220,overflow:'auto'}},
+              !data.edicts.length&&'尚无奏折，可仅开放代拟。',
+              data.edicts.map(e=>h('label',{key:e.id},h('input',{type:'checkbox',checked:form.edicts.includes(e.id),onChange:event=>patch({edicts:event.target.checked?[...form.edicts,e.id]:form.edicts.filter(id=>id!==e.id)})}),String(e.brief||'').slice(0,42)+' · '+e.id))),
+            h('p',null,h('label',null,h('input',{type:'checkbox',checked:form.allowDraft,onChange:e=>patch({allowDraft:e.target.checked})}),' 允许投递代拟稿（不能执行）')),
+            actions(button('保存授权',()=>edit(form,'grant'),true),button('重置表单',()=>set(fresh()))),
+            h('small',null,'请由可信启动器设置 SANSHENG_READER 为调用方标识。代拟还需启用 SANSHENG_DRAFTS=1。')),
+          h('div',{className:'sh-panel'},h('h2',null,'往来名册'),
+            data.invalid.length>0&&h('p',{role:'alert'},'授权文件异常，请核对 '+data.invalid.join('、')),
+            !data.grants.length&&h('p',null,'暂无外部授权。'),
+            data.grants.map(row=>h('div',{className:'sh-item',key:row.reader},
+              h('strong',null,row.reader+' · '+(row.active?'有效':'已失效')),
+              h('p',null,row.edicts.length+' 份奏折 · '+(row.allowDraft?'可代拟':'只读')+' · '+time(row.expiresAt)),
+              actions(button('编辑',()=>set(row)),row.active&&button('撤销授权',()=>edit(row,'revoke'))))))),
+        data&&h('div',{className:'sh-panel'},h('h2',null,'代拟待审 · '+data.requests.length),
+          data.damaged>0&&h('p',{role:'alert'},'有 '+data.damaged+' 份记录无法读取，请核对本机来稿目录。'),
+          !data.requests.length&&h('p',null,'暂无待审稿。'),
+          data.requests.map(row=>h('article',{className:'sh-item',key:row.id},
+            h('strong',null,row.reader+' · '+time(row.created)),
+            h('p',{style:{whiteSpace:'pre-wrap',maxHeight:300,overflow:'auto'}},row.brief),
+            actions(button('采纳到御笔拟旨',()=>decide(row,'accept'),true),button('退回代拟稿',()=>decide(row,'reject')))))),
+        data&&data.history.length>0&&h('details',{className:'sh-panel'},h('summary',null,'已采纳 · 最近十份'),
+          data.history.map(row=>h('div',{key:row.id,className:'sh-item'},
+            h('strong',null,row.reader+' · '+time(row.decided)),h('p',null,row.brief),
+            button('重新填入草稿',()=>{if(window.confirm('确认替换当前未提交草稿？'))importDraft(row.brief)})))))
+
+    }
+
+    function Guide({models,skills,go}){
+      return h('section',{className:'sh-list'},
+        h('div',{className:'sh-panel'},h('h2',null,'初入朝堂 · 从一次模拟办差开始'),
+          h('p',null,'日常问答适合讨论，独立办差适合交付文件，项目治理适合长期跟踪。也可以让丞相建议路线。')),
+        h('div',{className:'sh-grid'},
+          h('section',{className:'sh-panel'},h('h2',null,'一 · 核对模型'),h('p',null,'当前列出 '+models.length+' 个模型。测试前会提示目标和费用，未确认不会调用。'),h(ModelLink,{models})),
+          h('section',{className:'sh-panel'},h('h2',null,'二 · 分配技能'),h('p',null,'已读取 '+skills.length+' 项技能。按职责选择内置、宿主或自定义说明，保存后再办差。'),
+            h('button',{className:'sh-btn',onClick:()=>go('roles')},'前往官职配置'))),
+        h('div',{className:'sh-panel'},h('h2',null,'三 · 模拟传旨'),h('p',null,'点击预演，观察各部接旨、办理、复核与模拟签收。此处不会调用模型或写入台账。'),
+          h(Messenger,{target:'独立办差',mode:'standard',brief:'模拟书展，请六部会同拟定通知。'},h(OriginalSheet,{text:'模拟书展，请六部会同拟定通知。'}))),
+        h('div',{className:'sh-actions'},h('button',{className:'sh-btn primary',onClick:()=>go('朝堂')},'进入朝堂'),h('button',{className:'sh-btn',onClick:()=>go('envoys')},'管理外部接入')))
+    }
+
     function AppPage() {
       const [state, setState] = React.useState(null)
       const [pmi, setPmi] = React.useState([])
@@ -2968,7 +3054,7 @@ const SSLComponents = {
 
       const Memorials = h('div', { className: 'sh-list' }, state.tasks.filter(task => task.status === 'done').map(task => h('button', { className: 'sh-item sh-card', key: task.id, onClick: () => setOpenTask(task), style: { display: 'flex', alignItems: 'center', gap: '14px', textAlign: 'left' } }, h('span', { style: { fontSize: '28px', color: '#d5b273' } }, '▤'), h('div', { style: { flex: 1 } }, h('h3', null, h('span', { style: { color: '#2ecc8a', marginRight: '8px' } }, '✓'), task.title), h('div', { className: 'sh-muted' }, `JJC-${task.id.replace(/^task-/, '').slice(0, 8).toUpperCase()} · ${ROLE_NAMES[task.department] || task.department} · 流转 ${(task.history || []).length} 步`), h('div', { className: 'sh-card-meta', style: { marginTop: '8px' } }, h('span', { className: `sh-chip dept-${task.department}` }, ROLE_NAMES[task.department] || task.department), h('span', { className: 'sh-chip success' }, '已验收'))), h('span', { className: 'sh-muted' }, new Date(task.updatedAt).toLocaleString()))))
 
-      const tabItems=[['朝堂','朝堂'],['值房','值房'],['roles','官职 · 官员配置'],['board','旨意看板'],['projects','项目章程'],['risk','风险与变更'],['memorials','奏折阁'],['成效与国库','成效与国库'],['史馆','史馆'],['群臣市场','群臣市场'],['pmi','PMI 知识库']]
+      const tabItems=[['朝堂','朝堂'],['值房','值房'],['roles','官职 · 官员配置'],['envoys','使馆 · 智能体接入'],['guide','初入朝堂'],['board','旨意看板'],['projects','项目章程'],['risk','风险与变更'],['memorials','奏折阁'],['成效与国库','成效与国库'],['史馆','史馆'],['群臣市场','群臣市场'],['pmi','PMI 知识库']]
       const court=['memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
       return h('div', { 'data-sansheng': '', 'data-theme': theme },
         h('style', null, CSS),
@@ -2989,6 +3075,8 @@ const SSLComponents = {
           tab === 'risk' && project === null ? h(Empty, { text: '请先新建项目，再管理风险与变更。', action: '新建项目', onAction: () => setModal({ type: 'project' }) }) : tab === 'risk' ? RiskChanges : null,
           tab==='memorials'&&h('section',{className:'sh-panel',style:{marginTop:'12px'}},
             h('h2',null,'项目工作包 · 已验收'),Memorials.props.children.length?Memorials:h('p',null,'尚无已验收的工作包。')),
+          tab==='envoys'&&h(Envoys,{go:setTab,notify,importDraft:draft=>{setDecree({id:'',draft});setTab('朝堂');notify('已填入外部代拟稿，请核对正文、路线与模型')}}),
+          tab==='guide'&&h(Guide,{go:setTab,models,skills}),
           tab === 'pmi' ? h(PmiPage, { knowledge: pmi, notify }) : null,
           tab === 'roles' ? h(RoleSettings, { state, offices, models, skills, notify, refresh:async()=>{
             const [m,s]=await Promise.all([api('/models'),api('/skills')])
