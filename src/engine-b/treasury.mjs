@@ -203,10 +203,11 @@ export function createTreasury(root) {
   let data;
   try {
     data = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     data = { version: 1, entries: [] };
   }
-  if (!Array.isArray(data.entries)) data.entries = [];
+  if (!Array.isArray(data.entries)) throw new Error('国库格式异常，请先检查原记录');
   const save = () => {
     // 临时文件名唯一化：并发 save 会互相抢走固定 .tmp 文件导致 rename ENOENT
     const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;

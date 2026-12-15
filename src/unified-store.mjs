@@ -269,6 +269,7 @@ export class UnifiedStore {
         await this.saveState()
         return value
       } catch (error) {
+        this.state = backup
         throw error
       }
     })
@@ -377,6 +378,8 @@ export class UnifiedStore {
     
     const edict = {
       id: edictId,
+      proposal: edictData.proposal || null,
+      expressMinistry: edictData.proposal?.steps?.[0]?.ministry || 'war',
       brief: edictData.brief || '',
       workspace: edictData.workspace ? resolve(edictData.workspace) : '',
       criteria: edictData.criteria || '',
@@ -407,6 +410,7 @@ export class UnifiedStore {
     await this.mutate(state => {
       state.edicts[edictId] = {
         id: edictId,
+        proposal: edict.proposal,
         brief: edictData.brief || '',
         workspace: edictData.workspace ? resolve(edictData.workspace) : '',
         status: 'queued',
@@ -487,7 +491,14 @@ export class UnifiedStore {
     // 更新索引
     await this.mutate(state => {
       if (state.edicts[edict.id]) {
-        Object.assign(state.edicts[edict.id], { status: edict.status, recheck: edict.recheck, steps: edict.steps, result: edict.result, usage: edict.usage, model: edict.model, review: edict.review, decision: edict.decision, artifacts: edict.artifacts })
+        Object.assign(state.edicts[edict.id], {
+          provider:edict.provider,interventions:edict.interventions||[],councilRoles:edict.councilRoles||[],vetoes:edict.vetoes||[],
+          previousRounds:(edict.attempts||[]).filter(a=>a.status!=='council').map(a=>({
+            note:a.decision?.note||a.note||'前次办理',
+            reports:[a.plan?.summary,...(a.interventions||[]).map(v=>'第'+v.seq+'步批示 · '+v.note),...(a.vetoes||[]).flatMap(v=>[v.draftSummary,...(v.issues||[])]),...(a.review?.issues||[]),...(a.opinions||[]).map(o=>o.role+' · '+o.content),
+              ...(a.steps||[]).map(s=>s.title+' · '+(s.summary||'尚无回奏')),...(a.recheck?.issues||[])].filter(Boolean)
+          })),
+          routing:edict.routing,opinions:edict.opinions,planApproval:edict.planApproval,reviewModel:edict.reviewModel,startedAt:edict.startedAt, finishedAt:edict.finishedAt, attemptCount:(edict.attempts||[]).filter(a=>a.status!=='council').length, callLimit:edict.callLimit, plan:edict.plan, status: edict.status, recheck: edict.recheck, steps: edict.steps, result: edict.result, usage: edict.usage, model: edict.model, review: edict.review, decision: edict.decision, artifacts: edict.artifacts })
         state.edicts[edict.id].stage = edict.stage
         state.edicts[edict.id].mode = edict.mode || state.edicts[edict.id].mode || 'standard'
         state.edicts[edict.id].priority = edict.priority ?? state.edicts[edict.id].priority ?? 1

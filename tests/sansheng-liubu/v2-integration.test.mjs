@@ -100,9 +100,9 @@ test('v2.0 双引擎：宿主契约与端点注册', async (t) => {
       assert.ok(names.includes(expected), `技能 ${expected} 已注册`)
     }
   })
-  await t.test('注册 10 个 sansheng_* 模型工具', () => {
+  await t.test('注册 12 个 sansheng_* 模型工具', () => {
     const names = harness.tools.map(tool => tool.name)
-    assert.equal(names.length, 10)
+    assert.equal(names.length, 12)
     assert.ok(names.includes('sansheng_task_list'))
     assert.ok(names.includes('sansheng_pmi_search'))
   })

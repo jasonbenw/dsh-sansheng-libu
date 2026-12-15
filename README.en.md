@@ -20,10 +20,9 @@ A multi-agent project-governance and PMP workspace for DeepSeek Harness (DSH) pr
 
 "Local model" in this plugin means the **on-machine Bionic** service (LM Studio compatible, `127.0.0.1:1235`, provider `bionic`):
 
-- Inference stays entirely on the machine; project content never leaves it and no cloud quota is consumed.
-- All ministries default to `bionic / google/gemma-4-12b` (the only LLM currently installed locally). On load, the plugin migrates any role that is unconfigured or still pointing at an old cloud channel (`deepseek-account`, `our-free-model`) onto the machine.
-- The **Officials** page offers "⚡ Use local models for all (probe first)": it actually tests which models can reason, then switches every role to a working one.
-- When adding or removing local models, keep two places in sync: `DEFAULT_LOCAL_MODEL` and `LOCAL_MODEL_FALLBACKS` in `src/domain.js`, plus the `models` list in the host profile's `cordis.patch.yml` bionic section.
+- Standalone edicts prefer the host model. Check the target, data transfer and potential charges before confirming. Bionic is optional. Only use trusted local hosts with connection controls enabled.
+- See the [agent integration guide](docs/AGENT_INTEGRATION.md) for capability discovery and read-only progress queries. These are DSH tools, with approval reserved for the user.
+- Historical local benchmarks below describe one setup, not requirements for installation.
 
 #### Why probing is required
 
@@ -125,6 +124,7 @@ Attachment files live in `~/.dsh/sansheng-liubu-attachments/<kind>/<refId>/`, se
 ## Development and verification
 
 ```bash
+npm ci --ignore-scripts --prefix tests/vendor
 npm run check   # syntax check
 npm test        # domain model / attachment / knowledge base / front-end render tests
 ```
