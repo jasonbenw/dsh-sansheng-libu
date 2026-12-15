@@ -6,7 +6,7 @@ const root = new URL('../../', import.meta.url)
 
 test('bundle manifest exposes host, client, locale and icon', async () => {
   const manifest = JSON.parse(await readFile(new URL('package.json', root), 'utf8'))
-  assert.equal(manifest.name, '@local/sansheng-liubu')
+  assert.ok(['@local/sansheng-liubu', 'dsh-sansheng-libu'].includes(manifest.name))
   assert.equal(manifest.exports['.'], './index.js')
   assert.equal(manifest.exports['./client'], './client.js')
   assert.equal(manifest.exports['./icon'], './icon.svg')
@@ -14,9 +14,10 @@ test('bundle manifest exposes host, client, locale and icon', async () => {
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar'))
 })
 
-test('patch mounts the package by its exact scoped name', async () => {
+test('patch mounts the package by its exact manifest name', async () => {
   const patch = await readFile(new URL('cordis.patch.yml', root), 'utf8')
-  assert.match(patch, /name: '@local\/sansheng-liubu'/)
+  const manifest = JSON.parse(await readFile(new URL('package.json', root), 'utf8'))
+  assert.deepEqual(patch.split('\n').map(line => line.trim()).filter(line => line.startsWith('name:')), [`name: '${manifest.name}'`])
   assert.doesNotMatch(patch, /name:\s*sansheng-liubu\s*$/m)
 })
 

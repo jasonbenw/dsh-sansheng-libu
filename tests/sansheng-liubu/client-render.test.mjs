@@ -67,7 +67,7 @@ global.fetch = async (url) => {
   const body = {
     ok: true,
     state: MOCK_STATE,
-    phases: [], statuses: [], roles: [], pmi: [],
+    edicts:[],lessons:[],catalog:[],samples:[],phases: [], statuses: [], roles: [], pmi: [],
     models: [
       { provider: 'bionic', id: 'qwen/qwen3.5-9b', name: 'Qwen 3.5 9B', local: true },
       { provider: 'bionic', id: 'google/gemma-4-12b', name: 'Gemma 4 12B', local: true },
@@ -205,7 +205,7 @@ if (rolesTab !== undefined) {
   check(rolesText.includes('快速模式关闭思考'), '角色页渲染出「快速模式关闭思考」开关')
   check(rolesText.includes('本机推理'), '角色页显示「本机推理」徽标')
   check(rolesText.includes('探测本机模型'), '角色页渲染出「探测本机模型」按钮')
-  check(rolesText.includes('0.25 秒/token'), '角色页说明本机模型速度')
+  check(rolesText.includes('不自动改用云端'), '角色页说明模型边界')
   check(rolesText.includes('优化本机模型'), '角色页渲染出「优化本机模型」按钮')
 }
 

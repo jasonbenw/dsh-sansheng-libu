@@ -66,3 +66,14 @@ test('工作目录空缺或链接越界拒绝写入，审查方只有读权限',
   assert.equal((await write.execute({path:'外部/测试.txt',content:'测试'})).ok,false)
   assert.equal((await write.execute({path:'输出.txt',content:'测试'})).ok,true)
 })
+test('复核同时给出通过与阻断项时不得放行',async()=>{
+  const {result}=await simulate([plan([]),yes,'完成','{"verdict":"approve","issues":["未交付"]}','{"verdict":"approve","issues":["未交付"]}'])
+  assert.equal(result.status,'review')
+})
+test('每步只能写本步骤声明的文件',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'output-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const write=workspaceTools(dir,{outputFile:'本步.md'}).find(x=>x.name==='write_file')
+  assert.equal((await write.execute({path:'上游.md',content:'模拟'})).ok,false)
+  assert.equal((await write.execute({path:'本步.md',content:'模拟'})).ok,true)
+})

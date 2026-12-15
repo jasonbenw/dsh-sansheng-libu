@@ -1,9 +1,9 @@
-// 双引擎切换栏渲染与交互测试：真实渲染 client.js，模拟点击「编码编排」，断言视图切换
+// 统一朝堂与原有项目能力的交互回归
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { JSDOM } from '../vendor/node_modules/jsdom/lib/api.js'
 import React from '../vendor/node_modules/react/index.js'
-import * as ReactDOMClient from '../vendor/node_modules/react-dom/client.js'
+
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -30,6 +30,7 @@ global.getComputedStyle = window.getComputedStyle.bind(window)
 global.requestAnimationFrame = window.requestAnimationFrame?.bind(window) ?? (fn => setTimeout(fn, 16))
 global.cancelAnimationFrame = window.clearTimeout?.bind(window)
 global.IS_REACT_ACT_ENVIRONMENT = true
+const ReactDOMClient=await import('../vendor/node_modules/react-dom/client.js')
 
 // client.js 有 12 秒轮询定时器，会挂住测试进程；测试结束前需卸载 React root。
 let testRoot = null
@@ -57,7 +58,7 @@ const MOCK_STATE = {
   tasks: [{
     id: 'task-1', projectId: 'project-1', title: '测试任务', description: '描述', acceptance: '验收',
     department: 'bingbu', domain: '整合', status: 'working', priority: 'normal', dependencies: [],
-    result: '', deliverables: [], comments: [], history: [], dispatch: { state: 'idle' },
+    result: '', deliverables: [], comments: [], history: [{at:1,by:'模拟人员',status:'planned',note:'已登记模拟差事'},{at:2,by:'兵部',status:'working',note:'模拟办理'}], dispatch: { state: 'idle' },
   }],
   audit: [],
   chats: [],
@@ -66,9 +67,12 @@ const MOCK_STATE = {
 // fetch mock：返回 Engine A 与 Engine B 各自的数据
 import { apply, createHarness, callApi } from './harness.mjs'
 const harness = createHarness()
+const {DEFAULT_ROLES}=await import('../../src/domain.js')
 apply(harness.ctx)
+let deny=false
 global.fetch = async (url,init={}) => {
-  if(String(url).includes('/libu/')){
+  if(deny && url.includes('/libu/edicts')) return {ok:false,status:403,json:async()=>({ok:false,error:'forbidden'})}
+  if(String(url).includes('/libu/')||url.includes('/role/')||url.endsWith('/skills')){
     const {status,body}=await callApi(harness,init.method || 'GET',url,init.body?JSON.parse(init.body):undefined)
     return {ok:status===200,status,json:async()=>body}
   }
@@ -78,7 +82,7 @@ global.fetch = async (url,init={}) => {
     ? raw.replace('http://127.0.0.1:63161/sansheng-api', '')
     : raw.replace('/sansheng-api', '')
   let payload
-  if (path === '/state') payload = { ok: true, state: MOCK_STATE, phases: [], statuses: {}, roles: [], pmi: [] }
+  if (path === '/state') payload = { ok: true, state: MOCK_STATE, phases: [], statuses: {}, roles: DEFAULT_ROLES, pmi: [] }
   else if (path === '') payload = { ok: true, state: MOCK_STATE, phases: [], statuses: {}, roles: [], pmi: [] }
   else if (path === '/models') payload = { ok: true, models: [] }
   else if (path === '/skills') payload = { ok: true, skills: [] }
@@ -130,62 +134,233 @@ const act = React.act ?? ReactDOMClient.act
 await act(async () => { root.render(React.createElement(appPage, {})) })
 await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
 
-test('双引擎切换栏：渲染、点击、视图切换', async t => {
-  t.after(async()=>{await act(async()=>testRoot.unmount());window.close()})
-  // 1) 切换栏存在
-  const switcher = container.querySelector('.sh-engine-switch')
-  assert.ok(switcher, '引擎切换栏已渲染')
+test('卷印只反映已有结论，处理中、失败、阻塞及待裁决不盖印',()=>{
+  const fn=source.slice(source.indexOf('const MINISTRIES '),source.indexOf('    function Messenger('))
+  const {docket,ROYAL_TEXT,OFFICIAL_SEALS,previewMark}=new Function('React','h',fn+';return {docket,ROYAL_TEXT,OFFICIAL_SEALS,previewMark}')(React,React.createElement)
+  assert.equal(ROYAL_TEXT,'受命于天，既寿永昌')
+  const sample={mode:'standard',plan:{summary:'模拟',steps:[]},review:{verdict:'approve'},stage:'executing',status:'running',steps:[]}
+  const marks=e=>Object.fromEntries(docket(e).map(r=>[r.id,r.seal]))
+  for(const [key,name] of Object.entries({personnel:'吏部',revenue:'户部',rites:'礼部',war:'兵部',justice:'刑部',works:'工部'})){
+    const step={seq:1,ministry:key,title:'模拟'}
+    for(const status of ['pending','running','failed','blocked'])assert.ok(!marks({...sample,steps:[{...step,status}]}).step1)
+    const result=marks({...sample,steps:[{...step,status:'done'}]})
+    assert.equal(OFFICIAL_SEALS[result.step1],name+'之印')
+    assert.deepEqual([result.draft,result.review,result.dispatch],['中书省','门下省','尚书省'])
+    assert.equal(previewMark('六部','',key,'办理'),'')
+    assert.equal(previewMark('六部','',key,'回奏'),name)
+  }
+  assert.equal(marks({...sample,review:{verdict:'reject'}}).review,'门下省')
+  assert.equal(marks({...sample,recheck:{verdict:'unknown'}}).check,'')
+  assert.equal(marks({...sample,status:'awaiting-approval'}).decision,'')
+  assert.equal(marks({...sample,status:'review',decision:{decision:'reject'}}).decision,'御批退回')
+  assert.equal(marks({...sample,status:'done',decision:{decision:'accept'}}).decision,'御批签收')
+  assert.equal(marks({...sample,sourceTaskId:'p',status:'acceptance'}).receive,'')
+  assert.equal(marks({...sample,sourceTaskId:'p',status:'done'}).receive,'验收通过')
+})
 
-  // 2) 两个引擎按钮都在
-  const buttons = [...container.querySelectorAll('.sh-engine-item')]
-  assert.equal(buttons.length, 2, '两个引擎按钮')
-  const labels = buttons.map(b => b.textContent)
-  assert.ok(labels.some(t => t.includes('项目治理')), '含「项目治理」')
-  assert.ok(labels.some(t => t.includes('编码编排')), '含「编码编排」')
+test('签收、退回与入阁按裁决状态区分，重阅不重复落印',async()=>{
+  const {Ceremony,CourtBench}=new Function('React','h',source.slice(source.indexOf('    const COURT='),source.indexOf('    function Messenger('))+';return {Ceremony,CourtBench}')(React,React.createElement)
+  const el=document.createElement('div')
+  const r=ReactDOMClient.createRoot(el)
+  const draw=async item=>act(async()=>r.render(React.createElement(Ceremony,{item})))
+  const accepted={status:'done',decision:{decision:'accept',note:'验收记录'}}
+  try{
+    for(const status of ['queued','running','council','review','failed','stopped','interrupted','registered','acceptance','awaiting-approval','superseded','done']){
+      await draw({status})
+      assert.equal(el.querySelector('.cq-mark'),null,status)
+    }
+    await draw({status:'review',decision:{decision:'reject',note:'需补充'}})
+    assert.match(el.textContent,/退回整改/)
+    assert.equal(el.querySelector('.cq-case'),null)
+    await draw({status:'awaiting-approval'})
+    await draw(accepted)
+    assert.equal(el.querySelector('.cq-rite').dataset.fresh,'true')
+    assert.equal(el.querySelectorAll('.cq-case').length,1)
+    await act(async()=>r.render(null))
+    await draw(accepted)
+    assert.equal(el.querySelector('.cq-rite').dataset.fresh,'false')
+    await draw({status:'done',sourceTaskId:'模拟工作包'})
+    assert.match(el.textContent,/验收通过/)
+    for(const [station,name] of [['丞相','丞相'],['中书省','中书省'],['门下省','门下省'],['复核','门下省'],['尚书省','尚书省']]){
+      await act(async()=>r.render(React.createElement(CourtBench,{station})))
+      assert.equal(el.querySelector('[data-active=true] strong').textContent,name)
+      assert.equal(new Set([...el.querySelectorAll('svg')].map(v=>v.innerHTML)).size,4)
+    }
+  }finally{await act(async()=>r.unmount())}
+})
 
-  // 3) 默认选中项目治理
-  assert.ok(buttons[0].classList.contains('is-active'), '默认选中项目治理')
-
-  // 4) 点击「编码编排」不报错
-  const engineB = buttons.find(b => b.textContent.includes('编码编排'))
-  await act(async () => {
-    engineB.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }))
-  })
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
-
-  assert.equal(runtimeErrors.length, 0, `点击无运行时错误：${runtimeErrors.join(' | ')}`)
-
-  // 5) 切换后「编码编排」成为选中项
-  const afterButtons = [...container.querySelectorAll('.sh-engine-item')]
-  const activeAfter = afterButtons.find(b => b.classList.contains('is-active'))
-  assert.ok(activeAfter, '存在选中项')
-  assert.ok(activeAfter.textContent.includes('编码编排'), '「编码编排」已选中')
-
-  // 6) 编码编排视图已渲染
-  const orchestration = container.querySelector('.sh-orchestration')
-  assert.ok(orchestration, '编码编排视图已渲染')
-  assert.ok(container.textContent.includes('丞相府'), '含「丞相府」')
-  assert.ok(container.textContent.includes('群臣市场'), '含「群臣市场」')
-  assert.ok(container.textContent.includes('候旨'), '含「候旨」统计')
-  assert.ok(container.textContent.includes('Claude Code'), '群臣市场已加载工具目录')
-
+test('统一朝堂、下旨、路线与官职配置',async t=>{
+  t.after(async()=>{await act(async()=>testRoot.unmount())})
+  const button=text=>[...container.querySelectorAll('button')].find(b=>b.textContent.includes(text))
+  const click=async b=>act(async()=>{b.click();await new Promise(r=>setTimeout(r,80))})
+  assert.equal(container.querySelector('.sh-engine-switch'),null)
+  assert.equal(container.querySelector('.sh-bench').children.length,3)
+  await click(button('军机处 · 深色'))
+  assert.equal(container.querySelector('[data-theme]').dataset.theme,'edict')
+  await click(button('测试任务'))
+  assert.equal(container.querySelectorAll('.sh-drawer .mn-roll').length,2)
+  assert.match(container.querySelector('.sh-drawer .mn-script').textContent,/模拟办理/)
+  await click(container.querySelector('.sh-drawer .mn-original .mn-spine'))
+  assert.match(container.querySelector('.sh-drawer [aria-label="原旨正文"]').value,/测试任务/)
+  await click(container.querySelector('.sh-drawer [aria-label="关闭"]'))
+  await click(button('群臣市场'))
+  assert.match(container.textContent,/Claude Code/)
+  await click(button('值房'))
   assert.equal(container.querySelectorAll('.sh-sample-card').length,6)
-  const sampleButton=container.querySelector('.sh-sample-card button')
-  await act(async()=>{sampleButton.click();await new Promise(r=>setTimeout(r,150))})
+  await click(container.querySelector('.sh-sample-card button'))
   assert.match(container.textContent,/待执行/)
-  // 7) 项目治理页签已隐藏
-  assert.equal(container.querySelector('.sh-tabs'), null, '项目治理页签已隐藏')
-
-  // 8) 点回「项目治理」可恢复
-  const engineA = [...container.querySelectorAll('.sh-engine-item')].find(b => b.textContent.includes('项目治理'))
-  await act(async () => {
-    engineA.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }))
+  await click(button('史馆'))
+  assert.match(container.textContent,/史馆 · 已确认经验/)
+  await click(button('成效与国库'))
+  assert.match(container.textContent,/吏部与国库/)
+  await click(button('下旨'))
+  assert.match(container.textContent,/奉天承运，皇帝诏曰/)
+  assert.match(container.textContent,/钦此/)
+  const sheet=container.querySelector('.sh-scroll-sheet')
+  await click(button('预演路线'))
+  assert.match(container.textContent,/预演 · 御案/)
+  await act(async()=>{await new Promise(r=>setTimeout(r,720))})
+  await click(button('暂停预演'))
+  assert.equal(container.querySelectorAll('.cq-seat').length,4)
+  assert.equal(container.querySelectorAll('.mn-officer').length,6)
+  assert.equal(container.querySelectorAll('.mn-spine[aria-expanded=true]').length,1)
+  await click(container.querySelector('.mn-original button'))
+  assert.equal(container.querySelector('.mn-spine[aria-expanded=true]').textContent,'圣旨 · 钦此')
+  await click(container.querySelector('.mn-rail button'))
+  assert.equal(container.querySelectorAll('.mn-spine[aria-expanded=true]').length,1)
+  assert.match(container.querySelector('.mn-script').textContent,/丞相分拣/)
+  await click(button('停止预演'))
+  assert.equal(container.querySelector('.sh-scroll-sheet').previousElementSibling.textContent,'御笔拟旨')
+  const options=container.querySelector('.sh-decree-options')
+  assert.equal(options.open,false)
+  assert.ok(container.querySelector('.sh-scroll-sheet').compareDocumentPosition(options)&window.Node.DOCUMENT_POSITION_FOLLOWING)
+  await click(options.querySelector('summary'))
+  await click(button('产品设计'))
+  const body=container.querySelector('[aria-label="圣旨正文"]')
+  assert.doesNotMatch(body.value,/奉天承运|钦此/)
+  await click(container.querySelector('.sh-epilogue button'))
+  assert.equal(document.activeElement.textContent,'下旨 · 仅创建任务')
+  assert.ok([...container.querySelectorAll('textarea')].some(t=>t.value.includes('产品需求文档')))
+  assert.equal(container.querySelector('[aria-label="执行模式"]').options.length,3)
+  assert.equal(body.closest('.sh-panel').querySelectorAll('textarea').length,1)
+  await click(button('日常问答'))
+  await click(button('带入临朝议事'))
+  assert.equal(container.querySelector('.sh-chat textarea').value,body.value)
+  await click(container.querySelector('[aria-label="关闭议事"]'))
+  await click(button('项目治理'))
+  await click(button('核对工作包'))
+  assert.match(container.textContent,/新建工作包/)
+  assert.equal([...container.querySelectorAll('textarea')].filter(t=>t.value.includes('产品需求文档')).length,2)
+  await click(button('取消'))
+  await click(button('模型判断'))
+  assert.equal(button('丞相判断路线').disabled,true)
+  assert.equal(button('仅创建任务'),undefined)
+  await click(button('独立办差'))
+  await click(button('预览分工'))
+  assert.ok(button('采纳分工'))
+  assert.equal(container.querySelector('[data-theme]').dataset.theme,'edict')
+  deny=true
+  await click(button('值房'))
+  await click(container.querySelector('.sh-sample-card button'))
+  assert.match(container.querySelector('[role="alert"]').textContent,/无权访问/)
+  deny=false
+  await click(container.querySelector('[role="alert"] button'))
+  assert.ok(container.querySelector('.sh-bench'))
+  await click(button('旨意看板'))
+  assert.ok(container.querySelector('.sh-board'))
+  assert.ok(container.querySelector('.sh-orchestration').parentElement.hidden)
+  await click(button('官员配置'))
+  const editor=container.querySelector('[aria-label="选择自定义技能"]').closest('details')
+  editor.open=true
+  const inputs=editor.querySelectorAll('input,textarea')
+  const input=async(el,value)=>act(async()=>{
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,value)
+    el.dispatchEvent(new window.Event('input',{bubbles:true}))
+    el.dispatchEvent(new window.Event('change',{bubbles:true}))
   })
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+  await input(inputs[0],'界面验证')
+  await input(inputs[1],'用于页面测试')
+  await input(inputs[2],'只输出模拟材料')
+  assert.equal(button('保存技能').disabled,false)
+  await click(button('保存技能'))
+  assert.ok(editor.textContent.includes('第 1 版'))
+  await click(button('展开详情'))
+  assert.match(container.textContent,/交付与协作/)
+  assert.match(container.textContent,/职责边界/)
+  await click(button('补选推荐技能'))
+  assert.match(container.textContent,/工作分解（已选）/)
+  const option=[...container.querySelectorAll('label.sh-skill')].find(l=>l.textContent.includes('界面验证'))
+  assert.ok(option)
+  await click(option.querySelector('input'))
+  await click(button('保存配置'))
+  const current=await callApi(harness,'GET','/sansheng-api/state')
+  assert.ok(current.body.state.config.roles.chengxiang.skills.includes('界面验证'))
+  assert.ok(['pmp-charter','pmp-wbs'].every(n=>current.body.state.config.roles.chengxiang.skills.includes(n)))
+  assert.match(container.textContent,/判断路线专用本机模型/)
+  window.confirm=()=>false
+  await input(inputs[2],'第二版模拟说明')
+  await click(button('保存新版本'))
+  assert.ok(!editor.textContent.includes('第 2 版'))
+  window.confirm=()=>true
+  await click(button('保存新版本'))
+  assert.ok(editor.textContent.includes('第 2 版'))
+  await click(button('引用为草稿'))
+  assert.equal(inputs[2].value,'只输出模拟材料')
+  await click(button('保存新版本'))
+  const stored=await callApi(harness,'GET','/sansheng-api/skills')
+  const skill=stored.body.skills.find(s=>s.name==='界面验证')
+  assert.equal(skill.version,3)
+  assert.equal(skill.content,'只输出模拟材料')
+  assert.equal(skill.history[1].content,'第二版模拟说明')
+  assert.ok((await callApi(harness,'GET','/sansheng-api/state')).body.state.config.roles.chengxiang.skills.includes(skill.name))
+  assert.equal(runtimeErrors.length,0,runtimeErrors.join('|'))
 
-  assert.equal(runtimeErrors.length, 0, `切回无运行时错误：${runtimeErrors.join(' | ')}`)
-  assert.ok(container.querySelector('.sh-tabs'), '项目治理页签已恢复')
-  assert.equal(container.querySelector('.sh-orchestration'), null, '编码编排视图已隐藏')
 
+})
 
+test('宿主优先，测试前确认，取消不调用，切换同名渠道清除结果',async()=>{
+  const old=harness.ctx.get,confirm=window.confirm,requests=[]
+  const el=document.createElement('div')
+  document.body.append(el)
+  const r=ReactDOMClient.createRoot(el)
+  const click=async b=>act(async()=>{b.click();await new Promise(done=>setTimeout(done,80))})
+  const button=name=>[...el.querySelectorAll('button')].find(b=>b.textContent===name)
+  harness.ctx.get=k=>k==='llm'?{
+    models:[{provider:'bionic',model:'同名'},{provider:'模拟宿主',model:'同名'}],
+    async *stream(o){requests.push(o);yield {type:'text-delta',text:'链路畅通'};yield {type:'finish',reason:'stop'}}
+  }:old(k)
+  try{
+    await act(async()=>r.render(React.createElement(appPage,{})))
+    await act(async()=>{await new Promise(done=>setTimeout(done,130))})
+    await click(button('下旨'))
+    const select=el.querySelector('[aria-label="办差模型"]')
+    assert.equal(select.value,JSON.stringify(['模拟宿主','同名']))
+    let prompt=''
+    window.confirm=s=>{prompt=s;return false}
+    await click(button('测试链路'))
+    assert.match(prompt,/模拟宿主.*同名/)
+    assert.match(prompt,/外部.*费用/)
+    assert.equal(requests.length,0)
+    window.confirm=()=>true
+    await click(button('测试链路'))
+    assert.equal(requests.length,1)
+    assert.equal(requests[0].provider,'模拟宿主')
+    assert.match(el.textContent,/文本链路畅通/)
+    await act(async()=>{select.value='';select.dispatchEvent(new window.Event('change',{bubbles:true}))})
+    assert.doesNotMatch(el.textContent,/文本链路畅通/)
+    await click(button('测试链路'))
+    assert.equal(requests.at(-1).provider,'bionic')
+    await act(async()=>{select.value=JSON.stringify(['模拟宿主','同名']);select.dispatchEvent(new window.Event('change',{bubbles:true}))})
+    assert.doesNotMatch(el.textContent,/文本链路畅通/)
+    window.confirm=s=>{prompt=s;return false}
+    await click(el.querySelector('.sh-decree-options summary'))
+    await click(button('产品设计'))
+    await click(button('下旨 · 仅创建任务'))
+    await click(button('确认执行'))
+    assert.match(prompt,/模拟宿主.*同名.*技能正文.*外部.*费用/)
+    assert.equal(requests.length,2)
+  }finally{
+    await act(async()=>r.unmount());el.remove()
+    harness.ctx.get=old;window.confirm=confirm;window.close()
+  }
 })

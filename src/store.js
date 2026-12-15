@@ -26,14 +26,14 @@ export class ProjectStore {
           chatMode: saved.config?.chatMode === 'slow' ? 'slow' : 'fast',
           roles: Object.fromEntries(Object.entries(defaults.config.roles).map(([roleId, role]) => {
             const savedRole = saved.config?.roles?.[roleId] ?? {}
-            const validated = validateRoleConfig({ [roleId]: savedRole })[roleId] ?? {}
+            const validated = validateRoleConfig({ [roleId]: {...role,...savedRole} })[roleId] ?? {}
             return [roleId, {
               ...role,
               ...savedRole,
               ...validated,
               // 旧数据中 provider/model 为空时，回填本地默认模型（schema 3 迁移）
-              provider: validated.provider || savedRole.provider || DEFAULT_LOCAL_PROVIDER,
-              model: validated.model || savedRole.model || DEFAULT_LOCAL_MODEL,
+              provider: validated.followDefault ? '' : validated.provider || savedRole.provider || DEFAULT_LOCAL_PROVIDER,
+              model: validated.followDefault ? '' : validated.model || savedRole.model || DEFAULT_LOCAL_MODEL,
             }]
           })),
         },

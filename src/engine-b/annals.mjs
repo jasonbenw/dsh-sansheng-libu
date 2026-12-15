@@ -5,17 +5,18 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-const MAX_ANNALS = 1000
+
 
 export function createAnnals(root) {
   const file = path.join(root, 'annals', 'lessons.json')
   let data
   try {
     data = JSON.parse(fs.readFileSync(file, 'utf8'))
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
     data = { version: 1, entries: [] }
   }
-  if (!Array.isArray(data.entries)) data.entries = []
+  if (!Array.isArray(data.entries)) throw new Error('史馆格式异常，请先检查原记录')
 
   const save = () => {
     // 临时文件名唯一化：并发 save 会互相抢走固定 .tmp 文件导致 rename ENOENT
@@ -37,8 +38,8 @@ export function createAnnals(root) {
       updatedAt: Date.now()
     }
     data.entries.push(entry)
-    if (data.entries.length > MAX_ANNALS) data.entries.splice(0, data.entries.length - MAX_ANNALS)
-    save()
+
+    try { save() } catch (error) { data.entries.pop(); throw error }
     return entry
   }
 
@@ -56,20 +57,28 @@ export function createAnnals(root) {
     if (filter.until) {
       entries = entries.filter(e => e.createdAt <= filter.until)
     }
-    return entries.sort((a, b) => b.createdAt - a.createdAt)
+    return entries.filter(e=>!e.withdrawn && (!e.expires||e.expires>Date.now())).sort((a, b) => b.createdAt - a.createdAt)
   }
 
   function searchLessons(query) {
     const q = String(query || '').toLowerCase()
     if (!q) return []
-    return data.entries.filter(e =>
+    return getLessons().filter(e =>
       e.title?.toLowerCase().includes(query) ||
       e.content?.toLowerCase().includes(query) ||
       e.tags?.some(t => t.toLowerCase().includes(query))
     )
   }
 
-  return { file, addLesson, getLessons, searchLessons, entries: () => data.entries }
+  function withdraw(id) {
+    const item=data.entries.find(entry=>entry.id===id && entry.edictId)
+    if(!item) throw new Error('没有找到本次复盘')
+    const original={...item}
+    item.withdrawn=true
+    item.updatedAt=Date.now()
+    try { save() } catch (error) { data.entries[data.entries.indexOf(item)]=original; throw error }
+  }
+  return { file, withdraw, addLesson, getLessons, searchLessons, entries: () => data.entries }
 }
 
 export default createAnnals

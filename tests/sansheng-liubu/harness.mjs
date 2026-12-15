@@ -1,7 +1,7 @@
 // 双引擎联动与测试样例测试
 // 覆盖：样例库 API、一键下旨、工作包→奏折、编码产出→交付物
 import { test } from 'node:test'
-import assert from 'node:assert/strict'
+
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +10,7 @@ export const tempHome = await mkdtemp(join(tmpdir(), 'sansheng-link-test-'))
 process.env.DSH_HOME = tempHome
 
 export const { apply } = await import('../../index.js')
-const EngineB = await import('../../src/engine-b/index.mjs')
+test.after(()=>rm(tempHome,{recursive:true,force:true,maxRetries:3}))
 
 export function createHarness() {
   const routes = []
