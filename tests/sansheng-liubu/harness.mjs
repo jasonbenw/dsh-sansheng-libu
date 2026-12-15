@@ -52,13 +52,14 @@ function createRes() {
   }
 }
 
-export async function callApi(harness, method, pathname, body) {
+export async function callApi(harness, method, pathname, body, requestOptions={}) {
   const route = harness.routes.find(item => item.kind === 'prefix')
   const res = createRes()
   const req = {
     method,
     url: pathname,
     headers: { 'content-type': 'application/json' },
+    ...requestOptions,
     async *[Symbol.asyncIterator]() {
       if (body !== undefined) yield Buffer.from(JSON.stringify(body))
     },

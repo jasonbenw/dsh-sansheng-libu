@@ -73,7 +73,7 @@ let deny=false
 global.fetch = async (url,init={}) => {
   if(deny && url.includes('/libu/edicts')) return {ok:false,status:403,json:async()=>({ok:false,error:'forbidden'})}
   if(String(url).includes('/libu/')||url.includes('/role/')||url.endsWith('/skills')){
-    const {status,body}=await callApi(harness,init.method || 'GET',url,init.body?JSON.parse(init.body):undefined)
+    const {status,body}=await callApi(harness,init.method || 'GET',url,init.body?JSON.parse(init.body):undefined,{socket:{remoteAddress:'127.0.0.1'},headers:{...init.headers,host:'127.0.0.1:63161',origin:'http://127.0.0.1:63161'}})
     return {ok:status===200,status,json:async()=>body}
   }
   // client.js 用相对路径 `${API}${path}`（API = '/sansheng-api'）
@@ -313,9 +313,22 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.equal(skill.content,'只输出模拟材料')
   assert.equal(skill.history[1].content,'第二版模拟说明')
   assert.ok((await callApi(harness,'GET','/sansheng-api/state')).body.state.config.roles.chengxiang.skills.includes(skill.name))
+  await click(button('初入朝堂'))
+  const guide=container.querySelector('.sh-body > [id="sh-panel-host"]')
+  await click([...guide.querySelectorAll('button')].find(b=>b.textContent==='预演路线'))
+  assert.match(guide.textContent,/暂停预演/)
+  await click(button('管理外部接入'))
+  for(let n=0;n<50&&guide.textContent.includes("正在核对");n++)await act(async()=>new Promise(done=>setTimeout(done,20)))
+  await input(container.querySelector('input[placeholder*="visitor"]'),'sample')
+  await click([...container.querySelectorAll('label')].find(l=>l.textContent.includes('允许投递代拟稿')).querySelector('input'))
+  await click(button('保存授权'))
+  assert.match(container.textContent,/sample · 有效/)
+  const {draftTool}=await import('../../src/access.mjs')
+  await draftTool(process.env.DSH_HOME,'sample').execute({requestId:'ui',brief:'模拟试办书展'})
+  await click(button('刷新授权与来稿'))
+  await click(button('采纳到御笔拟旨'))
+  assert.equal(container.querySelector('[aria-label="圣旨正文"]').value,'模拟试办书展')
   assert.equal(runtimeErrors.length,0,runtimeErrors.join('|'))
-
-
 })
 
 test('宿主优先，测试前确认，取消不调用，切换同名渠道清除结果',async()=>{

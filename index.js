@@ -260,6 +260,7 @@ function toolDefinition(name, description, properties, required, execute) {
   }
 }
 
+import { manage } from './src/access.mjs'
 import { readerTools } from './src/reader.mjs'
 
 export function apply(ctx) {
@@ -666,6 +667,19 @@ export function apply(ctx) {
     // ===== Engine B：编码编排 =====
     if (routePath.startsWith('/libu/')) {
       const libuPath = routePath.slice('/libu/'.length) || '/'
+      if (libuPath==='access') {
+        const headers=req.headers||{}
+        const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket?.remoteAddress)
+        if(method!=='POST'||!local||headers['x-sansheng-panel']!=='1'||
+          !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(headers.origin||'')||
+          new URL(headers.origin).host!==headers.host){
+          sendJson(res,403,{ok:false,error:'请在本机同源面板管理接入'})
+          return
+        }
+        try {sendJson(res,200,{ok:true,...await manage(dshHome(''),await readJson(req))})}
+        catch(e){throw new Error(e.code||e instanceof SyntaxError?'无法读取授权或代拟记录，请检查本机配置':e.message)}
+        return
+      }
       if (method==='POST' && libuPath==='test-link') {
         const check=await checkLink(ctx.get?.('llm'),await readJson(req))
         sendJson(res,200,{ok:true,check})
