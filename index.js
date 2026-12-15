@@ -260,7 +260,19 @@ function toolDefinition(name, description, properties, required, execute) {
   }
 }
 
+import { readerTools } from './src/reader.mjs'
+
 export function apply(ctx) {
+  // 专用只读进程不挂载面板、写入工具、模型或完整台账。
+  if (process.env.SANSHENG_READER !== undefined) {
+    const tools = readerTools(process.env.DSH_HOME, process.env.SANSHENG_READER)
+    ctx.effect(() => {
+      const disposers = tools.map(t => ctx.tools.register(
+        toolDefinition(t.name,t.description,t.properties,t.required,t.execute)))
+      return () => { for (const dispose of disposers.reverse()) dispose() }
+    }, 'sansheng-liubu: reader')
+    return
+  }
   const store = new ProjectStore(dshHome('sansheng-liubu.json'))
   // Engine B：编码编排引擎实例（统一存储 / git 隔离 / 朝制 / 国库 / 史馆 / Wiki）
   const engineDataRoot = dshHome('sansheng-data')

@@ -4,7 +4,7 @@
 
 ## 其他智能体如何接入
 
-插件通过 DeepSeek Harness（DSH）注册工具。宿主中的智能体可先调用 `sansheng_capabilities` 查询可用工具和权限边界，再用 `sansheng_edict_status` 查看已知奏折进度。详见[智能体接入指南](docs/AGENT_INTEGRATION.md)。当前没有独立的公网服务或通用 MCP 服务。
+插件通过 DeepSeek Harness（DSH）注册工具。宿主中的智能体可先调用 `sansheng_capabilities` 查询可用工具和权限边界，再用 `sansheng_edict_status` 查看已知奏折进度。详见[智能体接入指南](docs/AGENT_INTEGRATION.md)。支持通过本机 MCP 标准输入输出接入其他智能体，默认只读，不开放公网端口。见[首次使用、模拟演示与升级回退](docs/START.md)。
 
 ## 统一朝堂
 
