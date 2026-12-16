@@ -1043,7 +1043,7 @@ const SSLComponents = {
 [data-sansheng] .sh-center .sh-btn+select,[data-sansheng] .sh-center select+.sh-btn{margin:4px}
 [data-sansheng] .sh-bench>.sh-panel{max-height:78vh;overflow:auto}
 @container(max-width:1060px){[data-sansheng] .sh-bench{grid-template-columns:200px minmax(0,1fr)}[data-sansheng] .sh-bench>:last-child{grid-column:2}}
-@container(max-width:700px){[data-sansheng] .sh-bench{display:flex;flex-direction:column;align-items:stretch}[data-sansheng] .sh-bench>.sh-panel:first-child{max-height:220px}}
+@container(max-width:700px){[data-sansheng] .sh-bench{display:flex;flex-direction:column;align-items:stretch}[data-sansheng] .sh-bench>.sh-panel:first-child{max-height:220px}[data-sansheng] .sh-bench>.sh-center{order:-1}}
 [data-sansheng] .sh-orchestration{display:flex;flex-direction:column;gap:14px}
 
 /* ---------- 军机处（墨紫备选主题） ---------- */
@@ -1578,6 +1578,17 @@ const SSLComponents = {
       )
     }
 
+    function parseSkillFile(text,skills) {
+      const value=JSON.parse(text)
+      if(value?.format!=='sansheng-skill-1'||Object.keys(value).some(k=>!['format','name','description','content','version'].includes(k))||
+        !['name','description','content'].every(k=>typeof value[k]==='string'&&value[k].trim())||
+        !/^[\p{L}\p{N}][\p{L}\p{N}_.-]{0,59}$/u.test(value.name)||value.content.length>8000||value.description.length>300)
+        throw new Error('请使用本插件导出的技能文件，检查名称、用途和说明长度。')
+      const old=skills.find(s=>s.name===value.name)
+      if(old&&old.source!=='自定义')throw new Error('与宿主或内置技能同名，请先更名。')
+      return {name:value.name,description:value.description,content:value.content,version:old?.version||0}
+    }
+
     function SkillEditor({skills,roles,refresh,notify}) {
       const blank={name:'',description:'',content:'',version:0}
       const [draft,setDraft]=React.useState(blank)
@@ -1589,6 +1600,27 @@ const SSLComponents = {
         const item=skills.find(s=>s.name===name && s.source==='自定义')
         if(!item){setDraft(blank);return}
         setDraft({name:item.name,description:item.description,content:item.content,version:item.version})
+      }
+      const saved=skills.find(s=>s.name===draft.name&&s.source==='自定义')
+      const exportSkill=()=>{
+        if(!saved)return
+        const {name,description,content,version}=saved
+        const href=URL.createObjectURL(new Blob([JSON.stringify({format:'sansheng-skill-1',name,description,content,version},null,2)],{type:'application/json'}))
+        const a=document.createElement('a')
+        a.href=href;a.download=name+'-第'+version+'版.json';a.click()
+        window.setTimeout(()=>URL.revokeObjectURL(href),1000)
+      }
+      const importSkill=async event=>{
+        const file=event.target.files?.[0]
+        event.target.value=''
+        if(!file)return
+        setBusy(true)
+        try {
+          if(file.size>65536)throw new Error('技能文件须小于或等于 64 KB')
+          const next=parseSkillFile(await file.text(),skills)
+          if(window.confirm('将「'+next.name+'」填入编辑区，替换当前草稿。'+(next.version?'已存在同名技能，保存后会创建新版。':'')+'请核对说明后手动保存。'))setDraft(next)
+        }catch(e){notify(e instanceof SyntaxError?'技能文件格式无效':e.message,true)}
+        finally{setBusy(false)}
       }
       const save=async()=>{
         if(busy)return
@@ -1604,7 +1636,7 @@ const SSLComponents = {
         finally{setBusy(false)}
       }
       return h('details',{className:'sh-panel',style:{marginBottom:'14px'}},
-        h('summary',null,'新增或编辑中文技能'),
+        h('summary',null,'新增或编辑中文技能 · 导入与导出'),
         h('p',{className:'sh-muted'},'技能以文字说明形式保存在本机。请勿填写敏感信息。更新会保留历史版本，不改变正在运行的任务。'),
         h('select',{'aria-label':'选择自定义技能',className:'sh-input',disabled:busy,value:draft.version?draft.name:'',onChange:e=>select(e.target.value)},
           h('option',{value:''},'新建技能'),skills.filter(s=>s.source==='自定义').map(s=>h('option',{key:s.name,value:s.name},s.name+' · 第 '+s.version+' 版'))),
@@ -1617,7 +1649,10 @@ const SSLComponents = {
           h(Field,{label:'技能名称'},draft.version?h('strong',null,draft.name):h(Text,{value:draft.name,onChange:v=>set('name',v),placeholder:'例如 需求完整性审查'})),
           h(Field,{label:'用途与适用场景'},h(Text,{value:draft.description,onChange:v=>set('description',v),placeholder:'何时使用、要解决什么问题'})),
           h(Field,{label:'技能说明 · '+draft.content.length+' / 8000 字'},h(Area,{value:draft.content,rows:8,onChange:v=>set('content',v),placeholder:'必需输入、执行步骤、判断标准、输出格式、异常处理与人工复核要求'})),
-          h('button',{className:'sh-btn primary',disabled:busy||![draft.name,draft.description,draft.content].every(s=>s.trim()),onClick:save},busy?'保存中…':draft.version?'保存新版本':'保存技能')))
+          h('button',{className:'sh-btn primary',disabled:busy||![draft.name,draft.description,draft.content].every(s=>s.trim()),onClick:save},busy?'保存中…':draft.version?'保存新版本':'保存技能')),
+        h('div',{className:'sh-actions',style:{flexWrap:'wrap',marginTop:12}},
+          h('label',null,'导入为草稿 ',h('input',{'aria-label':'导入技能文件',type:'file',accept:'.json',disabled:busy,onChange:importSkill})),
+          h('button',{className:'sh-btn',disabled:busy||!saved,onClick:exportSkill},'导出已保存版本')))
     }
 
     function ModelLink({models=[],fixed}) {
@@ -1839,7 +1874,10 @@ const SSLComponents = {
         ),
 
         h('div',{className:'sh-panel',style:{marginBottom:'14px'}},
-          h('h2',null,'官员技能'),
+          h('h2',null,'技能中心 · 官员技能'),
+          h('details',null,h('summary',null,'按部门查看推荐和绑定情况'),
+            offices.map(o=>h('div',{key:o.id,className:'sh-item'},h('strong',null,o.name+' · '),
+              (o.guide?.recommended||o.skills||[]).map(k=>k+(roles[o.id]?.skills?.includes(k)?'（已选）':skills.some(s=>s.readable&&s.name===k)?'（可选）':'（不可用）')).join('、')||'暂无推荐'))),
           h('button',{className:'sh-btn',onClick:()=>refresh().catch(error=>notify(error.message,true))},'刷新模型与技能'),
           h('p',{className:'sh-muted'},'展开官员详情即可勾选。技能说明会随任务送到选定模型，不会授予额外工具权限。仅有目录信息的技能不能直接使用。'),
           h(Text,{value:query,onChange:setQuery,placeholder:'按名称、用途或来源搜索技能'})),
@@ -2436,6 +2474,106 @@ const SSLComponents = {
               h('strong',null,role[0]),h('small',null,tag))
           }))))
     }
+    function pendingRows(edicts,tasks,order=[]) {
+      const groups=new Map(),seen=new Set()
+      const taskMap=new Map(tasks.filter(t=>t.status!=='done'&&(t.status==='review'||t.blocked)).map(t=>[t.id,t]))
+      for(const e of [...edicts].sort((a,b)=>b.createdAt-a.createdAt)){
+        if(seen.has(e.id)||!['review','failed','awaiting-approval','interrupted','council','stopped','queued','registered','acceptance'].includes(e.status))continue
+        seen.add(e.id)
+        const t=taskMap.get(e.sourceTaskId)
+        const linked=t&&t.projectId===e.projectId&&t.dispatch?.edictId===e.id
+        if(linked)taskMap.delete(t.id)
+        const fold=!e.sourceTaskId&&['failed','queued'].includes(e.status)&&e.brief?.trim()&&!e.artifacts?.length&&
+          !e.decision&&!e.steps?.some(s=>s.assist?.status==='pending'||s.status==='done')
+        const key=fold?JSON.stringify([e.projectId,e.status,e.brief.trim(),e.criteria,e.mode,e.priority,e.provider,e.model,e.reviewModel,e.sampleId,e.proposal,e.status==='queued'?e.workspace:'']):e.id
+        if(!groups.has(key))groups.set(key,{id:e.id,task:linked?t:null,items:[],queued:e.status==='queued'})
+        groups.get(key).items.push(e)
+      }
+      const rows=[...groups.values(),...[...taskMap.values()].map(task=>({id:task.id,task,items:[]}))]
+      const ranks=new Map(order.map((id,i)=>[id,i]))
+      return rows.sort((a,b)=>Number(!!a.queued)-Number(!!b.queued)||(a.queued?(ranks.get(a.id)??Infinity)-(ranks.get(b.id)??Infinity):0))
+    }
+
+    function DeliveryCenter({edicts,tasks,open,setOpenTask}){
+      const [query,search]=React.useState('')
+      const [selected,select]=React.useState(null)
+      const [data,show]=React.useState(null)
+      const [error,fail]=React.useState('')
+      const input=query.trim().toLowerCase()
+      const match=value=>String(value||'').toLowerCase().includes(input)
+      const rows=edicts.filter(e=>(e.artifacts?.length||e.attemptCount||e.recheck)&&
+        [e.brief,e.id,...(e.artifacts||[]).map(a=>a.name)].some(match))
+      const entries=tasks.flatMap(t=>(t.deliverables||[]).map(d=>({t,d}))).filter(({t,d})=>[t.title,d.title,...(d.files||[]).map(f=>f.name)].some(match))
+      const url=id=>'/libu/delivery?id='+encodeURIComponent(id)
+      const active=rows.find(r=>r.id===selected)
+      React.useEffect(()=>{
+        let current=true
+        show(null);fail('')
+        if(active)api(url(active.id)).then(res=>{if(current)show(res.editions)}).catch(e=>{if(current)fail(e.message)})
+        return ()=>{current=false}
+      },[active?.id,active?.updatedAt])
+      return h('section',{className:'sh-panel'},
+        h('h2',null,'办差成果中心'),
+        h('input',{className:'sh-input','aria-label':'搜索成果',value:query,placeholder:'按奏折、交付标题或当前文件名搜索',onChange:e=>search(e.target.value)}),
+        !rows.length&&!entries.length&&h('p',null,'暂无匹配的成果或复核记录。'),
+        rows.map(e=>h('article',{key:e.id,className:'sh-item'},
+          h('button',{className:'sh-slip',onClick:()=>select(selected===e.id?null:e.id),'aria-expanded':selected===e.id},
+            h('b',null,e.brief||e.id),h('small',null,'当前 '+(e.artifacts?.length||0)+' 份文件 · 查看历次办理与复核')),
+          selected===e.id&&h('div',null,
+            h('button',{className:'sh-btn',onClick:()=>open(e.id)},'查看原奏折'),
+            error?h('p',{role:'alert'},error):!data?'正在核对…':!data.length?'尚无可核验的版本。':
+            [...data].reverse().map(v=>h('section',{key:v.index,className:'sh-panel'},
+              h('strong',null,'第 '+(v.index+1)+' 轮 · '+({approve:'复核通过',reject:'复核退回'}[v.verdict]||'暂无复核结论')),
+              v.notes.map((n,i)=>h('p',{key:i},n)),
+              v.files.map((f,i)=>h('p',{key:i},h('a',{href:API+url(e.id)+'&index='+v.index+'&hash='+encodeURIComponent(f.hash),download:f.name},'校验并下载 · '+f.name),' · '+f.size+' 字节'))))))),
+        entries.map(({t,d})=>h('article',{className:'sh-item',key:t.id+'-'+d.id},
+          h('button',{className:'sh-slip',onClick:()=>setOpenTask(t)},t.title+' · '+d.title),
+          h(FileChips,{files:d.files}))))
+    }
+
+    function SetupCheck(){
+      const [report,set]=React.useState(null)
+      const [error,fail]=React.useState('')
+      async function check(){
+        fail('');set(null)
+        try{set(await api('/libu/setup'))}catch(e){fail(e.message)}
+      }
+      React.useEffect(()=>{void check()},[])
+      return h('section',{className:'sh-panel'},
+        h('h2',null,'安装向导 · 环境自检'),
+        error?h('p',{role:'alert'},error):!report?'正在读取环境…':h('div',null,
+          h('p',null,'插件 '+report.version+' · Node.js '+report.node+' · 宿主版本要求 '+report.minimum),
+          h('p',null,!report.supported?'需要 Node.js 22 或更高版本。':!report.tools?'宿主工具服务不可用，请检查插件加载状态。':
+            !report.mounted||report.missing?.length?'请核对安装包与挂载配置。缺少 '+(report.missing||[]).join('、'):'运行环境、工具服务和插件文件检查通过。'),
+          h('small',null,'自检不调用模型。宿主实际版本请在宿主关于页面核对。')),
+        h('button',{className:'sh-btn',onClick:check},'重新检测'),
+        h('details',null,h('summary',null,'配置其他智能体 · 先用演示接入'),
+          h('p',null,'在支持本地 MCP 的客户端选择 Node.js 程序，参数指向插件目录中的 src/demo.mjs。连接后查询 edict-demo，预期显示两步完成、复核退回。'),
+          h('p',null,'真实接入请到使馆按调用方授权。正式查询使用 src/mcp.mjs，由可信启动器配置数据目录和调用方标识。代拟需单独授权。')))
+    }
+
+    function PendingDesk({rows,open,setOpenTask,status}){
+      const [filter,pick]=React.useState('全部')
+      const [query,search]=React.useState('')
+      const [limit,more]=React.useState(20)
+      const shown=rows.filter(r=>(filter==='全部'||(filter==='候旨'?r.queued:!r.queued))&&
+        [r.task?.title,...r.items.flatMap(e=>[e.brief,e.id])].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+      const entry=e=>h('button',{className:'sh-slip',key:e.id,onClick:()=>open(e.id)},
+        h('b',null,e.brief||e.id),h('small',null,status(e)+' · '+(e.autonomous?'自主编排':'常规编排')+' · '+new Date(e.createdAt).toLocaleString()+' · '+e.id))
+      return h('section',{className:'sh-panel','aria-label':'御案待办'},
+        h('h2',null,'御案 · 待办'),h('p',null,'当前项目和独立办差。相同的失败或候旨记录默认显示最新一条，展开可查看原记录。'),
+        h('div',{className:'sh-actions',style:{flexWrap:'wrap'}},['全部','待处理','候旨'].map(k=>
+          h('button',{key:k,className:'sh-btn'+(k===filter?' primary':''),onClick:()=>{pick(k);more(20)}},k+' '+rows.filter(r=>k==='全部'||(k==='候旨'?r.queued:!r.queued)).length)),
+          h('input',{className:'sh-input','aria-label':'搜索待办',placeholder:'按正文或奏折编号搜索',value:query,onChange:e=>{search(e.target.value);more(20)}})),
+        query.trim()&&h('p',{role:'status'},'找到 '+shown.length+' 项'),
+        !shown.length&&h('p',null,'暂无匹配的待办。'),
+        shown.slice(0,limit).map(({id,items,task})=>h('article',{key:id,className:'sh-item',style:{marginTop:10}},
+          items.length>0&&entry(items[0]),
+          task&&h('button',{className:'sh-slip',onClick:()=>setOpenTask(task)},(task.blocked?'解除阻塞':'项目待核')+' · '+task.title),
+          items.length>1&&h('details',null,h('summary',null,'同类记录共 '+items.length+' 条 · 核对各次编排设置'),items.slice(1).map(entry)))),
+        shown.length>limit&&h('button',{className:'sh-btn',onClick:()=>more(limit+20)},'再显示 20 项'))
+    }
+
     function OrchestrationView({ state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
       const [busy, setBusy] = React.useState(false)
       const [edicts, setEdicts] = React.useState([])
@@ -2534,10 +2672,9 @@ const SSLComponents = {
       },[load])
 
       const totals = treasury?.totals || {}
-      const reviews=state.tasks.filter(t=>t.projectId===projectId&&(t.status==='review'||t.blocked))
-      const needsYou = edicts.filter(item => ['review','failed','awaiting-approval','interrupted','council','stopped'].includes(item.status))
-      const running = edicts.filter(item => item.status === 'running')
-      const queued = edicts.filter(item => item.status === 'queued')
+      const projectTasks=state.tasks.filter(t=>t.projectId===projectId)
+      const pendingIds=new Set(edicts.filter(e=>!['running','done','superseded'].includes(e.status)).map(e=>e.id))
+      const running=edicts.filter(e=>e.status==='running')
 
       const StatCard = ({ label, value, variant }) => h('div', { className: `sh-stat-card${variant ? ` is-${variant}` : ''}` },
         h('b', null, value),
@@ -2623,7 +2760,8 @@ const SSLComponents = {
         h('div', { className: 'sh-sample-note' }, '样例预期仅供参考。当前仅可生成隔离文件，不连接真实仓库。'),
       )
 
-      const groups={'全部':edicts,'御案':needsYou,'候旨':queued.slice().sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id)),'在办':running,'签收':edicts.filter(e=>e.status==='done')}
+      const recent=edicts.filter(e=>['running','done','superseded'].includes(e.status))
+      const groups={'全部':recent,'在办':running,'签收':recent.filter(e=>e.status==='done')}
       const visible=groups[filter]
       const item=edicts.find(e=>e.id===selected)
       const status=e=>({queued:'待执行',running:'在办',council:'待会商裁决',review:'待整改',failed:'失败',interrupted:'中断',stopped:'已停止','awaiting-approval':'待裁决',done:'已签收',registered:'待回奏',acceptance:'待项目验收',superseded:'已替代'})[e.status]||e.status
@@ -2660,6 +2798,10 @@ const SSLComponents = {
       flow.push('奏折入阁')
       const phase=signed(item)?'奏折入阁':item?.status==='running'?(phases[item.stage]||'在办'):item?status(item):'尚未创建'
       return h('div', { className: 'sh-orchestration' },
+        ['pending','memorials'].includes(page)&&state.projects.length>0&&h('label',null,'当前项目 ',
+          h('select',{className:'sh-select','aria-label':'切换当前项目',value:projectId,onChange:e=>setProjectId(e.target.value)},
+            state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title)))),
+        page==='memorials'&&h(DeliveryCenter,{key:projectId,edicts,tasks:projectTasks,open,setOpenTask}),
         page==='memorials'&&h('section',{className:'sh-panel'},
           h('h2',null,'奏折阁 · 独立办差'),
           edicts.some(e=>!e.sourceTaskId&&signed(e))?
@@ -2667,10 +2809,9 @@ const SSLComponents = {
               h('button',{key:e.id,className:'sh-slip',onClick:()=>open(e.id)},
                 h('b',null,e.brief),h('small',null,'已签收 · '+(e.decision.at?new Date(e.decision.at).toLocaleString():'日期待核实')+' · '+docket(e).length+' 份处理卷')))
             :h('p',null,'尚无已签收的独立奏折。')),
-        page!=='memorials'&&h('div', { className: 'sh-metrics' },
+        page==='pending'&&h(PendingDesk,{key:projectId,rows:pendingRows(edicts,projectTasks,order),open,setOpenTask,status}),
+        page==='成效与国库'&&h('div', { className: 'sh-metrics' },
           h(StatCard, { label: '在朝', value: running.length, variant: running.length ? 'warn' : '' }),
-          h(StatCard, { label: '候旨', value: queued.length }),
-          h(StatCard, { label: '待你处理', value: needsYou.length+reviews.length, variant: needsYou.length ? 'seal' : '' }),
           h(StatCard, { label: '累计 Token', value: totals.input ? `${Math.round((totals.input + totals.output) / 1000)}K` : '—' }),
           h(StatCard, { label: '累计成本', value: totals.unknownCost ? '待核实（'+totals.unknownCost+' 次）' : totals.costUsd ? `$${totals.costUsd.toFixed(2)}` : '—' }),
         ),
@@ -2680,11 +2821,10 @@ const SSLComponents = {
             h('button',{className:'sh-btn primary',onClick:()=>open('')},brief?'返回草稿':'＋ 拟旨'),
             h('h2',null,'丞相府 · 奏折'),
             h('div',{className:'sh-filters'},Object.entries(groups).map(([k,rows])=>h('button',{key:k,className:'sh-btn'+(filter===k?' primary':''),onClick:()=>{setFilter(k);select(rows[0]?.id||'')}},k+' '+rows.length))),
-            filter==='候旨'&&h('p',null,'先急件，再按急递、常朝、大朝会排序，同档先到先办。'),
-            visible.length?visible.map(slip):h('p',null,'暂无此类奏折'),
+            visible.length?visible.map(slip):h('p',null,'暂无在办或已归档的奏折'),
             h('h2',null,'项目工作包'),
-            h('select',{'aria-label':'值守项目',value:projectId||'',onChange:e=>setProjectId(e.target.value)},state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title))),
-            state.tasks.filter(t=>t.projectId===projectId).map(t=>h('button',{className:'sh-slip',key:t.id,onClick:()=>setOpenTask(t)},h('b',null,t.title),ROLE_NAMES[t.department]||'待分派'))),
+            !state.projects.length?h('p',null,'暂无项目。'):h('select',{'aria-label':'值守项目',value:projectId||'',onChange:e=>setProjectId(e.target.value)},state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title))),
+            projectTasks.filter(t=>!t.blocked&&t.status!=='review'&&!pendingIds.has(t.dispatch?.edictId)).map(t=>h('button',{className:'sh-slip',key:t.id,onClick:()=>setOpenTask(t)},h('b',null,t.title),ROLE_NAMES[t.department]||'待分派'))),
           h('div',{className:'sh-center'},
             item?h('div', { key: item.id, className: 'sh-item' },
                   h(Messenger,{key:item.id,item,target:'独立办差',mode:chosen,phase,onShelf:()=>go('memorials')},
@@ -2741,9 +2881,6 @@ const SSLComponents = {
                     item.status==='awaiting-approval' && item.sourceTaskId && h('button',{className:'sh-btn',disabled:busy||!state.tasks.some(t=>t.projectId===projectId&&t.dispatch?.edictId===item.id&&!t.deliverables?.some(d=>d.edictId===item.id)),onClick:()=>action('to-deliverable',{edictId:item.id,taskId:item.sourceTaskId,kind},'已登记，请回原工作包提交验收')},'登记到原工作包'),
                   ),
                 ):h(React.Fragment,null,
-              (needsYou.length+reviews.length)>0&&h('section',{className:'sh-panel'},h('h2',null,'御案 · 待你处理 '+(needsYou.length+reviews.length)),
-                reviews.map(t=>h('button',{key:t.id,className:'sh-slip',onClick:()=>setOpenTask(t)},(t.blocked?'解除阻塞':'项目待核')+' · '+t.title)),
-                needsYou.map(slip)),
         h('section',{className:'sh-panel'},
           h('h2',null,'御笔拟旨'),
           h(Messenger,{brief,key:[target,mode,planUsed?currentPlan.id:''].join('-'),target,mode,phase,ministries:planUsed?currentPlan.steps.map(s=>s.ministry):null},
@@ -2810,7 +2947,7 @@ const SSLComponents = {
             h('section',{className:'sh-panel'},h('h2',null,modeName[chosen]+' · 流程'),
               h('strong',null,'当前 · '+phase),
               h('ol',{className:'sh-route'},flow.map(v=>h('li',{key:v,'aria-current':phase===v?'step':undefined},v))),
-              (item?.steps||[]).map(s=>h('p',{key:s.seq},s.seq+' · '+(offices[s.ministry]||'承办部')+' · '+(offices[s.ministry]||'承办部')+' · '+s.title+' · '+(s.after?.length?'承接 '+s.after.map(n=>(offices[item.steps[n-1]?.ministry]||'前序')+'第'+n+'卷').join('、'):'无前置')))),
+              (item?.steps||[]).map(s=>h('p',{key:s.seq},s.seq+' · '+(offices[s.ministry]||'承办部')+' · '+s.title+' · '+(s.after?.length?'承接 '+s.after.map(n=>(offices[item.steps[n-1]?.ministry]||'前序')+'第'+n+'卷').join('、'):'无前置')))),
             h('section',{className:'sh-panel sh-settings'},h('h2',null,'执行与登记'),
           h('select',{'aria-label':'办差模型',style:{width:'100%'},value:channel||'',disabled:busy,onChange:e=>setChannel(e.target.value)},
             channel&&!host&&h('option',{value:channel},'原模型不可用，请重新选择'),
@@ -2955,6 +3092,7 @@ const SSLComponents = {
 
     function Guide({models,skills,go}){
       return h('section',{className:'sh-list'},
+        h(SetupCheck),
         h('div',{className:'sh-panel'},h('h2',null,'初入朝堂 · 从一次模拟办差开始'),
           h('p',null,'日常问答适合讨论，独立办差适合交付文件，项目治理适合长期跟踪。也可以让丞相建议路线。')),
         h('div',{className:'sh-grid'},
@@ -3054,8 +3192,8 @@ const SSLComponents = {
 
       const Memorials = h('div', { className: 'sh-list' }, state.tasks.filter(task => task.status === 'done').map(task => h('button', { className: 'sh-item sh-card', key: task.id, onClick: () => setOpenTask(task), style: { display: 'flex', alignItems: 'center', gap: '14px', textAlign: 'left' } }, h('span', { style: { fontSize: '28px', color: '#d5b273' } }, '▤'), h('div', { style: { flex: 1 } }, h('h3', null, h('span', { style: { color: '#2ecc8a', marginRight: '8px' } }, '✓'), task.title), h('div', { className: 'sh-muted' }, `JJC-${task.id.replace(/^task-/, '').slice(0, 8).toUpperCase()} · ${ROLE_NAMES[task.department] || task.department} · 流转 ${(task.history || []).length} 步`), h('div', { className: 'sh-card-meta', style: { marginTop: '8px' } }, h('span', { className: `sh-chip dept-${task.department}` }, ROLE_NAMES[task.department] || task.department), h('span', { className: 'sh-chip success' }, '已验收'))), h('span', { className: 'sh-muted' }, new Date(task.updatedAt).toLocaleString()))))
 
-      const tabItems=[['朝堂','朝堂'],['值房','值房'],['roles','官职 · 官员配置'],['envoys','使馆 · 智能体接入'],['guide','初入朝堂'],['board','旨意看板'],['projects','项目章程'],['risk','风险与变更'],['memorials','奏折阁'],['成效与国库','成效与国库'],['史馆','史馆'],['群臣市场','群臣市场'],['pmi','PMI 知识库']]
-      const court=['memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
+      const tabItems=[['朝堂','朝堂'],['pending','御案 · 待办'],['值房','值房'],['roles','官职 · 官员配置'],['envoys','使馆 · 智能体接入'],['guide','初入朝堂'],['board','旨意看板'],['projects','项目章程'],['risk','风险与变更'],['memorials','奏折阁'],['成效与国库','成效与国库'],['史馆','史馆'],['群臣市场','群臣市场'],['pmi','PMI 知识库']]
+      const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
       return h('div', { 'data-sansheng': '', 'data-theme': theme },
         h('style', null, CSS),
         h('header', { className: 'sh-head' },
