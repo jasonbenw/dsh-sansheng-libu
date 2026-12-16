@@ -96,3 +96,16 @@ test('待回奏直达当前工作包，不带出其他在办或跨项目工作�
   assert.deepEqual(pending([e],[t,{...t,id:'u'}]).map(r=>r.task),[t])
   assert.equal(pending([e],[{...t,projectId:'other'}])[0].task,null)
 })
+
+
+test('御案优先列待批阅，同类按急件排序，队列仍保持原顺序',()=>{
+  const rows=pending([
+    make('fail',{priority:2}),make('normal',{status:'council'}),
+    make('urgent',{status:'awaiting-approval',priority:2}),
+    make('q1',{status:'queued'}),make('q2',{status:'queued',priority:2})
+  ],[],['q1','q2'])
+  assert.deepEqual(filterDesk(rows,{}).map(r=>r.id),['urgent','normal','fail','q1','q2'])
+  assert.deepEqual(filterDesk(rows,{filter:'候旨'}).map(r=>r.id),['q1','q2'])
+  assert.deepEqual(filterDesk(rows,{filter:'待批阅'}).map(r=>r.id),['urgent','normal'])
+  assert.ok(rows.every(row=>!Object.hasOwn(row,'review')))
+})
