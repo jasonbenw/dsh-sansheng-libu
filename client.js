@@ -530,7 +530,8 @@ const SSLComponents = {
 [data-sansheng] .sh-btn:focus-visible,[data-sansheng] .sh-tab:focus-visible,[data-sansheng] .sh-card:focus-visible{outline:2px solid var(--qc-gold-2);outline-offset:2px;border-radius:8px}
 
 /* 页签：宫墙下沿 */
-[data-sansheng] .sh-tabs{display:flex;gap:2px;margin-top:16px;overflow:auto}
+[data-sansheng] .sh-tabs{display:flex;gap:2px;margin-top:16px;flex-wrap:wrap}
+@container(max-width:700px){[data-sansheng] .sh-tabs .sh-tab{padding:8px 6px;min-height:36px}}
 [data-sansheng] .sh-tab{
   border:1px solid transparent;border-bottom:0;background:transparent;color:#9a7a5c;
   padding:9px 15px;cursor:pointer;white-space:nowrap;border-radius:8px 8px 0 0;
@@ -3192,7 +3193,13 @@ const SSLComponents = {
 
       const Memorials = h('div', { className: 'sh-list' }, state.tasks.filter(task => task.status === 'done').map(task => h('button', { className: 'sh-item sh-card', key: task.id, onClick: () => setOpenTask(task), style: { display: 'flex', alignItems: 'center', gap: '14px', textAlign: 'left' } }, h('span', { style: { fontSize: '28px', color: '#d5b273' } }, '▤'), h('div', { style: { flex: 1 } }, h('h3', null, h('span', { style: { color: '#2ecc8a', marginRight: '8px' } }, '✓'), task.title), h('div', { className: 'sh-muted' }, `JJC-${task.id.replace(/^task-/, '').slice(0, 8).toUpperCase()} · ${ROLE_NAMES[task.department] || task.department} · 流转 ${(task.history || []).length} 步`), h('div', { className: 'sh-card-meta', style: { marginTop: '8px' } }, h('span', { className: `sh-chip dept-${task.department}` }, ROLE_NAMES[task.department] || task.department), h('span', { className: 'sh-chip success' }, '已验收'))), h('span', { className: 'sh-muted' }, new Date(task.updatedAt).toLocaleString()))))
 
-      const tabItems=[['朝堂','朝堂'],['pending','御案 · 待办'],['值房','值房'],['roles','官职 · 官员配置'],['envoys','使馆 · 智能体接入'],['guide','初入朝堂'],['board','旨意看板'],['projects','项目章程'],['risk','风险与变更'],['memorials','奏折阁'],['成效与国库','成效与国库'],['史馆','史馆'],['群臣市场','群臣市场'],['pmi','PMI 知识库']]
+      const tabItems=[['朝堂','朝堂'],['pending','御案 · 待办'],['值房','值房'],['roles','官职 · 官员配置'],['board','旨意看板'],['memorials','奏折阁'],['史馆','史馆']]
+      const sections={
+        '值房':[['值房','当值名册'],['guide','初入朝堂'],['envoys','使馆 · 智能体接入'],['群臣市场','群臣市场']],
+        board:[['board','工作包'],['projects','项目章程']],
+        '史馆':[['史馆','经验复盘'],['risk','风险与变更'],['pmi','PMI 知识库'],['成效与国库','成效与国库']]
+      }
+      const parent=Object.keys(sections).find(k=>sections[k].some(([id])=>id===tab))||tab
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
       return h('div', { 'data-sansheng': '', 'data-theme': theme },
         h('style', null, CSS),
@@ -3202,14 +3209,18 @@ const SSLComponents = {
             setTheme(next)
             try { window.localStorage.setItem('sansheng.court.theme',next) } catch {}
           }, title: '切换乾清宫浅色与军机处深色' }, theme === 'qianqing' ? '军机处 · 深色' : '乾清宫 · 浅色'), h('button', { className: 'sh-btn', onClick: () => setChatOpen(true), title: '与丞相对话（支持快速 / 慢速模式）' }, '💬 临朝议事'), h('button', { className: 'sh-btn', onClick: () => void reload() }, '刷新'), h('button',{className:'sh-btn',onClick:()=>setModal({type:'project'})},'＋ 新建项目'),h('button',{className:'sh-btn primary',onClick:enter},'下旨'))),
-          h('nav',{className:'sh-tabs','aria-label':'三省六部'},tabItems.map(([id,label])=>h('button',{key:id,className:'sh-tab','aria-current':tab===id?'page':undefined,'aria-selected':tab===id,onClick:()=>setTab(id)},label))),
+          h('nav',{className:'sh-tabs','aria-label':'三省六部'},tabItems.map(([id,label])=>h('button',{key:id,className:'sh-tab','aria-current':parent===id?'page':undefined,'aria-selected':parent===id,onClick:()=>setTab(id)},label))),
         ),
         h('main', { className: 'sh-body' },
+          sections[parent]&&h('nav',{className:'sh-actions','aria-label':'栏目导航',style:{flexWrap:'wrap',marginBottom:14}},
+            sections[parent].map(([id,label])=>h('button',{key:id,className:'sh-btn'+(tab===id?' primary':''),'aria-current':tab===id?'page':undefined,onClick:()=>setTab(id)},label)),
+            ['risk','史馆'].includes(tab)&&state.projects.length>0&&h('select',{'aria-label':'史馆项目',className:'sh-select',value:projectId,onChange:e=>setProjectId(e.target.value)},
+              state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title)))),
           h('div',{hidden:!court},h(OrchestrationView,{projectId:project?.id,state,notify,onReload:reload,page:tab,go:setTab,decree,setChatOpen,setProjectId,setModal,setOpenTask})),
           tab==='board'&&!project&&h(Empty,{text:'请先建立项目章程。',action:'新建项目',onAction:()=>setModal({type:'project'})}),
           h('div', { id: 'sh-panel-host' },
           tab === 'board' ? Board : null,
-          tab === 'projects' && state.projects.length === 0 ? null : tab === 'projects' ? Projects : null,
+          tab === 'projects' && state.projects.length === 0 ? h(Empty,{text:'暂无项目章程。',action:'新建项目',onAction:()=>setModal({type:'project'})}) : tab === 'projects' ? Projects : null,
           tab === 'risk' && project === null ? h(Empty, { text: '请先新建项目，再管理风险与变更。', action: '新建项目', onAction: () => setModal({ type: 'project' }) }) : tab === 'risk' ? RiskChanges : null,
           tab==='memorials'&&h('section',{className:'sh-panel',style:{marginTop:'12px'}},
             h('h2',null,'项目工作包 · 已验收'),Memorials.props.children.length?Memorials:h('p',null,'尚无已验收的工作包。')),
