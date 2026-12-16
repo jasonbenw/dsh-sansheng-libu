@@ -54,9 +54,21 @@ export function roleRouter({roles,models,catalog,body,agent,used}) {
     const profile=[role.name+' · '+(config.prompt||role.prompt), dutyGuide(role), instructions].filter(Boolean).join('\n')
     const binding={ name:role.name, provider:agent.provider||DEFAULT_LOCAL_PROVIDER, model, skills:[...(config.skills||[])],
       versions:Object.fromEntries((config.skills||[]).map(name=>[name,catalog.all.get(name)?.version||catalog.all.get(name)?.source])) }
+    let started
     return {...agent,model,roleId,profile,beforeCall:async()=>{
       await agent.beforeCall()
-      used[key]=binding
+      started=Date.now()
+      used[key]??={...binding,meter:{calls:0,ms:0,tokens:0,unknown:0}}
+    },account:(data,...args)=>{
+      const meter=used[key]?.meter
+      if(meter&&started!==undefined){
+        meter.calls++
+        meter.ms+=Math.max(0,Date.now()-started)
+        if(!data)meter.unknown++
+        else meter.tokens+=(data.input||0)+(data.output||0)
+        started=undefined
+      }
+      agent.account?.(data,...args)
     }}
   }
 }

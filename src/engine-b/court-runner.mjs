@@ -406,7 +406,7 @@ export async function runCourt(runtime, edictId) {
                 lastError='协办申请无效、重复或已写入文件，请按原工单核对后办理'
                 break
               }
-              step.assist={to:handoff.to,reason:handoff.reason.trim(),status:'pending'}
+              step.assist={requestedAt:Date.now(),to:handoff.to,reason:handoff.reason.trim(),status:'pending'}
               step.status='blocked'
               step.summary='等待人工裁决是否征询'+roleName(handoff.to)+'意见'
               throw Object.assign(new Error(roleName(step.ministry)+'申请'+roleName(handoff.to)+'协办，待人工裁决'),{code:'HALT'})

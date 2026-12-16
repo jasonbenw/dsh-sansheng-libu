@@ -1171,6 +1171,15 @@ const SSLComponents = {
   [data-sansheng] .sh-register .sh-input{flex-basis:100%}
   [data-sansheng] .sh-register :is(.sh-btn,.sh-input){min-height:44px}
 }
+[data-sansheng] :is(.sh-template,.sh-recover,.sh-officers){min-width:0;overflow-wrap:anywhere;line-height:1.65}
+[data-sansheng] :is(.sh-template,.sh-officers) summary{cursor:pointer;font-weight:600;color:var(--qc-ink);padding:8px 0}
+[data-sansheng] :is(.sh-template,.sh-recover,.sh-officers)>*+*{margin-top:8px}
+[data-sansheng] .sh-template>label{display:block;font-weight:600}
+[data-sansheng] .sh-template .sh-input{font-weight:400;width:100%;resize:vertical}
+[data-sansheng] .sh-recover{border-left:3px solid var(--qc-gold);padding:8px 12px}
+[data-sansheng] .sh-officers .sh-slip{white-space:normal;overflow-wrap:anywhere}
+[data-sansheng] .sh-template .sh-btn{min-height:38px}
+@media(max-width:620px){[data-sansheng] .sh-template .sh-btn{min-height:44px}}
 /* ---------- 响应式 ---------- */
 @media(max-width:900px){[data-sansheng] .sh-kb-layout{grid-template-columns:1fr}}
 @media(max-width:1050px){[data-sansheng] .sh-grid{grid-template-columns:1fr}[data-sansheng] .sh-board{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}}
@@ -2655,7 +2664,7 @@ const SSLComponents = {
           h('p',null,'真实接入请到使馆按调用方授权。正式查询使用 src/mcp.mjs，由可信启动器配置数据目录和调用方标识。代拟需单独授权。')))
     }
 
-    function deskRows(rows,{query='',filter='全部',urgent=false}){
+    function deskRows(rows,{query='',filter='全部',urgent=false,unavailable=false,damaged={}}){
       const q=query.trim().toLowerCase()
       const matches=(...parts)=>parts.join(' ').toLowerCase().includes(q)
       return rows.flatMap(row=>{
@@ -2665,17 +2674,18 @@ const SSLComponents = {
         if(!found.length&&(!task||!matches(task.title,task.id)))return []
         const e=found[0]
         const high=task?.priority==='high'||e?.priority===2
-        const recovery=!!task?.blocked||['failed','interrupted','stopped','review'].includes(e?.status)
+        const recovery=(unavailable&&row.queued)||(e&&Object.hasOwn(damaged,e.id)&&damaged[e.id]===e.updatedAt)||!!task?.blocked||!!e?.steps?.some(s=>s.assist?.status==='pending')||['failed','interrupted','stopped','review'].includes(e?.status)
         const review=task?.status==='review'||['council','awaiting-approval','acceptance','registered'].includes(e?.status)||e?.steps?.some(s=>s.assist?.status==='pending')
         if((urgent&&!high)||!({'全部':true,'候旨':row.queued,'待处理':!row.queued,'待批阅':review,'需恢复':recovery})[filter])return []
         return [{...row,items:found,high}]
       }).sort((a,b)=>Number(!!a.queued)-Number(!!b.queued)||(a.queued?0:Number(b.high)-Number(a.high)))
     }
 
-    function PendingDesk({rows,open,setOpenTask,status,view,update}){
+    function PendingDesk({rows,unavailable,go,open,setOpenTask,status,view,update}){
       const {filter='全部',query='',limit=20,urgent=false}=view
       const change=patch=>update({...view,limit:20,...patch})
-      const shown=deskRows(rows,view)
+      const [damaged,flag]=React.useState({})
+      const shown=deskRows(rows,{...view,unavailable,damaged})
       const hint=e=>e.steps?.some(s=>s.assist?.status==='pending')?'核对协办申请':
         ({review:'核对退回意见与整改范围',failed:'查看失败原因与可续办步骤',interrupted:'检查已有成果后续办',stopped:'核对停止原因后决定是否重办',
           council:'审阅会商方案',queued:'核对模型与费用后执行',registered:'回工作包提交验收',acceptance:'回工作包验收','awaiting-approval':e.sourceTaskId?'核对交付物并登记到工作包':'检查成果后签收或退回'})[e.status]
@@ -2686,15 +2696,25 @@ const SSLComponents = {
         h('h2',null,'御案 · 待办'),
         h('p',null,'先列待处理急件，候旨保留排队顺序。查看详情后逐件批阅，筛选不会执行任务。'),
         h('div',{className:'sh-actions'},['全部','待处理','待批阅','需恢复','候旨'].map(k=>
-          h('button',{key:k,className:'sh-btn'+(k===filter?' primary':''),'aria-pressed':k===filter,onClick:()=>change({filter:k})},k+' '+deskRows(rows,{query,urgent,filter:k}).length))),
+          h('button',{key:k,className:'sh-btn'+(k===filter?' primary':''),'aria-pressed':k===filter,onClick:()=>change({filter:k})},k+' '+deskRows(rows,{query,urgent,filter:k,unavailable,damaged}).length))),
         h('div',{className:'sh-actions'},
           h('input',{className:'sh-input','aria-label':'搜索待办',placeholder:'按正文、工作包或编号搜索',value:query,onChange:e=>change({query:e.target.value})}),
           h('label',null,h('input',{type:'checkbox',checked:urgent,onChange:e=>change({urgent:e.target.checked})}),' 只看急件'),
           h('button',{className:'sh-btn',onClick:()=>update({})},'重置筛选')),
+        filter==='需恢复'&&h('div',null,h('h3',null,'异常恢复中心'),
+          h('p',null,'协办待裁决满 60 分钟提示跟进。点击奏折查看续办或整改选项，核验文件不会启动模型。')),
         h('small',{role:'status'},shown.length?'找到 '+shown.length+' 项 · 同类记录可展开，操作只针对所选编号':rows.length?'暂无匹配的待办。请调整筛选条件。':'当前项目与独立办差暂无待办。'),
         shown.slice(0,limit).map(({id,items,task,high})=>h('article',{key:id,className:'sh-item'},
           high&&h('strong',{className:'sh-urgent'},'急件'),
           items.length>0&&entry(items[0]),
+          items.length>0&&(filter==='需恢复'||items[0].artifacts?.length>0)&&h(RecoveryCheck,{
+            key:items[0].id+'-'+items[0].updatedAt,item:items[0],go,unavailable,compact:filter!=='需恢复',
+            flag:failed=>flag(prev=>{
+              const next={...prev}
+              if(failed)next[items[0].id]=items[0].updatedAt
+              else delete next[items[0].id]
+              return next
+            })}),
           task&&h('button',{className:'sh-slip',onClick:()=>setOpenTask(task)},(task.blocked?'核对阻塞原因':task.status==='review'?'项目待核':items[0]?.status==='registered'?'回工作包提交验收':'查看原工作包')+' · '+task.title),
           items.length>1&&h('details',null,h('summary',null,'同类记录共 '+items.length+' 条 · 核对各次编排设置'),items.slice(1).map(entry)))),
         shown.length>limit&&h('button',{className:'sh-btn',onClick:()=>change({limit:limit+20})},'再显示 20 项'))
@@ -2736,6 +2756,118 @@ const SSLComponents = {
           h(React.Fragment,null,h('p',null,type==='风险'?r.response||'尚无应对':[r.reason,r.impact].filter(Boolean).join(' · ')),
             h('button',{className:'sh-btn',onClick:()=>go('risk')},'查看风险与变更')))),
         rows.length>limit&&h('button',{className:'sh-btn',onClick:()=>update({...view,limit:limit+20})},'再显示 20 条'))
+    }
+
+    const templateOffices={personnel:'libu_hr',revenue:'hubu',rites:'libu',war:'bingbu',justice:'xingbu',works:'gongbu'}
+    const templateKey='sansheng.desk.templates.v1'
+    function TemplateLibrary({roles,preview,busy,cancel}){
+      const rules=[
+        ['通知拟写','express',['rites'],'核对时间、地点、对象和联系人，未提供的信息标为待确认。'],
+        ['项目周报','standard',['works','justice','rites'],'核对进展证据、风险应对、负责人和下一步。'],
+        ['方案会审','grand',['revenue','works','justice'],'分别核对费用依据、实施依赖和风险，列出待裁决事项。']
+      ].map(([name,mode,keys,review])=>({name,mode,review,steps:keys.map(ministry=>({ministry,skills:[]}))}))
+      const [list,save]=React.useState([])
+      const [spec,set]=React.useState(rules[0])
+      const [expanded,expand]=React.useState(false)
+      const [error,fail]=React.useState('')
+      const [locked,lock]=React.useState(false)
+      const raw=React.useRef(null)
+      React.useEffect(()=>{
+        try{
+          raw.current=localStorage.getItem(templateKey)
+          const rows=JSON.parse(raw.current??'[]')
+          if(!Array.isArray(rows)||rows.length>30||!rows.every(t=>typeof t?.name==='string'&&typeof t.review==='string'&&['grand','standard','express'].includes(t.mode)&&
+            Array.isArray(t.steps)&&t.steps.length>0&&t.steps.length<=6&&t.steps.every(s=>Object.hasOwn(templateOffices,s?.ministry)&&Array.isArray(s.skills)&&s.skills.every(x=>typeof x==='string'))))throw Error()
+          save(rows)
+        }catch{lock(true);fail('本机模板无法读取，已保留原数据。仍可使用内置模板。')}
+      },[])
+      const edit=patch=>{if(busy)return;cancel();set({...spec,...patch});if(!locked)fail('')}
+      const persist=remove=>{
+        const name=spec.name.trim()
+        if(!name||rules.some(t=>t.name===name))return fail('请另取一个模板名称，内置模板保留原样。')
+        const exists=list.some(t=>t.name===name)
+        const rows=list.filter(t=>t.name!==name)
+        if(!remove){
+          if(!spec.review.trim()||!spec.steps.length||(spec.mode==='express'&&spec.steps.length!==1))return fail('请检查部门数量与复核要求。')
+          if(rows.length>=30)return fail('本机最多保存 30 份模板。')
+          rows.push({...spec,name})
+        }
+        if((remove||exists)&&!window.confirm((remove?'删除':'覆盖')+'本机模板「'+name+'」？原版本将无法恢复，已创建的奏折不受影响。'))return
+        try{
+          if(localStorage.getItem(templateKey)!==raw.current)return fail('其他窗口已更新模板，请重新打开模板库。')
+          const value=JSON.stringify(rows)
+          localStorage.setItem(templateKey,value);raw.current=value;save(rows)
+          if(remove)edit(rules[0])
+          fail(remove?'已删除本机模板':'已保存到当前浏览器')
+        }catch{fail('保存失败，请检查浏览器存储权限和空间。')}
+      }
+      return h('details',{className:'sh-template',onToggle:e=>expand(e.currentTarget.open)},
+        h('summary',null,'办差模板库'),
+        h('p',null,'按勾选顺序逐部交接。技能仅限该官员已绑定项，未勾选时该部不附加技能。门下复核和人工确认始终保留。'),
+        h('div',{className:'sh-actions'},[...rules,...list].map(t=>h('button',{className:'sh-btn',key:t.name,onClick:()=>edit(t)},t.name))),
+        h('label',null,'模板名称',h('input',{className:'sh-input','aria-label':'模板名称',maxLength:40,value:spec.name,onChange:e=>edit({name:e.target.value})})),
+        h('select',{className:'sh-select','aria-label':'模板模式',value:spec.mode,onChange:e=>edit({mode:e.target.value})},
+          ['express','standard','grand'].map((v,i)=>h('option',{key:v,value:v},['急递 · 一部','常朝 · 依次办理','大朝会 · 会商后裁决'][i]))),
+        h('div',{className:'sh-actions'},Object.entries(templateOffices).map(([ministry,key])=>{
+          const on=spec.steps.some(s=>s.ministry===ministry)
+          return h('button',{key,className:'sh-btn'+(on?' primary':''),'aria-pressed':on,onClick:()=>edit({steps:on?spec.steps.filter(s=>s.ministry!==ministry):[...spec.steps,{ministry,skills:[]}]})},ROLE_NAMES[key])
+        })),
+        spec.steps.map(({ministry,skills},i)=>{
+          const id=templateOffices[ministry],bound=roles[id]?.skills||[]
+          return h('div',{key:id,className:'sh-actions'},h('b',null,(i+1)+' · '+ROLE_NAMES[id]),
+            !roles[id]?.enabled&&h('span',null,'已停用'),
+            [...new Set([...bound,...skills])].map(n=>h('label',{key:n},h('input',{type:'checkbox',checked:skills.includes(n),onChange:e=>edit({steps:spec.steps.map((v,j)=>j!==i?v:{...v,skills:e.target.checked?[...skills,n]:skills.filter(x=>x!==n)})})}),n+(bound.includes(n)?'':'（已解绑）'))))
+        }),
+        expanded&&h('label',null,'门下复核要求',h('textarea',{className:'sh-input',rows:3,maxLength:500,value:spec.review,onChange:e=>edit({review:e.target.value})})),
+        h('small',null,'保存到当前浏览器，不含圣旨正文。请勿在名称或要求中填写敏感信息。'),
+        h('div',{className:'sh-actions'},
+          h('button',{className:'sh-btn primary',disabled:busy,onClick:()=>preview(spec)},'预览模板分工'),
+          h('button',{className:'sh-btn',disabled:locked||busy,onClick:()=>persist(false)},'保存本机模板'),
+          list.some(t=>t.name===spec.name.trim())&&h('button',{className:'sh-btn',disabled:locked||busy,onClick:()=>persist(true)},'删除本机模板')),
+        error&&h('p',{role:'status'},error))
+    }
+
+    function RecoveryCheck({item,go,flag,compact,unavailable}){
+      const [message,set]=React.useState('')
+      const [checking,wait]=React.useState(false)
+      const assist=item.steps?.find(s=>s.assist?.status==='pending')?.assist
+      const elapsed=assist?.requestedAt?Math.floor((Date.now()-assist.requestedAt)/60000):null
+      const reason=String(assist?.reason||item.decision?.note||item.recheck?.issues?.[0]||item.review?.issues?.[0]||item.note||'')
+      const model=unavailable||/模型|超时|链路|服务|调用上限|配额|\b(400|429|503)\b/i.test(reason)
+      async function verify(){
+        wait(true);set('')
+        try{
+          const r=await api('/libu/delivery?verify=1&id='+encodeURIComponent(item.id))
+          if(!Number.isInteger(r.verified)||!Number.isInteger(r.failed))throw Error('核验结果不完整')
+          flag(r.failed)
+          set(r.failed?'有 '+r.failed+' 项缺失或变动，请核对原件，勿直接续办。':r.verified?'已核验 '+r.verified+' 份成果。续办时会再次检查。':'尚无可核验成果。')
+        }catch(e){set('核验失败 · '+e.message)}finally{wait(false)}
+      }
+      return h('div',{className:'sh-recover'},
+        !compact&&h('strong',null,assist?'协办待裁决'+(elapsed===null?' · 时长待核实':' · 已等 '+Math.max(0,elapsed)+' 分钟'+(elapsed>=60?' · 建议跟进':'')):
+          model?'先核对模型和调用上限':item.recheck?.verdict==='reject'?'复核退回 · 核对整改范围':'核对办理记录'),
+        !compact&&h('p',null,reason.slice(0,200)||(unavailable?'未发现可用模型，请先核对宿主或本机配置。':'未记录原因，请查看办理卷。')),
+        h('div',{className:'sh-actions'},
+          !compact&&model&&h('button',{className:'sh-btn',onClick:()=>go('guide')},'前往模型自检'),
+          item.status!=='queued'&&h('button',{className:'sh-btn',disabled:checking,onClick:verify},checking?'核验中…':'核验本轮成果'),
+          h('small',{role:'status'},message)))
+    }
+
+    function OfficerReport({stats,open}){
+      const [role,pick]=React.useState('')
+      React.useEffect(()=>{if(role&&!stats.some(s=>s.key===role))pick('')},[stats,role])
+      const names=new Map(stats.map(s=>[s.key,s.name]))
+      return h('div',{className:'sh-officers'},
+        h('select',{className:'sh-select','aria-label':'查看履职官员',value:role,onChange:e=>pick(e.target.value)},
+          h('option',{value:''},'全部参与官员'),[...names].map(([k,n])=>h('option',{key:k,value:k},n))),
+        h('small',null,'按最近一轮实际调用累计，耗时为各次调用之和。用量只计已上报的输入和输出。'),
+        stats.filter(s=>!role||role===s.key).map(s=>h('details',{className:'sh-item',key:JSON.stringify([s.key,s.provider,s.model,s.mode])},
+          h('summary',null,s.name+' · '+s.provider+' / '+s.model+' · '+({standard:'常朝',grand:'大朝会',express:'急递'})[s.mode]+' · 签收 '+s.signed+'/'+s.total+(s.total<5?' · 样本较少':'')),
+          h('p',null,'首次签收 '+s.first+' · 待整改 '+(s.returned??'待核实')+' · 失败 '+(s.failed??'待核实')+' · 重试 '+s.reworked),
+          h('p',null,s.calls?s.calls+' 次调用 · 累计 '+(s.ms/1000).toFixed(2)+' 秒 · '+(s.calls>s.unknown?s.tokens+' Token 已上报':'用量待核实')+(s.unknown?' · '+s.unknown+' 次未报用量':''):'暂无调用明细'),
+          s.unmetered>0&&h('small',null,s.unmetered+' 件无分官记录，未计入耗时与用量。'),
+          s.examples?.length>0&&h('p',null,'最近待整改或失败的奏折（最多五件）'),
+          s.examples?.map(x=>h('button',{key:x.id,className:'sh-slip',onClick:()=>open(x.id)},x.id+' · '+x.reason)))))
     }
 
     function OrchestrationView({ lookup,state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
@@ -2810,11 +2942,13 @@ const SSLComponents = {
       const [stats,setStats]=React.useState([])
       const currentPlan=plan?.brief===brief?plan:null
       const planUsed=currentPlan&&adopt&&mode===currentPlan.mode
-      const generate=async()=>{
+      const generate=async(template)=>{
+        setPlan(template?{template}:null);setAdopt(false)
         setBusy(true)
         try {
-          const data=await api('/libu/plan',{brief})
-          setPlan({...data.plan,brief})
+          const data=await api('/libu/plan',{brief,template})
+          if(template&&!data.plan?.templateName)throw new Error('当前宿主尚未加载模板功能，请整套加载新版插件后重试')
+          setPlan({...data.plan,brief,template})
           setAdopt(false)
         } catch(error){notify(error.message,true)}
         finally {setBusy(false)}
@@ -2864,10 +2998,10 @@ const SSLComponents = {
       const start=(item,resume=false,intervention,summary='')=>{
         if(channel?!host:((!useRoles&&!execution.models.includes(model))||(reviewModel&&!execution.models.includes(reviewModel))))return notify('所选模型已不可用，请重新选择',true)
         if(!Number.isInteger(+limit)||+limit<1||+limit>100){notify('上限须为 1 至 100 次',true);return}
-        const routing=host?'本轮全部官员及复核使用 '+host.provider+' / '+host.id+'。将发送圣旨、官员职责、技能正文、相关办理记录和隔离目录中的文件内容。'+hostWarning:useRoles?Object.entries(state.config.roles).filter(([key])=>!['chengxiang','shangshu'].includes(key)).map(([key,r])=>ROLE_NAMES[key]+' · '+(r.enabled===false?'停用':key==='menxia'&&reviewModel?reviewModel:r.courtModel?(execution.models.includes(r.courtModel)?r.courtModel:'专用模型不可用'):r.provider===LOCAL_PROVIDER_ID&&execution.models.includes(r.model)?r.model:'未配置可用本机模型')+' · '+(r.skills?.length||0)+' 项技能').join('\n'):'本次统一使用 '+model+'，复核使用 '+(reviewModel||model)
+        const routing=host?'本轮全部官员及复核使用 '+host.provider+' / '+host.id+'。将发送圣旨、官员职责、技能正文、相关办理记录和隔离目录中的文件内容。'+hostWarning:useRoles?Object.entries(state.config.roles).filter(([key])=>!['chengxiang','shangshu'].includes(key)).map(([key,r])=>ROLE_NAMES[key]+' · '+(r.enabled===false?'停用':key==='menxia'&&reviewModel?reviewModel:r.courtModel?(execution.models.includes(r.courtModel)?r.courtModel:'专用模型不可用'):r.provider===LOCAL_PROVIDER_ID&&execution.models.includes(r.model)?r.model:'未配置可用本机模型')+' · '+(item.proposal?.templateName?item.proposal.steps.find(s=>s.key===key)?.skills||r.skills:r.skills)?.length+' 项技能').join('\n'):'本次统一使用 '+model+'，复核使用 '+(reviewModel||model)
         const approval=item.status==='council'?window.prompt('请记录同意的方案、限制与会商分歧处理意见。留空不执行。'):''
         if(item.status==='council'&&!approval?.trim()) return
-        if(window.confirm((summary||(resume?'保留已核验的完成步骤，继续原计划。':'从头执行。'))+(item.mode==='grand'&&!resume?'参议部门：'+['works','revenue','justice',...invite].map(k=>offices[k]).join('、')+'。':'')+'最多调用 '+limit+' 次。'+(host?'':'仅使用本机 Bionic，消耗本机算力。')+'\n'+routing+'\n仅在隔离目录读写，不运行命令、不自动切换模型。确认执行？')) {
+        if(window.confirm((summary||(resume?'保留已核验的完成步骤，继续原计划。':'从头执行。'))+(item.mode==='grand'&&!resume?'参议部门：'+['works','revenue','justice',...invite].map(k=>offices[k]).join('、')+'。':'')+(item.proposal?.templateName?'模板「'+item.proposal.templateName+'」 · '+item.proposal.steps.map(s=>s.name+'（'+(s.skills.map(x=>x.name).join('、')||'不附加技能')+'）').join(' → ')+'。复核要求 · '+item.proposal.review+'。':'')+'最多调用 '+limit+' 次。'+(host?'':'仅使用本机 Bionic，消耗本机算力。')+'\n'+routing+'\n仅在隔离目录读写，不运行命令、不自动切换模型。确认执行？')) {
           void action('run',{edictId:item.id,confirm:true,provider:host?.provider||"bionic",confirmHost:!!host,useRoles:!host&&useRoles,model,reviewModel:host?model:reviewModel||(useRoles?'':model),approval,resume,round:item.workspace,intervention,invite:item.mode==='grand'&&!resume?invite:undefined,callLimit:+limit,roleRevision:state.config.roleRevision||0},'执行结束，请查看复核意见')
           setUseRoles(true);setReviewModel('')
         }
@@ -2977,7 +3111,7 @@ const SSLComponents = {
               h('button',{key:e.id,className:'sh-slip',onClick:()=>open(e.id)},
                 h('b',null,e.brief),h('small',null,'已签收 · '+(e.decision.at?new Date(e.decision.at).toLocaleString():'日期待核实')+' · '+docket(e).length+' 份处理卷')))
             :h('p',null,'尚无已签收的独立奏折。')),
-        page==='pending'&&h(PendingDesk,{view:desk,update:setDesk,key:projectId,rows:pendingRows(edicts,projectTasks,order),open,setOpenTask,status}),
+        page==='pending'&&h(PendingDesk,{go,unavailable:!hosts.length&&!execution.models.length,view:desk,update:setDesk,key:projectId,rows:pendingRows(edicts,projectTasks,order),open,setOpenTask,status}),
         page==='成效与国库'&&h('div', { className: 'sh-metrics' },
           h(StatCard, { label: '在朝', value: running.length, variant: running.length ? 'warn' : '' }),
           h(StatCard, { label: '累计 Token', value: totals.input ? `${Math.round((totals.input + totals.output) / 1000)}K` : '—' }),
@@ -3014,6 +3148,7 @@ const SSLComponents = {
                   item.sourceTaskId&&h('button',{className:'sh-btn',onClick:()=>setOpenTask(state.tasks.find(t=>t.id===item.sourceTaskId)||null)},'查看原工作包'),
                   item.criteria&&h('div',{className:'sh-pre'},item.criteria),
                   item.proposal && h('p',null,'已采纳 · '+item.proposal.steps.map(s=>s.name+'（'+s.output+'）').join(' → ')),
+                  item.proposal?.templateName&&h('p',null,'办理模板 · '+item.proposal.templateName+' · 复核要求 · '+item.proposal.review),
                   item.routing && h('details',null,h('summary',null,'本轮官员、模型与技能'),Object.entries(item.routing).map(([key,r])=>h('p',{className:'sh-muted',key},r.name+' · '+(r.provider||'bionic')+' / '+r.model+' · '+(r.skills.map(n=>n+(typeof r.versions?.[n]==='number'?' 第'+r.versions[n]+'版':'')).join('、')||'无额外技能')))),
                   item.reviewModel && h('small',null,'门下复核 · '+item.reviewModel+(item.routing?Object.entries(item.routing).some(([key,r])=>key!=='menxia'&&r.model===item.reviewModel)?'（存在同模型分工）':'':'')),
                   item.control==='paused' && !item.waiting && h('strong',null,'已请求暂停，当前步骤结束后生效'),
@@ -3099,20 +3234,24 @@ const SSLComponents = {
             h('select',{'aria-label':'归属项目',value:projectId||'',onChange:e=>setProjectId(e.target.value)},state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title))),
             projectId?h('button',{className:'sh-btn primary',disabled:busy||tooLong||!brief.trim(),'data-decree-next':'',onClick:()=>setModal({type:'task',draft:{title:brief.trim().split('\n')[0].slice(0,160),description:brief,priority:priority==='auto'?'normal':priority}})},'下旨 · 核对工作包'):h('button',{className:'sh-btn','data-decree-next':'',onClick:()=>setModal({type:'project'})},'先建项目')),
           target==='独立办差'&&h(React.Fragment,null,
-          h('button',{className:'sh-btn',onClick:generate,disabled:busy||tooLong||!brief.trim()},'预览分工'),
+          h(TemplateLibrary,{roles:state.config.roles,busy,preview:generate,cancel:()=>{setPlan(v=>v?.template?{template:v.template}:null);setAdopt(false)}}),
+          h('button',{className:'sh-btn',onClick:()=>generate(),disabled:busy||tooLong||!brief.trim()},plan?.template?'改用自动预览分工':'预览分工'),
+          plan?.template&&!currentPlan&&h('p',{role:'status'},'模板尚未确认，请重新预览模板分工，或',
+            h('button',{className:'sh-btn',onClick:()=>{setPlan(null);setAdopt(false)}},'退出模板')),
           currentPlan && h('section',{className:'sh-item'},
             h('h3',null,modeName[currentPlan.mode]+' · '+currentPlan.steps.length+' 步 · 预计至少 '+currentPlan.estimate+' 次模型调用'),
-            h('p',{className:'sh-muted'},'按任务关键词匹配，预览不调用模型。建议技能须在官员配置中绑定，耗时和费用待核实。'),
+            h('p',{className:'sh-muted'},currentPlan.templateName?'模板 · '+currentPlan.templateName+' · 复核要求 · '+currentPlan.review:'按任务关键词匹配，预览不调用模型。建议技能须在官员配置中绑定，耗时和费用待核实。'),
             currentPlan.missing.map(m=>h('p',{key:m,role:'alert'},m)),
             currentPlan.steps.map(s=>h('div',{key:s.key,className:'sh-item'},
               h('b',null,s.seq+' · '+s.name+' · '+s.output),
-              h('p',null,(s.after.length?'等待第 '+s.after.join('、')+' 步完成':'可独立办理')+' · '+(s.words.join('、')||'需求待澄清')+' · '+(host&&s.warning==='缺少可用本机模型'?host.id:s.warning||host?.id||s.model)),
-              h('small',null,s.skills.map(x=>x.name+(x.bound?'（已绑定）':'（建议）')).join('、')),
+              h('p',null,(s.after.length?'等待第 '+s.after.join('、')+' 步完成':'可独立办理')+' · '+(s.words.join('、')||'需求待澄清')+' · '+(host&&s.warning==='缺少可用本机模型'?host.id:s.warning||host?.id||s.model||'按当前配置')),
+              h('small',null,s.skills.map(x=>x.name+(x.bound?'（已绑定）':'（建议）')).join('、')||'本部不附加技能'),
               h('p',null,host?'本轮按已选宿主模型办差':s.history?'同模式历史签收 '+s.history.signed+' / '+s.history.total:'暂无同模式历史样本'))),
-            h('button',{className:'sh-btn',disabled:!!currentPlan.missing.length,onClick:()=>{setMode(currentPlan.mode);setAdopt(!planUsed)}},planUsed?'取消采纳':'采纳分工与顺序')),
+            h('button',{className:'sh-btn',disabled:!!currentPlan.missing.length,onClick:()=>{setMode(currentPlan.mode);setAdopt(!planUsed)}},planUsed?'取消采纳':'采纳分工与顺序'),
+            currentPlan.template&&h('button',{className:'sh-btn',onClick:()=>{setPlan(null);setAdopt(false)}},'退出模板')),
 
             h('select',{'aria-label':'执行模式',value:mode,onChange:e=>setMode(e.target.value)},h('option',{value:'standard'},'常朝 · 拟制与审议'),h('option',{value:'grand'},'大朝会 · 各部会商后人工裁决'),h('option',{value:'express'},'急递 · 直接生成成果')),
-            h('button',{className:'sh-btn primary',disabled:busy||tooLong||!brief.trim(),'data-decree-next':'',onClick:()=>action('edict',{brief,mode,priority,planId:planUsed?currentPlan.id:undefined},'已创建，待确认执行')},'下旨 · 仅创建任务'))),
+            h('button',{className:'sh-btn primary',disabled:busy||tooLong||!brief.trim()||!!(plan?.template&&!planUsed),'data-decree-next':'',onClick:()=>action('edict',{brief,mode,priority,planId:planUsed?currentPlan.id:undefined,template:planUsed?currentPlan.template:undefined},'已创建，待确认执行')},'下旨 · 仅创建任务'))),
 
             )),
           !item&&target==='日常问答'?h('aside',{className:'sh-panel'},h('h2',null,'临朝议事'),'只将正文带入快速对话，不创建任务。发送前请核对丞相模型，项目治理可能使用云端。'):!item&&target!=='独立办差'?h('aside',{className:'sh-panel'},h('h2',null,target==='项目治理'?'项目治理流程':'丞相分拣'),target==='项目治理'?'章程准奏 → 分派工作包 → 办理或转办 → 登记成果 → 人工验收':'仅建议路线。判断失败或信息不足时，请补充材料或手动选择。'):h('aside',{className:'sh-side'},
@@ -3149,7 +3288,7 @@ const SSLComponents = {
           h('h3',null,'官员能力记录 · 按模型和模式区分'),
           h('small',null,'仅统计签收、待整改和失败任务，排除样例。结果反映参与任务表现，不代表个人归因。'),
           stats.length===0 && h('p',null,'暂无可评价样本'),
-          stats.map((s,i)=>h('p',{key:i},s.name+' · '+s.provider+' / '+s.model+' · '+modeName[s.mode]+' · 签收 '+s.signed+'/'+s.total+' · 首次签收 '+s.first+' · 重试 '+s.reworked+(s.total<5?' · 样本较少':''))),
+          h(OfficerReport,{key:projectId,stats,open}),
           profiles.length===0 && h('p',null,'当前无可用模型'),
           profiles.map(p=>h('div',{key:p.name,className:'sh-item'},h('b',null,p.name),h('p',null,'样本 '+p.n+' · 签收 '+p.signed+' · 未重试即签收 '+p.first+' · 返工 '+p.retried+' · 平均执行 '+(p.seconds===null?'暂无':p.seconds+' 秒')))),
           h('div',{className:'sh-muted'},'国库 · 全部项目累计 '+(totals.calls||0)+' 次调用')),
@@ -3395,7 +3534,7 @@ const SSLComponents = {
         h('main', { className: 'sh-body' },
           sections[parent]&&h('nav',{className:'sh-actions','aria-label':'栏目导航',style:{flexWrap:'wrap',marginBottom:14}},
             sections[parent].map(([id,label])=>h('button',{key:id,className:'sh-btn'+(tab===id?' primary':''),'aria-current':tab===id?'page':undefined,onClick:()=>setTab(id)},label)),
-            ['risk','史馆'].includes(tab)&&state.projects.length>0&&h('select',{'aria-label':'史馆项目',className:'sh-select',value:projectId,onChange:e=>setProjectId(e.target.value)},
+            ['risk','史馆','成效与国库'].includes(tab)&&state.projects.length>0&&h('select',{'aria-label':'史馆项目',className:'sh-select',value:projectId,onChange:e=>setProjectId(e.target.value)},
               state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title)))),
           h('div',{hidden:!court},h(OrchestrationView,{lookup:q=>{setPmiQuery(q);setTab('pmi')},projectId:project?.id,state,notify,onReload:reload,page:tab,go:setTab,decree,setChatOpen,setProjectId,setModal,setOpenTask})),
           tab==='board'&&!project&&h(Empty,{text:'请先建立项目章程。',action:'新建项目',onAction:()=>setModal({type:'project'})}),

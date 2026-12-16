@@ -27,7 +27,7 @@ import * as EngineB from './src/engine-b/index.mjs'
 import { amend, recordDecision, source, execution, checkResult, linkedStatus, verifySubmission } from './src/governance.mjs'
 import { holderFor } from './src/engine-b/court-runner.mjs'
 import { dshAgent, pickHostModel, pickFromModels, listHostModels, ensureHostAgent, runDshAgent } from './src/engine-b/host-agent.mjs'
-import {planFor,performance} from './src/planning.mjs'
+import {planFor,performance,templatePlan} from './src/planning.mjs'
 import { skillCatalog, skillInstructions, saveSkill } from './src/role-routing.mjs'
 import { UnifiedStore } from './src/unified-store.mjs'
 import { GitOps } from './src/gitops.mjs'
@@ -658,6 +658,7 @@ export function apply(ctx) {
     await store.ready
     const brief=clean(body.brief,8001), criteria=clean(body.criteria,2001)
     if(brief.length>8000||criteria.length>2000)throw new Error('圣意或验收标准过长')
+    if(body.template)return templatePlan(brief,body.template,store.snapshot().config,await catalogForRoles())
     const rows=(await unifiedStore.listEdicts()).filter(e=>!e.sourceTaskId)
     return planFor(brief,criteria,store.snapshot().config,await catalogForRoles(),await jobs.models(),rows)
   }
@@ -684,6 +685,16 @@ export function apply(ctx) {
         const id=url.searchParams.get('id')
         const e=await unifiedStore.getEdict(id)
         if(!e||e.id!==id)throw new Error('奏折不存在')
+        if(url.searchParams.get('verify')==='1'){
+          const files=e.artifacts||[]
+          const missing=(e.steps||[]).filter(s=>s.status==='done'&&!files.some(f=>f.seq===s.seq)).length
+          let verified=0
+          for(const f of files){
+            try{await deliveryFile(engineDataRoot,{id:e.id,workspace:e.workspace,artifacts:[f]},0,f.hash);verified++}catch{}
+          }
+          sendJson(res,200,{ok:true,verified,failed:files.length-verified+missing})
+          return
+        }
         if(!url.searchParams.has('hash')){
           sendJson(res,200,{ok:true,editions:editions(e)})
           return
@@ -997,6 +1008,8 @@ export function apply(ctx) {
         const brief = clean(body.brief ?? '', 8000)
         if (!brief) throw new Error('圣意不能为空')
         if(clean(body.brief,8001).length>8000||clean(body.criteria,2001).length>2000)throw new Error('圣意或验收标准过长')
+        const criteria=clean(body.criteria ?? '',2000)
+        if(body.template&&(!body.planId||criteria||body.autonomous))throw new Error('请先预览并采纳模板，复核要求以模板为准')
         const proposal=body.planId ? await planRequest(body) : null
         if(proposal && (proposal.id!==body.planId || proposal.mode!==body.mode)) throw new Error('任务、模式或配置已变化，请重新规划')
         if(proposal?.missing.length) throw new Error(proposal.missing.join('、'))
@@ -1004,7 +1017,7 @@ export function apply(ctx) {
         const edict = await unifiedStore.createEdict({
           brief, proposal,
           workspace: clean(body.workspace ?? '', 500),
-          criteria: clean(body.criteria ?? '', 2000),
+          criteria: proposal?.review||criteria,
           mode: ['grand','express'].includes(body.mode) ? body.mode : 'standard',
           priority: EngineB.priorityOf(brief, body.priority),
           autonomous: body.autonomous === true,
