@@ -194,6 +194,8 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   const button=text=>[...container.querySelectorAll('button')].find(b=>b.textContent.includes(text))
   const click=async b=>act(async()=>{b.click();await new Promise(r=>setTimeout(r,80))})
   assert.equal(container.querySelector('.sh-engine-switch'),null)
+  assert.equal(container.querySelector('.sh-flow,.sh-context,.sh-draft-note'),null)
+  assert.equal(button('临朝议事').closest('details').open,false)
   assert.equal(container.querySelector('.sh-recent').open,false)
   await click(container.querySelector('.sh-recent summary'))
   await click(button('军机处 · 深色'))
@@ -434,9 +436,45 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
     assert.equal(el.querySelector('[aria-label="圣旨正文"]').value,'模拟取消等待')
     assert.match(el.querySelector('.sh-verdict').textContent,/未登记任务/)
     defer=null
+    await fill('书展从哪天开始？')
+    reply=JSON.stringify({route:'日常问答',reason:'咨询',answer:'模拟周五开幕'})
+    await submit()
+    await click(button('追问'))
+    assert.equal(el.querySelector('.sh-context details').open,false)
+    assert.equal(document.activeElement.getAttribute('aria-label'),'圣旨正文')
+    await fill('再补一句')
+    const sent=requests.length
+    window.confirm=s=>{prompt=s;return false}
+    await submit()
+    assert.match(prompt,/上轮问题和回奏/)
+    assert.equal(requests.length,sent)
+    window.confirm=()=>true
+    reply=JSON.stringify({route:'待确认',reason:'请说明对象'})
+    await submit()
+    assert.match(requests.at(-1).messages[0].content[0].text,/模拟周五开幕/)
+    await click(button('补充说明'))
+    await fill('给参展单位写通知')
+    reply=JSON.stringify({route:'独立办差',reason:'交付',draft:'为参展单位写通知'})
+    await submit()
+    const promptText=requests.at(-1).messages[0].content[0].text
+    assert.doesNotMatch(promptText,/模拟周五开幕/)
+    assert.match(promptText,/请说明对象/)
+    assert.equal(await count(),before)
+    await click(button('填入圣旨'))
+    assert.equal(el.querySelector('[aria-label="圣旨正文"]').value,'为参展单位写通知')
+    assert.equal(el.querySelector('.sh-context'),null)
+    assert.equal(await count(),before)
+    reply=JSON.stringify({route:'日常问答',reason:'咨询',answer:'不再发送的回答'})
+    await submit()
+    await click(button('追问'))
+    await fill('字'.repeat(8000))
+    assert.equal(button('下旨').disabled,true)
     await fill('模拟方案会审')
+    await click(button('退出追问'))
+    assert.equal(el.querySelector('[aria-label="圣旨正文"]').value,'模拟方案会审')
     reply=JSON.stringify({route:'独立办差',reason:'会审',template:3})
     await submit()
+    assert.doesNotMatch(requests.at(-1).messages[0].content[0].text,/不再发送的回答/)
     assert.equal(el.querySelector('.sh-invite').open,false)
     assert.match(el.querySelector('.sh-delegation').textContent,/户部 → 工部 → 刑部/)
     assert.ok(button('确认执行'))
@@ -507,4 +545,17 @@ test('模型超时、迟到回包与冲突分派都不写任务',async()=>{
   }
   assert.equal(runs,3)
   assert.equal(await count(),before)
+})
+
+
+test('追问必须确认，超过上限或缺少上轮答复时不发送',async()=>{
+  const h=createHarness(),old=h.ctx.get
+  let calls=0
+  h.ctx.get=k=>k==='llm'?{models:[{provider:'bionic',model:'测试'}],async *stream(){calls++}}:old(k)
+  apply(h.ctx)
+  for(const [confirmPrevious,reply] of [[false,'模拟答复'],[true,''],[true,'字'.repeat(8000)]]){
+    const res=await callApi(h,'POST','/sansheng-api/libu/route',{model:'测试',confirm:true,automatic:true,templates:[],brief:'继续',confirmPrevious,previous:{question:'问',reply}})
+    assert.equal(res.status,400)
+  }
+  assert.equal(calls,0)
 })
