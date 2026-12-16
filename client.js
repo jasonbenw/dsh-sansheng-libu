@@ -1188,6 +1188,18 @@ const SSLComponents = {
 [data-sansheng] .sh-target small{font-size:13px;color:var(--qc-ink-2)}
 [data-sansheng] .sh-target summary span{font-weight:400;margin-left:12px}
 [data-sansheng] .sh-target .sh-settings[open]{padding:12px;background:var(--qc-scroll-2);border-radius:8px}
+[data-sansheng] .sh-context,[data-sansheng] .sh-target{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between}
+[data-sansheng] .sh-context details,[data-sansheng] .sh-target details{min-width:0;flex:1 1 16rem}
+[data-sansheng] .sh-compose>.sh-context{flex-wrap:nowrap;align-items:flex-start;margin:0 0 12px}
+[data-sansheng] .sh-compose>.sh-context details{background:none;padding:6px 0;margin:0;flex:1 1 0}
+[data-sansheng] .sh-compose>.sh-context .sh-btn{margin:0;flex:none}
+[data-sansheng] .sh-context p{white-space:pre-wrap;max-height:9em;overflow:auto}
+[data-sansheng] .sh-target details[open]{flex-basis:100%}
+[data-sansheng] .sh-compose .sh-target{margin:0;padding:8px 0 0;border-top:0}
+[data-sansheng] .sh-compose .sh-draft-note{border:0}
+[data-sansheng] .sh-bench>.sh-recent:last-child{grid-column:1/-1}
+[data-sansheng] .sh-bench>.sh-recent:last-child:not([open]){background:transparent;border:0;box-shadow:none;padding:4px 0}
+[data-sansheng] .sh-bench>.sh-recent:last-child:not([open]) summary{text-align:center;font-size:14px;font-weight:400}
 [data-sansheng] .sh-utility{position:relative;padding:0;background:none}
 [data-sansheng] .sh-utility>div{position:absolute;right:0;top:100%;z-index:15;background:var(--qc-wall);padding:8px;border-radius:8px;width:148px;box-shadow:var(--qc-shadow)}
 [data-sansheng] .sh-utility>div button{display:block;width:100%;padding:10px;text-align:left}
@@ -2956,6 +2968,19 @@ const SSLComponents = {
       const [category,setCategory] = React.useState('任务')
       const [filter,setFilter] = React.useState('全部')
       const [advice,advise]=React.useState(null)
+      const [prior,setPrior]=React.useState(null)
+      const previous=prior?.projectId===projectId?prior:null
+      const editor=React.useRef(null)
+      const focusEditor=()=>window.requestAnimationFrame(()=>editor.current?.focus())
+      const resetDraft=(text='')=>{setPrior(null);advise(null);setBrief(text)}
+      React.useEffect(()=>{setPrior(null);advise(null)},[projectId])
+      const follow=()=>{
+        if(brief.trim().length+(decision.answer||decision.reason).length>=8000){
+          notify('上轮问答过长，请摘取要点后重新下旨。',true);return
+        }
+        setPrior({question:brief.trim(),reply:decision.answer||decision.reason,projectId})
+        setBrief('');advise(null);focusEditor()
+      }
       const chancellor=state.config.roles.chengxiang
       const localJudge=useRoles?(chancellor.courtModel||(chancellor.provider==='bionic'&&chancellor.model)||model):model
       const judgeTarget=channel?host:execution.models.includes(localJudge)?{provider:'bionic',id:localJudge}:null
@@ -2988,40 +3013,45 @@ const SSLComponents = {
           if(templates.some(t=>typeof t?.name!=='string'||!t.name.trim()||t.name.length>40||!Array.isArray(t.steps)||!t.steps.length||t.steps.length>6||t.steps.some(s=>!Object.hasOwn(templateOffices,s?.ministry))))throw Error()
         }catch{templates=builtInTemplates;warning='本机模板读取失败，本次仅用内置模板。'}
         const external=judgeTarget.provider!=='bionic'
-        if(!window.confirm(warning+'丞相将调用 '+judgeTarget.provider+' / '+judgeTarget.id+' 一次，读取正文、模板名称和部门清单。'+(external?hostWarning:'仅占用本机算力。')+'需要交付时会登记待办，正式执行另行确认。继续？'))return
+        if(!window.confirm(warning+'丞相将调用 '+judgeTarget.provider+' / '+judgeTarget.id+' 一次，读取正文、模板名称和部门清单。'+(previous?'本次还会发送上轮问题和回奏。':'')+(external?hostWarning:'仅占用本机算力。')+(previous?'需要办差时先拟稿，不自动登记。继续？':'需要交付时会登记待办，正式执行另行确认。继续？')))return
         const controller=new AbortController()
         const current=()=>{const d=activeDraft.current;return !controller.signal.aborted&&d?.brief===brief&&d.selected===selected&&d.page===page&&d.projectId===projectId&&d.decree===decree}
         classifying.current=controller;setWaiting(true)
         setBusy(true);advise(null)
         try{
-          const res=await api('/libu/route',{automatic:true,brief,provider:judgeTarget.provider,model:judgeTarget.id,confirm:true,confirmHost:external,
+          const context=previous?{previous:{question:previous.question,reply:previous.reply},confirmPrevious:true}:{}
+          const res=await api('/libu/route',{automatic:true,brief,...context,provider:judgeTarget.provider,model:judgeTarget.id,confirm:true,confirmHost:external,
             templates:templates.map(t=>({name:t.name,departments:t.steps.map(s=>s.ministry)}))},controller.signal)
           if(!current())return
           setWaiting(false)
-          if(res.route==='独立办差'){
+          if(previous&&['独立办差','项目治理'].includes(res.route)){
+            if(!res.draft)throw Error('未取得完整拟稿，请补充要求后重试。')
+            setPrior(null);advise({brief,draft:res.draft})
+          }else if(res.route==='独立办差'){
             const template=res.template===0?{name:'丞相拟办',mode:res.mode,review:'逐项核对原旨、交付文件和未完成事项。',steps:res.ministries?.map(ministry=>({ministry,skills:state.config.roles[templateOffices[ministry]]?.skills||[]}))}:templates[res.template-1]
             if(!template||!template.steps?.length)throw Error('分工不完整，正文已保留，请重试。')
             const {plan}=await api('/libu/plan',{brief,template})
             if(!current())return
             if(!plan?.templateName||plan.missing?.length)throw Error('未能核对分工，正文已保留。')
             const {edict}=await api('/libu/edict',{brief,mode:plan.mode,priority:'auto',template,planId:plan.id})
-            if(current()){open(edict.id);setBrief('');advise(null)}
+            if(current()){open(edict.id);resetDraft()}
             else notify('已登记，请在御案查看。')
             await load()
           }else{
-            advise({...res,brief})
+            setPrior(null);advise({...res,brief})
           }
         }catch(error){if(current())advise({brief,reason:error.message||'未取得结果，请核对御案后再试。'})}
         finally{if(classifying.current===controller){classifying.current=null;setBusy(false);setWaiting(false)}}
       }
-      React.useEffect(()=>{if(decree){if(decree.draft){setBrief(decree.draft);setMode('standard');advise(null);setInvite([])}if(decree.clear){setBrief('');advise(null)}select(decree.id);setFilter('全部');if(decree.id)void load();else if(!decree.clear)window.requestAnimationFrame(()=>document.querySelector('.sh-compose .sh-scroll-sheet textarea')?.focus({preventScroll:true}))}},[decree])
+      React.useEffect(()=>{if(decree){if(decree.draft){resetDraft(decree.draft);setMode('standard');setInvite([])}if(decree.clear)resetDraft();select(decree.id);setFilter('全部');if(decree.id)void load();else if(!decree.clear)window.requestAnimationFrame(()=>document.querySelector('.sh-compose .sh-scroll-sheet textarea')?.focus({preventScroll:true}))}},[decree])
       const [historyLimit,setHistoryLimit]=React.useState(5)
       const [invite,setInvite]=React.useState([])
       React.useEffect(()=>setInvite([]),[selected])
       const loadSerial=React.useRef(0)
       const [order,setOrder]=React.useState([])
       const open=id=>{go('朝堂');setFilter('全部');select(id)}
-      const tooLong=brief.trim().length>8000
+      const length=brief.trim().length+(previous?previous.question.length+previous.reply.length:0)
+      const tooLong=length>8000
       const [stats,setStats]=React.useState([])
       const load = React.useCallback(async () => {
         const seq=++loadSerial.current
@@ -3057,7 +3087,7 @@ const SSLComponents = {
         setBusy(true)
         try {
           const res=await api('/libu/'+route,body)
-          if(route==='edict') {open(res.edict.id);setBrief('');}
+          if(route==='edict') {open(res.edict.id);resetDraft();}
           notify(res.edict?.note || success)
           await onReload()
         } catch(error) { notify(error.message,true) }
@@ -3116,7 +3146,7 @@ const SSLComponents = {
             disabled: busy,
             onClick: () => void runSample(sample),
           }, '创建模拟样例'),
-          h('button',{className:'sh-btn',onClick:()=>{if((brief)&&!window.confirm('替换当前草稿？'))return;setBrief(sample.brief);advise(null);setMode('standard');open('')}},'填入草稿'),
+          h('button',{className:'sh-btn',onClick:()=>{if((brief)&&!window.confirm('替换当前草稿？'))return;resetDraft(sample.brief);setMode('standard');open('')}},'填入草稿'),
         ),
         h('div', { className: 'sh-sample-brief' }, sample.brief),
         h('div', { className: 'sh-sample-steps' },
@@ -3192,7 +3222,7 @@ const SSLComponents = {
             h('small',null,'调用前确认，复核后人工裁决。不运行命令，不自动切换服务。'))
 
       const modelBar=h('div',{className:'sh-target'},modelSettings,
-        h('small',{role:!model?'status':undefined},host?'可能外发材料并产生费用，调用前会再次确认。':!model||(!item&&!judgeTarget)?'暂无可用模型。请展开设置核对模型，正文会保留。':'仅使用本机算力，调用前会再次确认。'))
+        h('small',{role:!model?'status':undefined},host?'可能外发并产生费用':!model||(!item&&!judgeTarget)?'请展开设置检查模型':'仅使用本机算力'))
       return h('div', { className: 'sh-orchestration' },
         ['pending','memorials'].includes(page)&&state.projects.length>0&&h('label',null,'当前项目 ',
           h('select',{className:'sh-select','aria-label':'切换当前项目',value:projectId,onChange:e=>setProjectId(e.target.value)},
@@ -3289,21 +3319,27 @@ const SSLComponents = {
                   ),
                 ):h(React.Fragment,null,
         h('section',{className:'sh-panel sh-compose'},
-          h('h2',null,'御笔拟旨'),
+          previous&&h('div',{className:'sh-context'},
+            h('details',{key:previous.question,className:'sh-fold'},h('summary',null,'查看上轮问答'),
+              h('p',null,previous.question),h('p',null,previous.reply)),
+            h('button',{className:'sh-btn',disabled:busy,onClick:()=>{setPrior(null);advise(null);focusEditor()}},'退出追问')),
+          !previous&&h('h2',null,'御笔拟旨'),
           h(Messenger,{brief,target:decision?.route||'独立办差',mode,phase},
           h('div',{className:'sh-scroll-sheet'},
             h('div',{className:'sh-prologue'},h('b',null,'圣旨'),h('span',null,'奉天承运，皇帝诏曰')),
-            h('textarea',{'aria-label':'圣旨正文','aria-describedby':'sh-decree-help',value:brief,readOnly:busy,onChange:e=>{setBrief(e.target.value);advise(null)},placeholder:'请写下问题或要办的事。'}),
+            h('textarea',{ref:editor,'aria-label':'圣旨正文','aria-describedby':busy||previous||brief.length?'sh-decree-help':undefined,value:brief,readOnly:busy,onChange:e=>{setBrief(e.target.value);advise(null)},placeholder:previous?'请写下追问或补充内容。':'请写下问题或要办的事。'}),
             h('div',{className:'sh-epilogue'},h('b',null,'钦此'),
               h('button',{type:'button',disabled:busy||!brief.trim()||tooLong,title:'请丞相判断并分派',onClick:classify},'下旨')))),
-          h('div',{className:'sh-draft-note'},
-            h('small',{id:'sh-decree-help',role:'status'},waiting?'丞相正在判断…':busy?'正在办理…':'回车换列，丞相自动分派。'),
+          (busy||previous||brief.length>0)&&h('div',{className:'sh-draft-note'},
+            h('small',{id:'sh-decree-help',role:'status'},waiting?'丞相正在判断…':busy?'正在办理…':previous?'仅带入上轮问答':'回车换列'),
             waiting&&h('button',{type:'button',className:'sh-btn',onClick:cancelJudgment},'取消等待'),
-            h('small',{'data-over':tooLong},brief.trim().length+' / 8000 字')),
-          tooLong&&h('p',{role:'alert'},'圣意最多 8000 字，请缩短后再提交。'),
+            length>0&&h('small',{'data-over':tooLong},length+' / 8000 字')),
+          tooLong&&h('p',{role:'alert'},previous?'合计最多 8000 字，请缩短正文或退出追问。':'最多 8000 字，请缩短正文。'),
           decision&&h('section',{className:'sh-verdict',role:'status'},
-            h('b',null,decision.answer?'丞相回奏':decision.cancelled?'已取消':decision.route==='项目治理'?'请核对项目归属':'请补充或核对'),
-            h('p',{style:{whiteSpace:'pre-wrap'}},decision.answer||decision.reason),
+            h('b',null,decision.draft?'拟稿待核对':decision.answer?'丞相回奏':decision.cancelled?'已取消':decision.route==='项目治理'?'请核对项目归属':'请补充或核对'),
+            h('p',{style:{whiteSpace:'pre-wrap'}},decision.draft||decision.answer||decision.reason),
+            decision.draft&&h('button',{className:'sh-btn',onClick:()=>{resetDraft(decision.draft);focusEditor()}},'填入圣旨'),
+            (decision.answer||decision.route==='待确认')&&h('button',{className:'sh-btn',onClick:follow},decision.answer?'追问':'补充说明'),
             decision.route==='项目治理'&&h('div',{className:'sh-actions'},
               projectId&&h('select',{'aria-label':'归属项目',value:projectId,onChange:e=>setProjectId(e.target.value)},state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title))),
               h('button',{className:'sh-btn primary',onClick:()=>setModal(projectId?{type:'task',draft:{title:brief.trim().split('\n')[0].slice(0,160),description:brief,priority:'normal'}}:{type:'project'})},projectId?'核对工作包':'先建项目'))),
@@ -3318,8 +3354,8 @@ const SSLComponents = {
             h('h2',null,'项目工作包'),
             !state.projects.length?h('p',null,'暂无项目。'):h('select',{'aria-label':'值守项目',value:projectId||'',onChange:e=>setProjectId(e.target.value)},state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title))),
             projectTasks.filter(t=>!t.blocked&&t.status!=='review'&&!pendingIds.has(t.dispatch?.edictId)).map(t=>h('button',{className:'sh-slip',key:t.id,onClick:()=>setOpenTask(t)},h('b',null,t.title),ROLE_NAMES[t.department]||'待分派'))),
-            h('details',{className:'sh-panel sh-flow',key:item?.id||'new'},
-              h('summary',null,item?modeName[chosen]+' · 流程':'办理流程示例'),
+            item&&h('details',{className:'sh-panel sh-flow',key:item.id},
+              h('summary',null,modeName[chosen]+' · 流程'),
               h('strong',null,'当前 · '+phase),
               h('ol',{className:'sh-route'},flow.map(v=>h('li',{key:v,'aria-current':phase===v?'step':undefined},v))),
               (item?.steps||[]).map(s=>h('p',{key:s.seq},s.seq+' · '+(offices[s.ministry]||'承办部')+' · '+s.title+' · '+(s.after?.length?'承接 '+s.after.map(n=>(offices[item.steps[n-1]?.ministry]||'前序')+'第'+n+'卷').join('、'):'无前置')))),
@@ -3335,7 +3371,7 @@ const SSLComponents = {
           profiles.map(p=>h('div',{key:p.name,className:'sh-item'},h('b',null,p.name),h('p',null,'样本 '+p.n+' · 签收 '+p.signed+' · 未重试即签收 '+p.first+' · 返工 '+p.retried+' · 平均执行 '+(p.seconds===null?'暂无':p.seconds+' 秒'))))),
           h('div',{className:'sh-muted'},'国库 · 全部项目累计 '+(totals.calls||0)+' 次调用')),
         page==='史馆'&&h(HistoryDesk,{view:history,update:setHistory,project:state.projects.find(p=>p.id===projectId),edicts,lessons,open,go,lookup,
-          quote:l=>{open('');setBrief(v=>v+'\n参考经验（'+l.edictId+'）'+l.content)},
+          quote:l=>{open('');setPrior(null);advise(null);setBrief(v=>v+'\n参考经验（'+l.edictId+'）'+l.content)},
           withdraw:l=>{if(window.confirm('撤回后不再展示，原记录仍保留。确认撤回？'))action('withdraw',{id:l.id,confirm:true},'已撤回')}}),
 
         page==='值房'&&h('section',{className:'sh-panel'},
@@ -3572,7 +3608,7 @@ const SSLComponents = {
             const next=theme==='edict'?'qianqing':'edict'
             setTheme(next)
             try { window.localStorage.setItem('sansheng.court.theme',next) } catch {}
-          }, title: '切换乾清宫浅色与军机处深色' }, theme === 'qianqing' ? '军机处 · 深色' : '乾清宫 · 浅色'), h('button', { className: 'sh-btn', onClick: () => setChatOpen(true), title: '与丞相对话（支持快速 / 慢速模式）' }, '临朝议事'), h('details',{className:'sh-utility',onKeyDown:e=>{if(e.key==='Escape'){e.currentTarget.open=false;e.currentTarget.querySelector('summary').focus()}},onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}},h('summary',{className:'sh-btn'},'更多'),h('div',{onClick:e=>{e.currentTarget.parentElement.open=false}}, h('button', { className: 'sh-btn', onClick: () => void reload() }, '刷新'), h('button',{className:'sh-btn',onClick:()=>setModal({type:'project'})},'＋ 新建项目'))),tab!=='朝堂'&&h('button',{className:'sh-btn primary',onClick:enter},'拟旨'))),
+          }, title: '切换乾清宫浅色与军机处深色' }, theme === 'qianqing' ? '军机处 · 深色' : '乾清宫 · 浅色'), h('details',{className:'sh-utility',onKeyDown:e=>{if(e.key==='Escape'){e.currentTarget.open=false;e.currentTarget.querySelector('summary').focus()}},onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}},h('summary',{className:'sh-btn'},'更多'),h('div',{onClick:e=>{e.currentTarget.parentElement.open=false}}, h('button', { className: 'sh-btn', onClick: () => setChatOpen(true), title: '与丞相对话（支持快速 / 慢速模式）' }, '临朝议事'), h('button', { className: 'sh-btn', onClick: () => void reload() }, '刷新'), h('button',{className:'sh-btn',onClick:()=>setModal({type:'project'})},'＋ 新建项目'))),tab!=='朝堂'&&h('button',{className:'sh-btn primary',onClick:enter},'拟旨'))),
           h('nav',{className:'sh-tabs','aria-label':'三省六部'},tabItems.map(([id,label])=>h('button',{key:id,className:'sh-tab','aria-current':parent===id?'page':undefined,'aria-selected':parent===id,onClick:()=>setTab(id),'aria-label':label},h('span',{className:'sh-nav-name'},label),h('span',{className:'sh-nav-short','aria-hidden':true,'data-label':({pending:'御案',roles:'官职',board:'看板',memorials:'奏折'})[id]||label})))),
         ),
         h('main', { className: 'sh-body' },
