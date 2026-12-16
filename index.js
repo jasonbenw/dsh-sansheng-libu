@@ -260,6 +260,7 @@ function toolDefinition(name, description, properties, required, execute) {
   }
 }
 
+import { editions, deliveryFile } from './src/delivery.mjs'
 import { manage } from './src/access.mjs'
 import { readerTools } from './src/reader.mjs'
 
@@ -667,6 +668,34 @@ export function apply(ctx) {
     // ===== Engine B：编码编排 =====
     if (routePath.startsWith('/libu/')) {
       const libuPath = routePath.slice('/libu/'.length) || '/'
+      if(method==='GET'&&libuPath==='setup'){
+        const manifest=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8'))
+        const resources=['./cordis.patch.yml','./client.js','./src/mcp.mjs','./src/demo.mjs','./docs/START.md']
+        const missing=resources.filter(name=>{
+          try{return !readFileSync(new URL(name,import.meta.url)).length}catch{return true}
+        })
+        const patch=missing.includes(resources[0])?'':readFileSync(new URL(resources[0],import.meta.url),'utf8')
+        sendJson(res,200,{ok:true,version:manifest.version,node:process.versions.node,
+          supported:Number(process.versions.node.split('.')[0])>=22,tools:typeof ctx.tools?.register==='function',
+          mounted:patch.includes(manifest.name),missing,minimum:manifest.engines.dsh})
+        return
+      }
+      if(method==='GET'&&libuPath==='delivery'){
+        const id=url.searchParams.get('id')
+        const e=await unifiedStore.getEdict(id)
+        if(!e||e.id!==id)throw new Error('奏折不存在')
+        if(!url.searchParams.has('hash')){
+          sendJson(res,200,{ok:true,editions:editions(e)})
+          return
+        }
+        const raw=url.searchParams.get('index')
+        if(!/^\d+$/.test(raw))throw new Error('请选择有效版本')
+        const {name,data}=await deliveryFile(engineDataRoot,e,Number(raw),url.searchParams.get('hash'))
+        res.writeHead(200,{'content-type':'application/octet-stream','cache-control':'no-store',
+          'content-length':data.length,'content-disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(name)})
+        res.end(data)
+        return
+      }
       if (libuPath==='access') {
         const headers=req.headers||{}
         const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket?.remoteAddress)
