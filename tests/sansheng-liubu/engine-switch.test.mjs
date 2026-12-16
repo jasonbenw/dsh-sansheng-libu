@@ -325,6 +325,7 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   await input(container.querySelector('input[placeholder*="visitor"]'),'sample')
   await click([...container.querySelectorAll('label')].find(l=>l.textContent.includes('允许投递代拟稿')).querySelector('input'))
   await click(button('保存授权'))
+  for(let n=0;n<100&&button('保存授权')?.disabled;n++)await act(async()=>new Promise(done=>setTimeout(done,20)))
   assert.match(container.textContent,/sample · 有效/)
   const {draftTool}=await import('../../src/access.mjs')
   await draftTool(process.env.DSH_HOME,'sample').execute({requestId:'ui',brief:'模拟试办书展'})
@@ -335,7 +336,7 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
 })
 
 test('宿主优先，测试前确认，取消不调用，切换同名渠道清除结果',async()=>{
-  let reply='链路畅通'
+  let reply='链路畅通',defer
   const old=harness.ctx.get,confirm=window.confirm,requests=[]
   const el=document.createElement('div')
   document.body.append(el)
@@ -344,7 +345,7 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
   const button=name=>[...el.querySelectorAll('button')].find(b=>b.textContent===name)
   harness.ctx.get=k=>k==='llm'?{
     models:[{provider:'bionic',model:'同名'},{provider:'模拟宿主',model:'同名'}],
-    async *stream(o){requests.push(o);yield {type:'text-delta',text:reply};yield {type:'finish',reason:'stop'}}
+    async *stream(o){requests.push(o);if(defer)await defer;yield {type:'text-delta',text:reply};yield {type:'finish',reason:'stop'}}
   }:old(k)
   try{
     await act(async()=>r.render(React.createElement(appPage,{})))
@@ -414,8 +415,96 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
     await submit()
     assert.ok(button('确认执行'),el.querySelector('.sh-verdict')?.textContent)
     assert.equal(requests.length,10)
+    assert.match(el.querySelector('.sh-delegation').textContent,/工部 → 礼部 → 门下复核/)
+    await click(button('＋ 拟旨'))
+    const fill=async text=>act(async()=>{
+      const field=el.querySelector('[aria-label="圣旨正文"]')
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set.call(field,text)
+      field.dispatchEvent(new window.Event('input',{bubbles:true}))
+    })
+    await fill('模拟取消等待')
+    let release
+    defer=new Promise(resolve=>{release=resolve})
+    const count=async()=> (await callApi(harness,'GET','/sansheng-api/libu/edicts')).body.edicts.length
+    const before=await count()
+    await submit()
+    await click(button('取消等待'))
+    await act(async()=>{release();await new Promise(done=>setTimeout(done,80))})
+    assert.equal(await count(),before)
+    assert.equal(el.querySelector('[aria-label="圣旨正文"]').value,'模拟取消等待')
+    assert.match(el.querySelector('.sh-verdict').textContent,/未登记任务/)
+    defer=null
+    await fill('模拟方案会审')
+    reply=JSON.stringify({route:'独立办差',reason:'会审',template:3})
+    await submit()
+    assert.equal(el.querySelector('.sh-invite').open,false)
+    assert.match(el.querySelector('.sh-delegation').textContent,/户部 → 工部 → 刑部/)
+    assert.ok(button('确认执行'))
+    // 只替换浏览器读到的快照，不改变后端任务或调用真实执行接口。
+    const originalFetch=global.fetch
+    try{
+      global.fetch=async(url,init)=>{
+        const response=await originalFetch(url,init)
+        if(!url.includes('/libu/edicts'))return response
+        const data=await response.json()
+        const row=data.edicts.find(e=>e.brief==='模拟中断')
+        if(row)Object.assign(row,{status:'interrupted',review:{verdict:'approve'},steps:[
+          {seq:1,ministry:'works',status:'done',title:'工程'},
+          {seq:2,ministry:'rites',status:'pending',title:'文书'}
+        ]})
+        return {...response,json:async()=>data}
+      }
+      await click(button('＋ 拟旨'))
+      await fill('模拟中断')
+      reply=JSON.stringify({route:'独立办差',reason:'模拟',template:0,mode:'standard',ministries:['works','rites']})
+      await submit()
+      assert.equal(button('从头办理').closest('details').open,false)
+      assert.ok(button('继续办理').classList.contains('primary'))
+      window.confirm=s=>{prompt=s;return false}
+      await click(button('继续办理'))
+      assert.match(prompt,/保留已核验/)
+    }finally{global.fetch=originalFetch}
   }finally{
     await act(async()=>r.unmount());el.remove()
     harness.ctx.get=old;window.confirm=confirm;window.close()
   }
+})
+
+
+test('模型超时、迟到回包与冲突分派都不写任务',async()=>{
+  const h=createHarness(),old=h.ctx.get
+  let finish,late,reply,runs=0
+  h.ctx.get=k=>k==='llm'?{models:[{provider:'bionic',model:'模拟本机'}],
+    async *stream(){
+      runs++
+      if(!reply)await new Promise(resolve=>{finish=resolve})
+      yield {type:'text-delta',text:JSON.stringify(reply)}
+      yield {type:'finish',reason:'stop'}
+    }}:old(k)
+  apply(h.ctx)
+  const submit=()=>callApi(h,'POST','/sansheng-api/libu/route',{model:'模拟本机',automatic:true,confirm:true,brief:'虚构材料',templates:[]})
+  const count=async()=> (await callApi(h,'GET','/sansheng-api/libu/edicts')).body.edicts.length
+  const before=await count()
+  const original=AbortSignal.timeout
+  const controller=new AbortController()
+  try{
+    AbortSignal.timeout=ms=>{assert.equal(ms,240000);return controller.signal}
+    late=submit()
+    for(let i=0;i<100&&!finish;i++)await new Promise(done=>setTimeout(done,5))
+    assert.ok(finish)
+    controller.abort(new DOMException('模拟超时','TimeoutError'))
+    const timeout=await late
+    assert.equal(timeout.status,504)
+    assert.match(timeout.body.error,/超时.*尚未创建任务/)
+  }finally{
+    AbortSignal.timeout=original
+    reply={route:'独立办差',reason:'过期',template:0,mode:'express',ministries:['rites']}
+    finish?.()
+  }
+  for(const bad of [{route:'日常问答',answer:''},{route:'独立办差',template:0,mode:'standard',ministries:['rites','rites']}]){
+    reply={reason:'模拟',...bad}
+    assert.equal((await submit()).status,502)
+  }
+  assert.equal(runs,3)
+  assert.equal(await count(),before)
 })
