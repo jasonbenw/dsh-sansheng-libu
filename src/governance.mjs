@@ -4,6 +4,7 @@ import { realpathSync, copyFileSync, readFileSync, statSync, mkdirSync, mkdtempS
 import { join, dirname, resolve, sep } from 'node:path'
 import { taskById, projectById, clean } from './domain.js'
 import { listHostModels, dshAgent } from './engine-b/host-agent.mjs'
+import {templatePlan} from './planning.mjs'
 import {roleRouter,ministryDuty} from './role-routing.mjs'
 import { runCourt } from './engine-b/court-runner.mjs'
 
@@ -132,6 +133,16 @@ export function execution({ ctx, store, ledger, root, treasury, catalogForRoles 
       const roles=structuredClone(ledger.snapshot().config.roles)
       const reviewModel=body.reviewModel||(body.useRoles?(roles.menxia.courtModel||roles.menxia.model):body.model)
       const catalog=await catalogForRoles()
+      if(e.proposal?.templateName){
+        const saved=e.proposal
+        const spec={name:saved.templateName,review:saved.review,mode:saved.mode,
+          steps:saved.steps.map(s=>({ministry:s.ministry,skills:s.skills.map(x=>x.name)}))}
+        const checked=templatePlan(e.brief,spec,{roles},catalog)
+        for(const step of checked.steps){
+          if(JSON.stringify(step.skills)!==JSON.stringify(saved.steps[step.seq-1].skills))throw new Error('模板技能内容已变更，请核对后重新拟旨')
+          roles[step.key].skills=step.skills.map(x=>x.name)
+        }
+      }
       const agent=dshAgent({provider,model:body.useRoles?'按官员配置':body.model})
       const used={}
       const routeRole=roleRouter({roles,models:available,catalog,body,agent,used})
