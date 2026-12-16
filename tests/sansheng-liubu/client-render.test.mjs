@@ -75,6 +75,10 @@ global.fetch = async (url) => {
     ],
     skills: [{ name: 'pmp-charter', description: '章程技能' }],
   }
+  if (String(url).endsWith('/libu/execution')) {
+    body.hostModels=body.models.filter(m=>!m.local)
+    body.models=body.models.filter(m=>m.local).map(m=>m.id)
+  }
   if (String(url).includes('/pmi/search')) {
     body.result = { count: 1, results: [{ id: 'domains/cost', title: '成本管理', summary: '摘要', category: 'domains', snippets: ['片段'] }], categories: [{ dir: 'domains', label: '十大知识领域', count: 8 }], total: 17 }
   }
