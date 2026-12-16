@@ -66,3 +66,33 @@ test('成果按轮次和已登记文件核验，内容变化或跨目录拒绝�
   proof.name='../outside'
   await assert.rejects(deliveryFile(root,e,0,hash))
 })
+
+const filterDesk=extract('deskRows','PendingDesk')
+test('御案先列急件，候旨遵守队列，筛选不改变原记录',()=>{
+  const rows=pending([make('f'),make('a',{status:'awaiting-approval',priority:2}),make('q',{status:'queued'}),make('r',{status:'queued',priority:2})],[],['q','r'])
+  assert.deepEqual(filterDesk(rows,{}).map(r=>r.id),['a','f','q','r'])
+  assert.deepEqual(filterDesk(rows,{urgent:true,filter:'待批阅'}).map(r=>r.id),['a'])
+  assert.deepEqual(filterDesk(rows,{filter:'需恢复'}).map(r=>r.id),['f'])
+  assert.equal(rows[0].id,'f')
+})
+test('检索同组旧编号只呈现命中项，阻塞工作包可按编号查找',()=>{
+  const rows=pending([make('old',{createdAt:1}),make('new',{createdAt:2})],[{id:'work',title:'复核',blocked:true,priority:'high'}])
+  assert.deepEqual(filterDesk(rows,{query:' OLD '})[0].items.map(e=>e.id),['old'])
+  assert.equal(filterDesk(rows,{filter:'需恢复',query:'work',urgent:true})[0].task.id,'work')
+  assert.equal(filterDesk(rows,{query:'未知'}).length,0)
+  assert.equal(rows[0].items.length,2)
+})
+test('史馆区分已签收和待签收，支持查复盘原文、风险应对与变更影响',()=>{
+  const history=new Function('signed',src.slice(src.indexOf('    function historyRows('),src.indexOf('    function HistoryDesk('))+';return historyRows')(extract('signed','Ceremony'))
+  const search=(q,k='全部')=>history({risks:[{response:'避雨'}],changes:[{impact:'改期'}]},[make('a',{status:'done'}),make('b',{status:'done',decision:{decision:'accept'}})],[{content:'封面',edictId:'b'}],q,k)
+  assert.deepEqual(search('模拟').map(x=>x.row.id),['b'])
+  assert.equal(search('封面','经验').length,1)
+  assert.equal(search('避雨','变更').length,0)
+  assert.equal(search('改期')[0].type,'变更')
+})
+test('待回奏直达当前工作包，不带出其他在办或跨项目工作包',()=>{
+  const t={id:'t',status:'working',projectId:'p',dispatch:{edictId:'e'}}
+  const e=make('e',{sourceTaskId:'t',status:'registered',projectId:'p'})
+  assert.deepEqual(pending([e],[t,{...t,id:'u'}]).map(r=>r.task),[t])
+  assert.equal(pending([e],[{...t,projectId:'other'}])[0].task,null)
+})
