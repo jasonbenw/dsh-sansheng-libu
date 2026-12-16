@@ -1245,8 +1245,9 @@ const SSLComponents = {
 }
 `
 
-    async function api(path, body) {
+    async function api(path, body, signal) {
       const init = body === undefined ? { method: 'GET' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+      if(signal)init.signal=signal
       if(path==='/libu/access')init.headers['x-sansheng-panel']='1'
       const response = await fetch(API + path, init)
       let payload = {}
@@ -2963,7 +2964,16 @@ const SSLComponents = {
       const activeDraft=React.useRef(null)
       React.useEffect(()=>()=>{activeDraft.current=null},[])
       activeDraft.current={brief,page,projectId,decree,selected}
-      const classifying=React.useRef(false)
+      const classifying=React.useRef(null)
+      const [waiting,setWaiting]=React.useState(false)
+      const cancelJudgment=()=>{
+        const controller=classifying.current
+        if(!controller||!waiting)return
+        controller.abort()
+        classifying.current=null
+        setBusy(false);setWaiting(false)
+        advise({brief,cancelled:true,reason:'未登记任务。已发出的模型请求仍可能消耗算力或产生费用。'})
+      }
       const classify=async()=>{
         if(busy||classifying.current||!brief.trim()||tooLong)return
         if(!judgeTarget||!chancellor.enabled){
@@ -2979,13 +2989,15 @@ const SSLComponents = {
         }catch{templates=builtInTemplates;warning='本机模板读取失败，本次仅用内置模板。'}
         const external=judgeTarget.provider!=='bionic'
         if(!window.confirm(warning+'丞相将调用 '+judgeTarget.provider+' / '+judgeTarget.id+' 一次，读取正文、模板名称和部门清单。'+(external?hostWarning:'仅占用本机算力。')+'需要交付时会登记待办，正式执行另行确认。继续？'))return
-        const current=()=>{const d=activeDraft.current;return d?.brief===brief&&d.selected===selected&&d.page===page&&d.projectId===projectId&&d.decree===decree}
-        classifying.current=true
+        const controller=new AbortController()
+        const current=()=>{const d=activeDraft.current;return !controller.signal.aborted&&d?.brief===brief&&d.selected===selected&&d.page===page&&d.projectId===projectId&&d.decree===decree}
+        classifying.current=controller;setWaiting(true)
         setBusy(true);advise(null)
         try{
           const res=await api('/libu/route',{automatic:true,brief,provider:judgeTarget.provider,model:judgeTarget.id,confirm:true,confirmHost:external,
-            templates:templates.map(t=>({name:t.name,departments:t.steps.map(s=>s.ministry)}))})
+            templates:templates.map(t=>({name:t.name,departments:t.steps.map(s=>s.ministry)}))},controller.signal)
           if(!current())return
+          setWaiting(false)
           if(res.route==='独立办差'){
             const template=res.template===0?{name:'丞相拟办',mode:res.mode,review:'逐项核对原旨、交付文件和未完成事项。',steps:res.ministries?.map(ministry=>({ministry,skills:state.config.roles[templateOffices[ministry]]?.skills||[]}))}:templates[res.template-1]
             if(!template||!template.steps?.length)throw Error('分工不完整，正文已保留，请重试。')
@@ -3000,7 +3012,7 @@ const SSLComponents = {
             advise({...res,brief})
           }
         }catch(error){if(current())advise({brief,reason:error.message||'未取得结果，请核对御案后再试。'})}
-        finally{classifying.current=false;setBusy(false)}
+        finally{if(classifying.current===controller){classifying.current=null;setBusy(false);setWaiting(false)}}
       }
       React.useEffect(()=>{if(decree){if(decree.draft){setBrief(decree.draft);setMode('standard');advise(null);setInvite([])}if(decree.clear){setBrief('');advise(null)}select(decree.id);setFilter('全部');if(decree.id)void load();else if(!decree.clear)window.requestAnimationFrame(()=>document.querySelector('.sh-compose .sh-scroll-sheet textarea')?.focus({preventScroll:true}))}},[decree])
       const [historyLimit,setHistoryLimit]=React.useState(5)
@@ -3152,6 +3164,9 @@ const SSLComponents = {
             void action('control',{edictId:item.id,state:'running',round:item.workspace,intervention,confirm:true,confirmHost:external},'已补充批示并继续')
         }else start(item,true,intervention,title+'。')
       }
+      const controls=item?.control==='stopped'?[]:item?.control==='paused'
+        ?[['running','继续'],['stopped','步骤结束后停止']]
+        :[['paused','步骤结束后暂停'],['stopped','步骤结束后停止']]
       const chosen=item?.mode||mode
       const flow=chosen==='express'?['直派','六部办差','门下复核','人工裁决']:['中书拟旨','门下审议',...(chosen==='grand'?['会商','批准方案']:[]),'六部办差','门下复核','人工裁决']
       flow.push('奏折入阁')
@@ -3206,6 +3221,8 @@ const SSLComponents = {
                     h('span',null,modeName[chosen]||'常朝'),
                     !!item.steps?.length&&h('span',null,'已完成 '+finishedSteps.length+' / '+item.steps.length+' 步'),
                     h('button',{className:'sh-btn',onClick:()=>go('pending')},'查看御案')),
+                  item.status==='queued'&&item.proposal?.steps?.length>0&&h('p',{className:'sh-delegation'},
+                    '承办 · '+item.proposal.steps.map(s=>offices[s.ministry]||s.name).join(' → ')+' → 门下复核'),
                   (requestStep||item.recheck?.issues?.length||item.decision?.note||recovery&&item.note)&&
                     h('div',{className:'sh-verdict'},
                       h('b',null,requestStep?'协办待裁决':item.decision?.note?'御批意见':item.recheck?.issues?.length?'复核意见':'办理说明'),
@@ -3228,8 +3245,8 @@ const SSLComponents = {
                   ),
                   item.control==='paused' && !item.waiting && h('strong',null,'已请求暂停，当前步骤结束后生效'),
                   (recovery||item.status==='queued'||item.status==='council')&&modelBar,
-                  item.mode==='grand'&&['queued','review','failed','interrupted','stopped'].includes(item.status)&&h('fieldset',{className:'sh-item'},
-                    h('legend',null,item.status==='queued'?'大朝会参议部门':'重新拟制时参议部门'),h('p',null,'工、户、刑三部必议。每增一部多一次模型调用。'),
+                  item.mode==='grand'&&['queued','review','failed','interrupted','stopped'].includes(item.status)&&h('details',{className:'sh-fold sh-invite'},
+                    h('summary',null,(item.status==='queued'?'调整参议部门':'重新拟制时调整参议部门')+(invite.length?' · 已增选 '+invite.length+' 部':'')),h('p',null,'工、户、刑三部必议。每增一部多一次模型调用。'),
                     ['personnel','rites','war'].map(k=>h('label',{key:k},h('input',{type:'checkbox',checked:invite.includes(k),disabled:busy,onChange:e=>setInvite(e.target.checked?[...invite,k]:invite.filter(v=>v!==k))}),offices[k]))),
                   item.interventions?.length>0&&h('details',null,h('summary',null,'历次批示 · '+item.interventions.length),
                     item.interventions.map((v,i)=>h('p',{key:i},'第'+v.seq+'步 · '+({repair:'定向整改',consult:'批准协办',decline:'不予协办',guide:'补充批示'})[v.kind]+' · '+v.note+(v.redo?' · 重办步骤 '+v.redo.join('、'):'')))),
@@ -3247,19 +3264,24 @@ const SSLComponents = {
                   recovery&&!requestStep&&!canRepair&&h('section',{className:'sh-item','aria-label':'恢复办理'},
                     h('strong',null,'恢复办理'),
                     h('p',null,resumable?'续办前核验 '+finishedSteps.length+' 份成果，文件缺失或变动将停止。'+(remainingSteps.length?'待办 '+remainingSteps.length+' 项，前序办妥后再交接。':'仅重试门下复核，不重办六部。'):'请核对退回意见或失败原因，修改后重新办理。'),
+                    remainingSteps.length>0&&h('details',{className:'sh-fold'},h('summary',null,'待办步骤与批示'),
                     resumable&&remainingSteps.map(s=>h('button',{key:'guide'+s.seq,className:'sh-btn',disabled:busy||!model,onClick:()=>intervene('guide',s)},'补充批示并续办 · 第'+s.seq+'步')),
-                    remainingSteps.map(s=>h('p',{key:s.seq},s.seq+' · '+offices[s.ministry]+' · '+s.title+' · '+(s.summary||'尚未办妥')))),
+                    remainingSteps.map(s=>h('p',{key:s.seq},s.seq+' · '+offices[s.ministry]+' · '+s.title+' · '+(s.summary||'尚未办妥'))))),
                   item.workspace && h('details',null,h('summary',null,'本轮工作目录'),h('p',null,item.workspace)),
                   h('div',{className:'sh-sample-actions',style:{flexWrap:'wrap'}},
-                    ['queued','review','failed','interrupted','stopped'].includes(item.status) && h('button',{className:'sh-btn primary',disabled:busy||!model,onClick:()=>start(item)},item.status==='queued'?'确认执行':'新建隔离目录重试'),
-                    resumable && !requestStep && remainingSteps.length>0 && h('button',{className:'sh-btn',disabled:busy||!model,onClick:()=>start(item,true)},'保留已完成步骤继续'),
-                    item.status==='done'&&h('label',null,'复盘分类 ',h('select',{className:'sh-select',value:category,onChange:e=>setCategory(e.target.value)},['任务','项目','用户','组织','专业知识'].map(v=>h('option',{key:v,value:v},v)))),
-                    item.status==='done' && h('button',{className:'sh-btn',onClick:()=>{
+                    item.status==='queued'&&h('button',{className:'sh-btn primary',disabled:busy||!model,onClick:()=>start(item)},'确认执行'),
+                    recovery&&!resumable&&!canRepair&&!requestStep&&h('button',{className:'sh-btn primary',disabled:busy||!model,onClick:()=>start(item)},'重新办理'),
+                    resumable && !requestStep && remainingSteps.length>0 && h('button',{className:'sh-btn primary',disabled:busy||!model,onClick:()=>start(item,true)},'继续办理'),
+                    item.status==='done'&&h('details',{className:'sh-fold'},h('summary',null,'记录复盘'),h('label',null,'复盘分类 ',h('select',{className:'sh-select',value:category,onChange:e=>setCategory(e.target.value)},['任务','项目','用户','组织','专业知识'].map(v=>h('option',{key:v,value:v},v)))),
+                    h('button',{className:'sh-btn',onClick:()=>{
                       const content=window.prompt('确认后将按“'+category+'”分类保存 90 天，仅用于原项目或独立任务范围。请删除敏感信息。','目标：'+item.brief.slice(0,60)+'；返工 '+(item.attemptCount||0)+' 次。下次建议：')
                       if(content?.trim()) action('lesson',{edictId:item.id,category,content,confirm:true},'已存入史馆')
-                    }},'确认复盘'),
-                    item.status==='running' && ['paused','running','stopped'].map((v,i)=>h('button',{className:'sh-btn',key:v,onClick:()=>action('control',{edictId:item.id,state:v},'指令已登记')},['步骤结束后暂停','继续','步骤结束后停止'][i])),
-                    resumable && remainingSteps.length===0 && h('button',{className:'sh-btn',disabled:busy||!model,onClick:()=>start(item,true)},'仅重试复核'),
+                    }},'确认复盘')),
+                    item.status==='running' && controls.map(([state,label])=>h('button',{className:'sh-btn',key:state,onClick:()=>action('control',{edictId:item.id,state},'指令已登记')},label)),
+                    resumable && !requestStep && remainingSteps.length===0 && h('button',{className:'sh-btn primary',disabled:busy||!model,onClick:()=>start(item,true)},'仅重试复核'),
+                    recovery&&(resumable||canRepair||requestStep)&&h('details',{className:'sh-fold sh-restart'},
+                      h('summary',null,'其他处理方式'),h('p',null,'从头办理会新建隔离目录，不沿用已完成的步骤。'),
+                      h('button',{className:'sh-btn',disabled:busy||!model,onClick:()=>start(item)},'从头办理')),
                     item.status==='council' && h('button',{className:'sh-btn primary',disabled:busy||!model,onClick:()=>start(item,true)},'批准方案并继续'),
                     ['council','awaiting-approval'].includes(item.status) && h('button',{className:'sh-btn',disabled:busy,onClick:()=>decide(item,'reject')},'退回整改'),
                     item.status==='awaiting-approval' && !item.sourceTaskId && h('button',{className:'sh-btn',disabled:busy,onClick:()=>decide(item,'accept')},'人工签收'),
@@ -3275,11 +3297,12 @@ const SSLComponents = {
             h('div',{className:'sh-epilogue'},h('b',null,'钦此'),
               h('button',{type:'button',disabled:busy||!brief.trim()||tooLong,title:'请丞相判断并分派',onClick:classify},'下旨')))),
           h('div',{className:'sh-draft-note'},
-            h('small',{id:'sh-decree-help'},busy?'丞相正在办理…':'回车换列，丞相自动分派。'),
+            h('small',{id:'sh-decree-help',role:'status'},waiting?'丞相正在判断…':busy?'正在办理…':'回车换列，丞相自动分派。'),
+            waiting&&h('button',{type:'button',className:'sh-btn',onClick:cancelJudgment},'取消等待'),
             h('small',{'data-over':tooLong},brief.trim().length+' / 8000 字')),
           tooLong&&h('p',{role:'alert'},'圣意最多 8000 字，请缩短后再提交。'),
           decision&&h('section',{className:'sh-verdict',role:'status'},
-            h('b',null,decision.answer?'丞相回奏':decision.route==='项目治理'?'请核对项目归属':'请补充或核对'),
+            h('b',null,decision.answer?'丞相回奏':decision.cancelled?'已取消':decision.route==='项目治理'?'请核对项目归属':'请补充或核对'),
             h('p',{style:{whiteSpace:'pre-wrap'}},decision.answer||decision.reason),
             decision.route==='项目治理'&&h('div',{className:'sh-actions'},
               projectId&&h('select',{'aria-label':'归属项目',value:projectId,onChange:e=>setProjectId(e.target.value)},state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title))),
