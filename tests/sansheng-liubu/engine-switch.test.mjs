@@ -200,6 +200,14 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   await click(button('测试任务'))
   assert.equal(container.querySelectorAll('.sh-drawer .mn-roll').length,2)
   assert.match(container.querySelector('.sh-drawer .mn-script').textContent,/模拟办理/)
+  const drawer=container.querySelector('.sh-drawer')
+  await click(button('横排阅读'))
+  assert.equal(drawer.querySelector('.mn-fold').dataset.horizontal,'true')
+  await click(button('上一卷'))
+  assert.ok(drawer.querySelector('.mn-tools').textContent.includes('1 / 2'))
+  await click(button('下一卷'))
+  assert.ok(drawer.querySelector('.mn-tools').textContent.includes('2 / 2'))
+  await click(button('恢复竖排'))
   await click(container.querySelector('.sh-drawer .mn-original .mn-spine'))
   assert.match(container.querySelector('.sh-drawer [aria-label="原旨正文"]').value,/测试任务/)
   await click(container.querySelector('.sh-drawer [aria-label="关闭"]'))
@@ -279,6 +287,11 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.equal(container.querySelector('.sh-tabs [aria-current]').textContent,'旨意看板')
   await click(button('官员配置'))
   const editor=container.querySelector('[aria-label="选择自定义技能"]').closest('details')
+  assert.equal(container.querySelectorAll('.sh-role').length,10)
+  assert.equal(container.querySelectorAll('.sh-role-detail').length,0)
+  assert.equal(container.querySelector('.sh-roster-section').open,false)
+  assert.ok(container.querySelector('[aria-label="查找官员"]'))
+  editor.closest('.sh-roster-section').open=true
   editor.open=true
   const inputs=editor.querySelectorAll('input,textarea')
   const input=async(el,value)=>act(async()=>{
