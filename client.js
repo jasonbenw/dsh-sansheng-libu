@@ -1151,6 +1151,26 @@ const SSLComponents = {
   [data-sansheng] .sh-roster-section input[type=file]{max-width:100%}
 }
 
+[data-sansheng][data-theme=qianqing] .sh-register .sh-btn.primary{background:#90291f;color:#fff}
+[data-sansheng][data-theme=edict] .sh-register h2{color:#efa2c3}
+[data-sansheng][data-theme=edict] .sh-register .sh-btn:not(.primary){background:#21283c;color:#dbe3f7}
+[data-sansheng] .sh-register{margin-top:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
+[data-sansheng] .sh-register :is(h2,p,.sh-slip){margin:0}
+[data-sansheng] .sh-register .sh-item{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px}
+[data-sansheng] .sh-register .sh-input{flex:1 1 260px;min-width:0}
+[data-sansheng] .sh-register :is(.sh-btn,.sh-input){min-height:40px;padding:8px 12px}
+[data-sansheng] .sh-register .sh-slip{display:grid;gap:4px;padding:12px;color:var(--qc-ink);line-height:1.6}
+[data-sansheng] .sh-register .sh-slip b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+[data-sansheng] .sh-register small{color:var(--qc-ink-2);font-size:13px}
+[data-sansheng] .sh-register summary{cursor:pointer;padding:8px 0}
+[data-sansheng] .sh-register :focus-visible{outline:2px solid var(--qc-ink);outline-offset:2px}
+[data-sansheng] .sh-register .sh-urgent{color:#90291f}
+[data-sansheng][data-theme=edict] .sh-register .sh-urgent{color:#ffabc5}
+[data-sansheng] .sh-register .sh-input::placeholder{opacity:1;color:var(--qc-ink-2)}
+@media(max-width:620px){
+  [data-sansheng] .sh-register .sh-input{flex-basis:100%}
+  [data-sansheng] .sh-register :is(.sh-btn,.sh-input){min-height:44px}
+}
 /* ---------- 响应式 ---------- */
 @media(max-width:900px){[data-sansheng] .sh-kb-layout{grid-template-columns:1fr}}
 @media(max-width:1050px){[data-sansheng] .sh-grid{grid-template-columns:1fr}[data-sansheng] .sh-board{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}}
@@ -1557,9 +1577,9 @@ const SSLComponents = {
       )
     }
 
-    function PmiPage({ knowledge, notify }) {
+    function PmiPage({ initial='',knowledge, notify }) {
       const legacy = Array.isArray(knowledge) ? knowledge : []
-      const [query, setQuery] = React.useState('')
+      const [query, setQuery] = React.useState(initial)
       const [category, setCategory] = React.useState('')
       const [results, setResults] = React.useState(null)
       const [categories, setCategories] = React.useState([])
@@ -1577,7 +1597,7 @@ const SSLComponents = {
         } finally { setBusy(false) }
       }
 
-      React.useEffect(() => { void search('', '') }, [])
+      React.useEffect(() => { void search(initial, '') }, [])
 
       const open = async entryId => {
         setBusy(true)
@@ -2559,7 +2579,7 @@ const SSLComponents = {
     }
     function pendingRows(edicts,tasks,order=[]) {
       const groups=new Map(),seen=new Set()
-      const taskMap=new Map(tasks.filter(t=>t.status!=='done'&&(t.status==='review'||t.blocked)).map(t=>[t.id,t]))
+      const taskMap=new Map(tasks.filter(t=>t.status!=='done').map(t=>[t.id,t]))
       for(const e of [...edicts].sort((a,b)=>b.createdAt-a.createdAt)){
         if(seen.has(e.id)||!['review','failed','awaiting-approval','interrupted','council','stopped','queued','registered','acceptance'].includes(e.status))continue
         seen.add(e.id)
@@ -2572,7 +2592,7 @@ const SSLComponents = {
         if(!groups.has(key))groups.set(key,{id:e.id,task:linked?t:null,items:[],queued:e.status==='queued'})
         groups.get(key).items.push(e)
       }
-      const rows=[...groups.values(),...[...taskMap.values()].map(task=>({id:task.id,task,items:[]}))]
+      const rows=[...groups.values(),...[...taskMap.values()].filter(t=>t.status==='review'||t.blocked).map(task=>({id:task.id,task,items:[]}))]
       const ranks=new Map(order.map((id,i)=>[id,i]))
       return rows.sort((a,b)=>Number(!!a.queued)-Number(!!b.queued)||(a.queued?(ranks.get(a.id)??Infinity)-(ranks.get(b.id)??Infinity):0))
     }
@@ -2635,29 +2655,90 @@ const SSLComponents = {
           h('p',null,'真实接入请到使馆按调用方授权。正式查询使用 src/mcp.mjs，由可信启动器配置数据目录和调用方标识。代拟需单独授权。')))
     }
 
-    function PendingDesk({rows,open,setOpenTask,status}){
-      const [filter,pick]=React.useState('全部')
-      const [query,search]=React.useState('')
-      const [limit,more]=React.useState(20)
-      const shown=rows.filter(r=>(filter==='全部'||(filter==='候旨'?r.queued:!r.queued))&&
-        [r.task?.title,...r.items.flatMap(e=>[e.brief,e.id])].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
-      const entry=e=>h('button',{className:'sh-slip',key:e.id,onClick:()=>open(e.id)},
-        h('b',null,e.brief||e.id),h('small',null,status(e)+' · '+(e.autonomous?'自主编排':'常规编排')+' · '+new Date(e.createdAt).toLocaleString()+' · '+e.id))
-      return h('section',{className:'sh-panel','aria-label':'御案待办'},
-        h('h2',null,'御案 · 待办'),h('p',null,'当前项目和独立办差。相同的失败或候旨记录默认显示最新一条，展开可查看原记录。'),
-        h('div',{className:'sh-actions',style:{flexWrap:'wrap'}},['全部','待处理','候旨'].map(k=>
-          h('button',{key:k,className:'sh-btn'+(k===filter?' primary':''),onClick:()=>{pick(k);more(20)}},k+' '+rows.filter(r=>k==='全部'||(k==='候旨'?r.queued:!r.queued)).length)),
-          h('input',{className:'sh-input','aria-label':'搜索待办',placeholder:'按正文或奏折编号搜索',value:query,onChange:e=>{search(e.target.value);more(20)}})),
-        query.trim()&&h('p',{role:'status'},'找到 '+shown.length+' 项'),
-        !shown.length&&h('p',null,'暂无匹配的待办。'),
-        shown.slice(0,limit).map(({id,items,task})=>h('article',{key:id,className:'sh-item',style:{marginTop:10}},
-          items.length>0&&entry(items[0]),
-          task&&h('button',{className:'sh-slip',onClick:()=>setOpenTask(task)},(task.blocked?'解除阻塞':'项目待核')+' · '+task.title),
-          items.length>1&&h('details',null,h('summary',null,'同类记录共 '+items.length+' 条 · 核对各次编排设置'),items.slice(1).map(entry)))),
-        shown.length>limit&&h('button',{className:'sh-btn',onClick:()=>more(limit+20)},'再显示 20 项'))
+    function deskRows(rows,{query='',filter='全部',urgent=false}){
+      const q=query.trim().toLowerCase()
+      const matches=(...parts)=>parts.join(' ').toLowerCase().includes(q)
+      return rows.flatMap(row=>{
+        const {task,items}=row
+        const exact=q&&items.find(e=>e.id.toLowerCase()===q)
+        const found=exact?[exact]:matches(task?.title,task?.id)?items:items.filter(e=>matches(e.brief,e.id))
+        if(!found.length&&(!task||!matches(task.title,task.id)))return []
+        const e=found[0]
+        const high=task?.priority==='high'||e?.priority===2
+        const recovery=!!task?.blocked||['failed','interrupted','stopped','review'].includes(e?.status)
+        const review=task?.status==='review'||['council','awaiting-approval','acceptance','registered'].includes(e?.status)||e?.steps?.some(s=>s.assist?.status==='pending')
+        if((urgent&&!high)||!({'全部':true,'候旨':row.queued,'待处理':!row.queued,'待批阅':review,'需恢复':recovery})[filter])return []
+        return [{...row,items:found,high}]
+      }).sort((a,b)=>Number(!!a.queued)-Number(!!b.queued)||(a.queued?0:Number(b.high)-Number(a.high)))
     }
 
-    function OrchestrationView({ state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
+    function PendingDesk({rows,open,setOpenTask,status,view,update}){
+      const {filter='全部',query='',limit=20,urgent=false}=view
+      const change=patch=>update({...view,limit:20,...patch})
+      const shown=deskRows(rows,view)
+      const hint=e=>e.steps?.some(s=>s.assist?.status==='pending')?'核对协办申请':
+        ({review:'核对退回意见与整改范围',failed:'查看失败原因与可续办步骤',interrupted:'检查已有成果后续办',stopped:'核对停止原因后决定是否重办',
+          council:'审阅会商方案',queued:'核对模型与费用后执行',registered:'回工作包提交验收',acceptance:'回工作包验收','awaiting-approval':e.sourceTaskId?'核对交付物并登记到工作包':'检查成果后签收或退回'})[e.status]
+      const entry=e=>h('button',{className:'sh-slip',key:e.id,onClick:()=>open(e.id)},
+        h('b',null,e.brief||e.id),h('span',null,status(e)+' · '+hint(e)),
+        h('small',null,(e.autonomous?'自主编排':'常规编排')+' · '+(e.createdAt?new Date(e.createdAt).toLocaleString():'日期待核实')+' · '+e.id))
+      return h('section',{className:'sh-panel sh-register','aria-label':'御案待办'},
+        h('h2',null,'御案 · 待办'),
+        h('p',null,'先列待处理急件，候旨保留排队顺序。查看详情后逐件批阅，筛选不会执行任务。'),
+        h('div',{className:'sh-actions'},['全部','待处理','待批阅','需恢复','候旨'].map(k=>
+          h('button',{key:k,className:'sh-btn'+(k===filter?' primary':''),'aria-pressed':k===filter,onClick:()=>change({filter:k})},k+' '+deskRows(rows,{query,urgent,filter:k}).length))),
+        h('div',{className:'sh-actions'},
+          h('input',{className:'sh-input','aria-label':'搜索待办',placeholder:'按正文、工作包或编号搜索',value:query,onChange:e=>change({query:e.target.value})}),
+          h('label',null,h('input',{type:'checkbox',checked:urgent,onChange:e=>change({urgent:e.target.checked})}),' 只看急件'),
+          h('button',{className:'sh-btn',onClick:()=>update({})},'重置筛选')),
+        h('small',{role:'status'},shown.length?'找到 '+shown.length+' 项 · 同类记录可展开，操作只针对所选编号':rows.length?'暂无匹配的待办。请调整筛选条件。':'当前项目与独立办差暂无待办。'),
+        shown.slice(0,limit).map(({id,items,task,high})=>h('article',{key:id,className:'sh-item'},
+          high&&h('strong',{className:'sh-urgent'},'急件'),
+          items.length>0&&entry(items[0]),
+          task&&h('button',{className:'sh-slip',onClick:()=>setOpenTask(task)},(task.blocked?'核对阻塞原因':task.status==='review'?'项目待核':items[0]?.status==='registered'?'回工作包提交验收':'查看原工作包')+' · '+task.title),
+          items.length>1&&h('details',null,h('summary',null,'同类记录共 '+items.length+' 条 · 核对各次编排设置'),items.slice(1).map(entry)))),
+        shown.length>limit&&h('button',{className:'sh-btn',onClick:()=>change({limit:limit+20})},'再显示 20 项'))
+    }
+
+    function historyRows(project,edicts,lessons,query,kind){
+      const q=query.trim().toLowerCase()
+      const fields=(type,rows,parts)=>rows.map(row=>({type,row,text:parts(row).join(' ')}))
+      return [
+        ...fields('经验',lessons.filter(l=>l.edictId),l=>[l.title,l.content,l.category,l.edictId]),
+        ...fields('奏折',edicts.filter(signed),e=>[e.brief,e.id,e.decision?.note]),
+        ...fields('风险',project?.risks||[],r=>[r.title,r.response,r.id]),
+        ...fields('变更',project?.changes||[],c=>[c.title,c.reason,c.impact,c.id])
+      ].filter(x=>(kind==='全部'||kind===x.type)&&x.text.toLowerCase().includes(q))
+    }
+
+    function HistoryDesk({project,edicts,lessons,open,go,quote,withdraw,lookup,view,update}){
+      const {query='',kind='全部',limit=20}=view
+      const rows=historyRows(project,edicts,lessons,query,kind)
+      return h('section',{className:'sh-panel sh-register','aria-label':'史馆检索'},
+        h('h2',null,'史馆 · 已确认经验（'+lessons.filter(l=>l.edictId).length+'）与卷宗'),
+        h('p',null,'查阅当前项目与独立办差。经验仅在主动引用后填入草稿。'),
+        h('div',{className:'sh-actions'},
+          h('input',{className:'sh-input','aria-label':'搜索史馆',placeholder:'搜索标题、复盘内容、分类或编号',value:query,onChange:e=>update({kind,query:e.target.value})}),
+          h('button',{className:'sh-btn',onClick:()=>lookup(query.trim())},'转查 PMI 知识库'),
+          h('button',{className:'sh-btn',onClick:()=>update({})},'重置筛选')),
+        h('div',{className:'sh-actions'},['全部','经验','奏折','风险','变更'].map(k=>h('button',{key:k,className:'sh-btn'+(kind===k?' primary':''),'aria-pressed':kind===k,onClick:()=>update({query,kind:k})},k))),
+        h('small',{role:'status'},rows.length?'找到 '+rows.length+' 条':'暂无匹配记录。签收后可在奏折详情中确认复盘。'),
+        rows.slice(0,limit).map(({type,row:r})=>h('article',{key:type+r.id,className:'sh-item'},
+          h('strong',null,type+' · '+(r.title||r.brief||r.id)),
+          type==='经验'?h(React.Fragment,null,
+            h('p',{className:'sh-pre'},r.content),
+            h('small',null,[r.category,r.projectId?'本项目':'独立任务',r.edictId,new Date(r.createdAt).toLocaleDateString(),r.expires?new Date(r.expires).toLocaleDateString()+' 到期':'长期'].join(' · ')),
+            h('div',{className:'sh-actions'},
+              edicts.some(e=>e.id===r.edictId)&&h('button',{className:'sh-btn',onClick:()=>open(r.edictId)},'查看原奏折'),
+              h('button',{className:'sh-btn',onClick:()=>quote(r)},'引用到草稿'),
+              h('button',{className:'sh-btn',onClick:()=>withdraw(r)},'撤回'))):
+          type==='奏折'?h('button',{className:'sh-slip',onClick:()=>open(r.id)},'查看已签收奏折 · '+r.id):
+          h(React.Fragment,null,h('p',null,type==='风险'?r.response||'尚无应对':[r.reason,r.impact].filter(Boolean).join(' · ')),
+            h('button',{className:'sh-btn',onClick:()=>go('risk')},'查看风险与变更')))),
+        rows.length>limit&&h('button',{className:'sh-btn',onClick:()=>update({...view,limit:limit+20})},'再显示 20 条'))
+    }
+
+    function OrchestrationView({ lookup,state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
       const [busy, setBusy] = React.useState(false)
       const [edicts, setEdicts] = React.useState([])
       const [treasury, setTreasury] = React.useState(null)
@@ -2681,6 +2762,10 @@ const SSLComponents = {
       const [brief,setBrief] = React.useState('')
       const [mode,setMode] = React.useState('standard')
       const [limit,setLimit] = React.useState(24)
+      const [desk,setDesk]=React.useState({})
+      const [history,setHistory]=React.useState({})
+      const [loadedProject,markLoaded]=React.useState(null)
+      React.useEffect(()=>{setDesk({});setHistory({})},[projectId])
       const [lessons,setLessons] = React.useState([])
       const [category,setCategory] = React.useState('任务')
       const [filter,setFilter] = React.useState('全部')
@@ -2740,8 +2825,8 @@ const SSLComponents = {
           const [a,b,c,d,e,f,g] = await Promise.all([api('/libu/edicts?projectId='+encodeURIComponent(projectId||'')),api('/libu/treasury'),api('/libu/catalog'),api('/libu/samples'),api('/libu/execution'),api('/libu/lessons?projectId='+encodeURIComponent(projectId||'')),api('/libu/lessons')])
           if(seq!==loadSerial.current)return
           if (![a.edicts,c.catalog,d.samples,e.models].every(Array.isArray)) throw new Error('返回数据不完整')
-          setLessons(projectId?[...f.lessons,...g.lessons]:g.lessons)
-          setOrder(a.queue||[]);setStats(a.performance||[]);setEdicts(a.edicts); setTreasury(b); setCatalog(c.catalog); setSamples(d.samples); setExecution(e)
+          markLoaded(projectId);setLessons(projectId?[...f.lessons,...g.lessons]:g.lessons)
+          setOrder(a.queue||[]);setStats(a.performance||[]);setEdicts(a.edicts.filter(x=>!x.sourceTaskId||(projectId&&x.projectId===projectId))); setTreasury(b); setCatalog(c.catalog); setSamples(d.samples); setExecution(e)
           setModel(old=>old||e.models[0]||'')
           setChannel(old=>old??(e.hostModels?.length?pair(e.hostModels[0]):''))
           setFailure('')
@@ -2774,7 +2859,7 @@ const SSLComponents = {
         } catch(error) { notify(error.message,true) }
         finally { setBusy(false); await load() }
       }
-      if (loading) return h('div',{role:'status'},'正在读取编排数据…')
+      if (loading||(!failure&&loadedProject!==projectId)) return h('div',{role:'status'},'正在读取编排数据…')
       if (failure) return h('div',{className:'sh-panel',role:'alert'},'加载失败 · '+failure,h('button',{className:'sh-btn',onClick:load},'重试'))
       const start=(item,resume=false,intervention,summary='')=>{
         if(channel?!host:((!useRoles&&!execution.models.includes(model))||(reviewModel&&!execution.models.includes(reviewModel))))return notify('所选模型已不可用，请重新选择',true)
@@ -2892,7 +2977,7 @@ const SSLComponents = {
               h('button',{key:e.id,className:'sh-slip',onClick:()=>open(e.id)},
                 h('b',null,e.brief),h('small',null,'已签收 · '+(e.decision.at?new Date(e.decision.at).toLocaleString():'日期待核实')+' · '+docket(e).length+' 份处理卷')))
             :h('p',null,'尚无已签收的独立奏折。')),
-        page==='pending'&&h(PendingDesk,{key:projectId,rows:pendingRows(edicts,projectTasks,order),open,setOpenTask,status}),
+        page==='pending'&&h(PendingDesk,{view:desk,update:setDesk,key:projectId,rows:pendingRows(edicts,projectTasks,order),open,setOpenTask,status}),
         page==='成效与国库'&&h('div', { className: 'sh-metrics' },
           h(StatCard, { label: '在朝', value: running.length, variant: running.length ? 'warn' : '' }),
           h(StatCard, { label: '累计 Token', value: totals.input ? `${Math.round((totals.input + totals.output) / 1000)}K` : '—' }),
@@ -2958,6 +3043,7 @@ const SSLComponents = {
                   h('div',{className:'sh-sample-actions',style:{flexWrap:'wrap'}},
                     ['queued','review','failed','interrupted','stopped'].includes(item.status) && h('button',{className:'sh-btn primary',disabled:busy||!model,onClick:()=>start(item)},item.status==='queued'?'确认执行':'新建隔离目录重试'),
                     resumable && !requestStep && remainingSteps.length>0 && h('button',{className:'sh-btn',disabled:busy||!model,onClick:()=>start(item,true)},'保留已完成步骤继续'),
+                    item.status==='done'&&h('label',null,'复盘分类 ',h('select',{className:'sh-select',value:category,onChange:e=>setCategory(e.target.value)},['任务','项目','用户','组织','专业知识'].map(v=>h('option',{key:v,value:v},v)))),
                     item.status==='done' && h('button',{className:'sh-btn',onClick:()=>{
                       const content=window.prompt('确认后将按“'+category+'”分类保存 90 天，仅用于原项目或独立任务范围。请删除敏感信息。','目标：'+item.brief.slice(0,60)+'；返工 '+(item.attemptCount||0)+' 次。下次建议：')
                       if(content?.trim()) action('lesson',{edictId:item.id,category,content,confirm:true},'已存入史馆')
@@ -3067,14 +3153,9 @@ const SSLComponents = {
           profiles.length===0 && h('p',null,'当前无可用模型'),
           profiles.map(p=>h('div',{key:p.name,className:'sh-item'},h('b',null,p.name),h('p',null,'样本 '+p.n+' · 签收 '+p.signed+' · 未重试即签收 '+p.first+' · 返工 '+p.retried+' · 平均执行 '+(p.seconds===null?'暂无':p.seconds+' 秒')))),
           h('div',{className:'sh-muted'},'国库 · 全部项目累计 '+(totals.calls||0)+' 次调用')),
-        page==='史馆'&&h('section',{className:'sh-panel'},h('h2',null,'史馆 · 已确认经验（'+lessons.length+'）'),
-          h('p',null,'签收后可确认复盘。项目经验仅供本项目查看，独立任务经验单独标识，不自动发送给模型。'),
-          h('label',null,'复盘分类 ',h('select',{value:category,onChange:e=>setCategory(e.target.value)},['任务','项目','用户','组织','专业知识'].map(v=>h('option',{key:v,value:v},v)))),
-          lessons.filter(l=>l.edictId).map(l=>h('div',{className:'sh-item',key:l.id},
-            h('b',null,l.category+' · '+(l.projectId?'本项目':'独立任务')+' · '+l.title),
-            h('p',{className:'sh-pre'},l.content),h('small',null,l.edictId+' · '+new Date(l.createdAt).toLocaleDateString()+' · '+(l.expires?new Date(l.expires).toLocaleDateString()+' 到期':'长期')),
-            h('button',{className:'sh-btn',onClick:()=>{open('');setBrief(v=>v+'\n参考经验（'+l.edictId+'）'+l.content)}},'引用到草稿'),
-            h('button',{className:'sh-btn',onClick:()=>{if(window.confirm('撤回后不再展示，原记录仍保留。确认撤回？')) action('withdraw',{id:l.id,confirm:true},'已撤回')}},'撤回')))),
+        page==='史馆'&&h(HistoryDesk,{view:history,update:setHistory,project:state.projects.find(p=>p.id===projectId),edicts,lessons,open,go,lookup,
+          quote:l=>{open('');setBrief(v=>v+'\n参考经验（'+l.edictId+'）'+l.content)},
+          withdraw:l=>{if(window.confirm('撤回后不再展示，原记录仍保留。确认撤回？'))action('withdraw',{id:l.id,confirm:true},'已撤回')}}),
 
         page==='值房'&&h('section',{className:'sh-panel'},
           h('h2',null,'值房 · 当值名册'),
@@ -3196,7 +3277,9 @@ const SSLComponents = {
             h('button',{className:'sh-btn',onClick:()=>go('roles')},'前往官职配置'))),
         h('div',{className:'sh-panel'},h('h2',null,'三 · 模拟传旨'),h('p',null,'点击预演，观察各部接旨、办理、复核与模拟签收。此处不会调用模型或写入台账。'),
           h(Messenger,{target:'独立办差',mode:'standard',brief:'模拟书展，请六部会同拟定通知。'},h(OriginalSheet,{text:'模拟书展，请六部会同拟定通知。'}))),
-        h('div',{className:'sh-actions'},h('button',{className:'sh-btn primary',onClick:()=>go('朝堂')},'进入朝堂'),h('button',{className:'sh-btn',onClick:()=>go('envoys')},'管理外部接入')))
+        h('div',{className:'sh-actions'},h('button',{className:'sh-btn primary',onClick:()=>go('朝堂')},'进入朝堂'),
+          h('button',{className:'sh-btn',onClick:()=>go('pending')},'御案查待办'),
+          h('button',{className:'sh-btn',onClick:()=>go('史馆')},'史馆查卷宗'),h('button',{className:'sh-btn',onClick:()=>go('envoys')},'管理外部接入')))
     }
 
     function AppPage() {
@@ -3208,7 +3291,9 @@ const SSLComponents = {
       const [offices,setOffices]=React.useState([])
       const [models, setModels] = React.useState([])
       const [skills, setSkills] = React.useState([])
+      const [pmiQuery,setPmiQuery]=React.useState('')
       const [tab,setTab]=React.useState('朝堂')
+      React.useEffect(()=>{if(tab!=='pmi')setPmiQuery('')},[tab])
       const desk=React.useRef(null)
       const [decree,setDecree]=React.useState(null)
       React.useLayoutEffect(()=>{if(desk.current)desk.current.scrollTop=0},[tab,decree])
@@ -3293,7 +3378,7 @@ const SSLComponents = {
       const sections={
         '值房':[['值房','当值名册'],['guide','初入朝堂'],['envoys','使馆 · 智能体接入'],['群臣市场','群臣市场']],
         board:[['board','工作包'],['projects','项目章程']],
-        '史馆':[['史馆','经验复盘'],['risk','风险与变更'],['pmi','PMI 知识库'],['成效与国库','成效与国库']]
+        '史馆':[['史馆','卷宗与复盘'],['risk','风险与变更'],['pmi','PMI 知识库'],['成效与国库','成效与国库']]
       }
       const parent=Object.keys(sections).find(k=>sections[k].some(([id])=>id===tab))||tab
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
@@ -3312,7 +3397,7 @@ const SSLComponents = {
             sections[parent].map(([id,label])=>h('button',{key:id,className:'sh-btn'+(tab===id?' primary':''),'aria-current':tab===id?'page':undefined,onClick:()=>setTab(id)},label)),
             ['risk','史馆'].includes(tab)&&state.projects.length>0&&h('select',{'aria-label':'史馆项目',className:'sh-select',value:projectId,onChange:e=>setProjectId(e.target.value)},
               state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title)))),
-          h('div',{hidden:!court},h(OrchestrationView,{projectId:project?.id,state,notify,onReload:reload,page:tab,go:setTab,decree,setChatOpen,setProjectId,setModal,setOpenTask})),
+          h('div',{hidden:!court},h(OrchestrationView,{lookup:q=>{setPmiQuery(q);setTab('pmi')},projectId:project?.id,state,notify,onReload:reload,page:tab,go:setTab,decree,setChatOpen,setProjectId,setModal,setOpenTask})),
           tab==='board'&&!project&&h(Empty,{text:'请先建立项目章程。',action:'新建项目',onAction:()=>setModal({type:'project'})}),
           h('div', { id: 'sh-panel-host' },
           tab === 'board' ? Board : null,
@@ -3322,7 +3407,7 @@ const SSLComponents = {
             h('h2',null,'项目工作包 · 已验收'),Memorials.props.children.length?Memorials:h('p',null,'尚无已验收的工作包。')),
           tab==='envoys'&&h(Envoys,{go:setTab,notify,importDraft:draft=>{setDecree({id:'',draft});setTab('朝堂');notify('已填入外部代拟稿，请核对正文、路线与模型')}}),
           tab==='guide'&&h(Guide,{go:setTab,models,skills}),
-          tab === 'pmi' ? h(PmiPage, { knowledge: pmi, notify }) : null,
+          tab === 'pmi' ? h(PmiPage, { initial:pmiQuery, knowledge: pmi, notify }) : null,
           tab === 'roles' ? h(RoleSettings, { state, offices, models, skills, notify, refresh:async()=>{
             const [m,s]=await Promise.all([api('/models'),api('/skills')])
             setModels(m.models);setSkills(s.skills)
