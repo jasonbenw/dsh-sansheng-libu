@@ -563,6 +563,8 @@ test('追问必须确认，超过上限或缺少上轮答复时不发送',async(
   let calls=0
   h.ctx.get=k=>k==='llm'?{models:[{provider:'bionic',model:'测试'}],async *stream(){calls++}}:old(k)
   apply(h.ctx)
+  // 路由只等待项目台账；读一次奏折，确保独立存储也已完成初始化后再清理。
+  assert.equal((await callApi(h,'GET','/sansheng-api/libu/edicts')).status,200)
   for(const [confirmPrevious,reply] of [[false,'模拟答复'],[true,''],[true,'字'.repeat(8000)]]){
     const res=await callApi(h,'POST','/sansheng-api/libu/route',{model:'测试',confirm:true,automatic:true,templates:[],brief:'继续',confirmPrevious,previous:{question:'问',reply}})
     assert.equal(res.status,400)
