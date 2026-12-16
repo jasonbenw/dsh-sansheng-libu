@@ -149,7 +149,7 @@ console.log('')
 
 check(text.includes('旨意看板'), '主页面渲染：旨意看板标签')
 check(text.includes('临朝议事'), '主页面含「临朝议事」按钮')
-check(text.includes('PMI 知识库'), '标签名已改为「PMI 知识库」')
+check(!text.includes('PMI 知识库'), '知识库收进史馆')
 check(text.includes('测试项目'), '项目数据已渲染')
 check(text.includes('测试工作包'), '工作包卡片已渲染')
 
@@ -184,6 +184,8 @@ if (taskCard !== undefined) {
   check(container.querySelector('.sh-upload') !== null, 'FileUpload 渲染出 .sh-upload 拖拽区')
 }
 
+const archiveTab=[...container.querySelectorAll('.sh-tabs button')].find(b=>b.textContent==='史馆')
+await act(async()=>archiveTab.click())
 const pmiTab = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('PMI 知识库'))
 check(pmiTab !== undefined, '找到「PMI 知识库」标签')
 if (pmiTab !== undefined) {
