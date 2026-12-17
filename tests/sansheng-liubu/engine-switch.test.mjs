@@ -217,6 +217,10 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.equal(container.querySelectorAll('.sh-tabs button').length,7)
   assert.doesNotMatch(container.querySelector('.sh-tabs').textContent,/变更|PMI|使馆|章程/)
   await click(button('值房'))
+  assert.equal(container.querySelectorAll('.sh-duty details').length,10)
+  assert.match(container.querySelector('.sh-duty').textContent,/在办 1/)
+  assert.equal(container.querySelector('.sh-access').open,false)
+  await click(container.querySelector('.sh-access summary'))
   await click(button('群臣市场'))
   assert.match(container.textContent,/Claude Code/)
   await click(button('值房'))
@@ -265,7 +269,8 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   await click(container.querySelector('[role="alert"] button'))
   assert.ok(container.querySelector('.sh-bench'))
   await click(button('旨意看板'))
-  assert.ok(container.querySelector('.sh-board'))
+  assert.equal(container.querySelector('.sh-board-progress progress').value,40)
+  assert.equal(container.querySelectorAll('.sh-board .sh-card').length,1)
   assert.ok(container.querySelector('.sh-orchestration').parentElement.hidden)
   await click(button('项目章程'))
   assert.equal(container.querySelector('.sh-tabs [aria-current]').textContent,'旨意看板')
@@ -570,4 +575,54 @@ test('追问必须确认，超过上限或缺少上轮答复时不发送',async(
     assert.equal(res.status,400)
   }
   assert.equal(calls,0)
+})
+
+test('奏折阁按项目归并，签收在前，预览按真实轮次请求并只展示文本',async()=>{
+  const el=document.createElement('div')
+  document.body.append(el)
+  const r=ReactDOMClient.createRoot(el)
+  const original=global.fetch,reads=[]
+  const click=async b=>act(async()=>{b.click();await new Promise(done=>setTimeout(done,60))})
+  const reply=data=>({ok:true,json:async()=>({ok:true,...data})})
+  const text='<b>模拟原文</b>'
+  const task={...MOCK_STATE.tasks[0],status:'done'}
+  const file={name:'样稿.md',size:Buffer.byteLength(text),hash:'abc'}
+  global.fetch=async(url,init)=>{
+    if(url.endsWith('/state'))return reply({...await (await original(url,init)).json(),state:{...MOCK_STATE,tasks:[task,{...task,id:'other',projectId:'other',title:'另一项目记录'}]}})
+    if(url.includes('/libu/edicts?'))return reply({edicts:[
+      {id:'pending',brief:'待签稿',status:'review',artifacts:[file]},
+      {id:'linked',brief:'关联稿',status:'done',sourceTaskId:task.id,projectId:task.projectId},
+      {id:'signed',brief:'签收稿',status:'done',decision:{decision:'accept',at:1}}]})
+    if(url.includes('/libu/delivery?')){
+      if(!url.includes('&hash='))return reply({currentIndex:2,editions:[
+        {index:0,notes:['旧稿'],files:[]},{index:2,notes:[],files:[file,{...file,name:'大稿.txt',size:300000}]}]})
+      reads.push(url)
+      return reads.length===1?new Response(text,{headers:{'Content-Type':'application/octet-stream'}}):new Response('',{status:400})
+    }
+    return original(url,init)
+  }
+  try{
+    await act(async()=>r.render(React.createElement(appPage,{})))
+    await act(async()=>{await new Promise(done=>setTimeout(done,150))})
+    await click(el.querySelector('[aria-label="奏折阁"]'))
+    const list=el.querySelector('.sh-results')
+    assert.equal(list.querySelectorAll('article').length,3)
+    assert.doesNotMatch(list.textContent,/另一项目记录/)
+    assert.match(list.lastElementChild.textContent,/待签稿.*未签收/)
+    await click([...list.querySelectorAll('.sh-slip')].find(b=>b.textContent.includes('测试任务')))
+    assert.match(list.textContent,/查看原奏折 · 关联稿/)
+    assert.equal(list.querySelector('details').open,false)
+    assert.equal(reads.length,0)
+    const preview=()=>list.querySelector('.sh-actions button')
+    assert.equal(list.querySelectorAll('.sh-actions button').length,1)
+    await click(preview())
+    assert.match(reads[0],/index=2&hash=abc/)
+    assert.equal(list.querySelector('pre').textContent,text)
+    assert.equal(list.querySelector('pre b'),null)
+    await click(preview());await click(preview())
+    assert.match(list.textContent,/无法预览/)
+    assert.ok(list.querySelector('a[download]'))
+    await click(list.lastElementChild.querySelector('.sh-slip'))
+    assert.equal(list.querySelectorAll('.sh-result-body').length,1)
+  }finally{global.fetch=original;await act(async()=>r.unmount());el.remove()}
 })
