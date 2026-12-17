@@ -431,7 +431,7 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
     reply=JSON.stringify({route:'独立办差',reason:'通知',template:1})
     await submit()
     window.confirm=s=>{prompt=s;return false}
-    await click(button('确认执行'))
+    await click(button('开始办理'))
     assert.match(prompt,/模拟宿主.*同名.*技能正文.*外部.*费用/)
     assert.equal(requests.length,9)
     await click(button('＋ 拟旨'))
@@ -443,7 +443,7 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
     })
     reply=JSON.stringify({route:'独立办差',reason:'综合办理',template:0,mode:'standard',ministries:['works','rites']})
     await submit()
-    assert.ok(button('确认执行'),el.querySelector('.sh-verdict')?.textContent)
+    assert.ok(button('开始办理'),el.querySelector('.sh-verdict')?.textContent)
     assert.equal(requests.length,10)
     assert.match(el.querySelector('.sh-delegation').textContent,/工部 → 礼部 → 门下复核/)
     await click(button('＋ 拟旨'))
@@ -493,10 +493,25 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
     assert.doesNotMatch(promptText,/模拟周五开幕/)
     assert.match(promptText,/请说明对象/)
     assert.equal(await count(),before)
+    assert.equal(button('按稿登记'),undefined)
     await click(button('填入圣旨'))
     assert.equal(el.querySelector('[aria-label="圣旨正文"]').value,'为参展单位写通知')
     assert.equal(el.querySelector('.sh-context'),null)
     assert.equal(await count(),before)
+    reply=JSON.stringify({route:'日常问答',reason:'咨询',answer:'模拟展会安排'})
+    await submit()
+    await click(button('追问'))
+    await fill('写成通知')
+    reply=JSON.stringify({route:'独立办差',reason:'交付',draft:'拟一份模拟展会通知',template:0,mode:'express',ministries:['rites']})
+    await submit()
+    const calls=requests.length
+    assert.equal(await count(),before)
+    await click(button('按稿登记'))
+    assert.equal(await count(),before+1)
+    assert.equal(requests.length,calls)
+    assert.ok(button('开始办理'))
+    await click(button('＋ 拟旨'))
+    await fill('模拟提问')
     reply=JSON.stringify({route:'日常问答',reason:'咨询',answer:'不再发送的回答'})
     await submit()
     await click(button('追问'))
@@ -510,7 +525,7 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
     assert.doesNotMatch(requests.at(-1).messages[0].content[0].text,/不再发送的回答/)
     assert.equal(el.querySelector('.sh-invite').open,false)
     assert.match(el.querySelector('.sh-delegation').textContent,/户部 → 工部 → 刑部/)
-    assert.ok(button('确认执行'))
+    assert.ok(button('开始办理'))
     // 只替换浏览器读到的快照，不改变后端任务或调用真实执行接口。
     const originalFetch=global.fetch
     try{
@@ -603,21 +618,25 @@ test('奏折阁按项目归并，签收在前，预览按真实轮次请求并�
   const original=global.fetch,reads=[]
   const click=async b=>act(async()=>{b.click();await new Promise(done=>setTimeout(done,60))})
   const reply=data=>({ok:true,json:async()=>({ok:true,...data})})
+  let unavailable=false
+  const decisions=[]
   const text='<b>模拟原文</b>'
   const task={...MOCK_STATE.tasks[0],status:'done'}
   const file={name:'样稿.md',size:Buffer.byteLength(text),hash:'abc'}
   global.fetch=async(url,init)=>{
     if(url.endsWith('/state'))return reply({...await (await original(url,init)).json(),state:{...MOCK_STATE,tasks:[task,{...task,id:'other',projectId:'other',title:'另一项目记录'}]}})
     if(url.includes('/libu/edicts?'))return reply({edicts:[
-      {id:'pending',brief:'待签稿',status:'review',artifacts:[file]},
+      {id:'pending',brief:'待签稿',status:'awaiting-approval',result:'### 1. 礼部 · 编写\n✓ 模拟回奏正文',steps:[{seq:1,ministry:'rites',title:'编写',status:'done',summary:'模拟回奏正文'}],artifacts:[file]},
       {id:'linked',brief:'关联稿',status:'done',sourceTaskId:task.id,projectId:task.projectId},
       {id:'signed',brief:'签收稿',status:'done',decision:{decision:'accept',at:1}}]})
     if(url.includes('/libu/delivery?')){
+      if(unavailable)return new Response('',{status:503})
       if(!url.includes('&hash='))return reply({currentIndex:2,editions:[
         {index:0,notes:['旧稿'],files:[]},{index:2,notes:[],files:[file,{...file,name:'大稿.txt',size:300000}]}]})
       reads.push(url)
       return reads.length===1?new Response(text,{headers:{'Content-Type':'application/octet-stream'}}):new Response('',{status:400})
     }
+    if(url.endsWith('/libu/decision')){decisions.push(JSON.parse(init.body));return reply({ok:true})}
     return original(url,init)
   }
   try{
@@ -678,6 +697,24 @@ test('奏折阁按项目归并，签收在前，预览按真实轮次请求并�
     await click(el.querySelector('[aria-label="史馆"]'))
     await click(el.querySelector('[aria-label="奏折阁"]'))
     assert.equal(el.querySelector('.sh-result-body'),null)
+    await click([...el.querySelectorAll('.sh-results .sh-slip')].find(b=>b.textContent.includes('待签稿')))
+    unavailable=true
+    await click(el.querySelector('.sh-result-body>div>button'))
+    assert.equal(el.querySelector('.sh-finished a[download]'),null)
+    assert.equal(el.querySelector('.sh-finished details').open,false)
+    assert.equal(el.querySelector('.sh-finished pre').textContent,'模拟回奏正文')
+    unavailable=false
+    await click(el.querySelector('.sh-finished [role=alert] button'))
+    assert.ok(el.querySelector('.sh-finished a[download]'))
+    assert.match(el.querySelector('.sh-finished').textContent,/模拟回奏正文/)
+    assert.equal(el.querySelector('.sh-process').open,false)
+    assert.ok(el.querySelector('.sh-process .mn-original'))
+    const accept=el.querySelector('.sh-receipt button')
+    assert.ok(accept.disabled)
+    await enterText(el.querySelector('.sh-receipt input'),'已核对模拟稿')
+    await click(accept)
+    assert.deepEqual(decisions,[{edictId:'pending',note:'已核对模拟稿',decision:'accept'}])
+
   }finally{global.fetch=original;await act(async()=>r.unmount());el.remove()}
 })
 
