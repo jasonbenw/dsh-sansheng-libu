@@ -788,6 +788,21 @@ const SSLComponents = {
 [data-sansheng] .sh-chat-mode{display:flex;gap:0;border:1px solid rgba(209,175,117,.34);border-radius:7px;overflow:hidden;margin-left:auto}
 [data-sansheng] .sh-chat-mode button{border:0;background:transparent;color:#a98d6d;padding:6px 11px;font-size:11px;cursor:pointer}
 [data-sansheng] .sh-chat-mode button[data-on="1"]{background:var(--qc-gold-2);color:#2b0d10;font-weight:700}
+[data-sansheng] .sh-chat-head{flex-wrap:wrap}
+[data-sansheng] .sh-chat-head .sh-find-open{color:inherit;text-decoration:underline;background:none;border:0;padding:4px 0;cursor:pointer}
+[data-sansheng] .sh-find{display:flex;gap:5px;flex-wrap:wrap;align-items:center;padding:8px 12px;border-bottom:1px solid var(--qc-paper-line)}
+[data-sansheng] .sh-find .sh-input{flex:1 1 120px;min-width:0}
+[data-sansheng] .sh-find .sh-btn{margin:0;padding:6px 8px;font-size:12px;min-height:36px}
+[data-sansheng][data-theme=qianqing] .sh-chat :is(.sh-find,.sh-chat-input,.sh-chat-history) .sh-btn:not(.primary):not(.danger){color:var(--qc-ink);border-color:var(--qc-paper-line-2)}
+[data-sansheng] .sh-chat-foot .sh-btn{white-space:nowrap}
+[data-sansheng] .sh-chat-foot{flex-wrap:wrap}
+[data-sansheng] .sh-chat-foot>div{margin-left:auto}
+[data-sansheng] .sh-chat-body{min-height:0}
+[data-sansheng] .sh-file-filter+div a{overflow-wrap:anywhere}
+[data-sansheng] .sh-msg{flex-shrink:0}
+[data-sansheng] .sh-msg mark{background:#f8d373;color:#351c0d}
+[data-sansheng] .sh-file-filter{margin:6px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+[data-sansheng] .sh-file-filter .sh-input{flex:1 1 140px;min-width:0}
 [data-sansheng] .sh-chat-body{flex:1;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
 [data-sansheng] .sh-msg{max-width:86%;padding:11px 13px;border-radius:12px;font-size:12.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
 [data-sansheng] .sh-msg.user{align-self:flex-end;background:rgba(209,175,117,.2);border:1px solid var(--qc-gold);color:var(--qc-ink)}
@@ -1467,18 +1482,47 @@ const SSLComponents = {
       const [chatId, setChatId] = React.useState('')
       const [history, setHistory] = React.useState([])
       const [showHistory, setShowHistory] = React.useState(false)
+      const [finding,find]=React.useState(false)
+      const [term,query]=React.useState('')
+      const [position,jump]=React.useState(0)
+      const [historyTerm,filterHistory]=React.useState('')
+      const needle=term.trim()
+      const hits=React.useMemo(()=>{
+        if(!needle)return []
+        // 按字面值匹配，每条消息定位第一处命中。
+        const pattern=new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'iu')
+        return messages.flatMap((m,index)=>{
+          const match=pattern.exec(m.text||'')
+          return match?[{index,start:match.index,end:match.index+match[0].length}]:[]
+        })
+      },[messages,needle])
+      const hit=hits[position]
+      const visibleHistory=history.filter(c=>[c.title,c.lastMessage].some(v=>String(v||'').toLowerCase().includes(historyTerm.trim().toLowerCase())))
+      const closeFind=()=>{find(false);query('');jump(0)}
+      const move=delta=>{if(hits.length)jump(i=>(i+delta+hits.length)%hits.length)}
       const bodyRef = React.useRef(null)
+      const matchRef=React.useRef(null)
+      React.useLayoutEffect(()=>{
+        if(hit&&!showHistory)matchRef.current?.scrollIntoView?.({block:'center'})
+      },[hit,showHistory])
       const recorderRef = React.useRef(null)
       const recognitionRef = React.useRef(null)
       const chunksRef = React.useRef([])
       const baseTextRef = React.useRef('')
 
       React.useEffect(() => {
-        const onKey = event => { if (event.key === 'Escape') onClose() }
+        const onKey = event => {
+          if(event.key!=='Escape'||event.isComposing)return
+          if(showHistory)setShowHistory(false)
+          else if(finding)closeFind()
+          else onClose()
+        }
         document.addEventListener('keydown', onKey)
         return () => document.removeEventListener('keydown', onKey)
-      }, [onClose])
-      React.useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight }, [messages, busy])
+      }, [onClose,showHistory,finding])
+      React.useEffect(() => {
+        if(!finding&&bodyRef.current)bodyRef.current.scrollTop=bodyRef.current.scrollHeight
+      }, [messages,busy,finding])
 
       // ---- 加载历史会话列表 ----
       const loadHistory = async () => {
@@ -1491,6 +1535,7 @@ const SSLComponents = {
         try {
           const payload = await api('/chat/history', { chatId: targetId })
           const chat = payload.result ?? { messages: [] }
+          closeFind();filterHistory('')
           setChatId(chat.id)
           setMode(chat.mode === 'slow' ? 'slow' : 'fast')
           setMessages((chat.messages ?? []).map(item => ({
@@ -1507,12 +1552,13 @@ const SSLComponents = {
       const deleteHistory = async (targetId) => {
         try {
           await api('/chat/delete', { chatId: targetId })
-          if (targetId === chatId) { setChatId(''); setMessages([]) }
+          if (targetId === chatId) { closeFind();setChatId(''); setMessages([]) }
           await loadHistory()
           notify('会话已删除')
         } catch (error) { notify(error.message, true) }
       }
       const newConversation = () => {
+        closeFind();filterHistory('')
         setChatId('')
         setMessages([])
         setVoiceNote('已开启新会话')
@@ -1602,6 +1648,7 @@ const SSLComponents = {
       const send = async () => {
         const message = text.trim()
         if (message === '' || busy) return
+        closeFind()
         setBusy(true)
         setText('')
         const attachmentNote = chatFiles.length > 0 ? `\n[附 ${chatFiles.length} 个文件]` : ''
@@ -1641,18 +1688,20 @@ const SSLComponents = {
       return h('aside', { className: 'sh-chat', role: 'dialog', 'aria-modal': 'true', 'aria-label': '临朝议事' },
         h('div', { className: 'sh-chat-head' },
           h('span', { style: { fontSize: '22px', color: 'var(--qc-gold)' } }, '丞'),
-          h('div', null, h('div', { className: 'sh-chat-title' }, '临朝议事'), h('div', { className: 'sh-muted' }, chatId ? '继续当前会话' : '默认与丞相对话')),
+          h('div', null, h('div', { className: 'sh-chat-title' }, '临朝议事'), messages.length?h('button',{className:'sh-find-open',onClick:()=>{setShowHistory(false);find(true)}},'查找对话'):h('small',null,'默认与丞相对话')),
           h('div', { className: 'sh-chat-mode', role: 'group', 'aria-label': '议事模式' },
             h('button', { 'data-on': mode === 'fast' ? '1' : '0', onClick: () => setMode('fast'), title: '直接答复，关闭推理，响应更快' }, '快速'),
             h('button', { 'data-on': mode === 'slow' ? '1' : '0', onClick: () => setMode('slow'), title: '走三省六部流转生成回答' }, '慢速'),
           ),
-          h('button', { className: 'sh-btn', onClick: () => { setShowHistory(current => !current); if (!showHistory) void loadHistory() }, title: '查看历史会话' }, '🕘'),
-          h('button', { className: 'sh-btn', onClick: newConversation, title: '开启新会话' }, '＋'),
+          h('button', { className: 'sh-btn', 'aria-label':'查看历史会话', onClick: () => { filterHistory('');setShowHistory(current => !current); if (!showHistory) void loadHistory() }, title: '查看历史会话' }, '🕘'),
+          h('button', { className: 'sh-btn', onClick: newConversation, 'aria-label':'开启新会话', title: '开启新会话' }, '＋'),
           h('button', { className: 'sh-btn', onClick: onClose, 'aria-label': '关闭议事' }, '×'),
         ),
         showHistory ? h('div', { className: 'sh-chat-history' },
           h('div', { className: 'sh-chat-history-head' }, h('span', null, '历史会话'), h('button', { className: 'sh-btn', onClick: () => setShowHistory(false) }, '收起')),
-          history.length === 0 ? h('div', { className: 'sh-muted', style: { padding: '10px' } }, '暂无历史会话') : h('div', { className: 'sh-list' }, history.map(chat => h('div', { className: 'sh-chat-history-item', key: chat.id },
+          (history.length>1||historyTerm)&&h('input',{type:'search',className:'sh-input','aria-label':'搜索历史会话',placeholder:'查标题或最后一条消息摘要',value:historyTerm,onChange:e=>filterHistory(e.target.value)}),
+          history.length>0&&!visibleHistory.length&&h('p',{role:'status'},'未找到会话'),
+          history.length === 0 ? h('div', { className: 'sh-muted', style: { padding: '10px' } }, '暂无历史会话') : h('div', { className: 'sh-list' }, visibleHistory.map(chat => h('div', { className: 'sh-chat-history-item', key: chat.id },
             h('button', { className: 'sh-chat-history-open', onClick: () => void openHistory(chat.id), title: chat.lastMessage },
               h('span', { className: 'sh-chat-history-title' }, chat.title || '未命名会话'),
               h('span', { className: 'sh-muted' }, `${chat.messageCount} 条 · ${new Date(chat.updatedAt ?? chat.createdAt).toLocaleString()}`),
@@ -1660,8 +1709,19 @@ const SSLComponents = {
             h('button', { className: 'sh-btn danger', onClick: () => void deleteHistory(chat.id), title: '删除该会话' }, '删除'),
           ))),
         ) : null,
+        finding&&!showHistory&&h('div',{className:'sh-find'},
+          h('input',{autoFocus:true,className:'sh-input','aria-label':'查找当前对话',placeholder:'查找当前对话',value:term,
+            onChange:e=>{query(e.target.value);jump(0)},onKeyDown:e=>{
+              if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();move(e.shiftKey?-1:1)}
+            }}),
+          needle&&h('small',{role:'status'},hit?(position+1)+' / '+hits.length+' 条':'无匹配'),
+          hits.length>1&&h('button',{className:'sh-btn',onClick:()=>move(-1)},'上一条'),
+          hits.length>1&&h('button',{className:'sh-btn',onClick:()=>move(1)},'下一条'),
+          h('button',{className:'sh-btn',onClick:closeFind},'结束查找')),
         h('div', { className: 'sh-chat-body', ref: bodyRef },
-          messages.length === 0 ? h('div', { className: 'sh-empty' }, h('div', null, mode === 'fast' ? '快速模式：直接向丞相提问，得到简明答复。' : '慢速模式：议题会转为工作包，经三省六部流转后回奏。'), h('div', { className: 'sh-muted', style: { marginTop: '8px' } }, mode === 'slow' ? (project === null ? '慢速模式需要先选择一个已准奏的项目。' : `当前项目：${project.title}`) : '当前项目：' + (project?.title ?? '未选择（快速模式不强制）'))) : messages.map((item, index) => h('div', { key: `${item.at}-${index}`, className: `sh-msg ${item.role}` }, item.meta ? h('div', { className: 'sh-msg-meta' }, item.meta) : null, item.text, h(FileChips, { files: item.files }))),
+          messages.length === 0 ? h('div', { className: 'sh-empty' }, h('div', null, mode === 'fast' ? '快速模式：直接向丞相提问，得到简明答复。' : '慢速模式：议题会转为工作包，经三省六部流转后回奏。'), h('div', { className: 'sh-muted', style: { marginTop: '8px' } }, mode === 'slow' ? (project === null ? '慢速模式需要先选择一个已准奏的项目。' : `当前项目：${project.title}`) : '当前项目：' + (project?.title ?? '未选择（快速模式不强制）'))) : messages.map((item, index) => h('div', { key: `${item.at}-${index}`, className: `sh-msg ${item.role}` }, item.meta ? h('div', { className: 'sh-msg-meta' }, item.meta) : null,
+            hit?.index===index?h(React.Fragment,null,item.text.slice(0,hit.start),h('mark',{ref:matchRef},item.text.slice(hit.start,hit.end)),item.text.slice(hit.end)):item.text,
+            h(FileChips, { files: item.files }))),
           busy ? h('div', { className: 'sh-msg assistant' }, h('div', { className: 'sh-msg-meta' }, '丞相'), mode === 'slow' ? '正在走三省六部流转…' : '正在拟旨…') : null,
         ),
         h('div', { className: 'sh-chat-input' },
@@ -2756,9 +2816,9 @@ const SSLComponents = {
         h('pre',{ref:node,'data-full':full?'yes':undefined,tabIndex:long&&!full?0:undefined},text))
     }
 
-    function DeliveryCenter({edicts,tasks,open,setOpenTask}){
+    function DeliveryCenter({edicts,tasks,open,setOpenTask,target}){
       const [query,search]=React.useState('')
-      const [selected,select]=React.useState(null)
+      const [selected,select]=React.useState(target?.row||null)
       const input=query.trim().toLowerCase()
       const grouped=new Map(tasks.map(t=>[t.id,{id:'task-'+t.id,t,title:t.title,done:t.status==='done',records:[],docs:t.deliverables||[]}]))
       for(const e of edicts){
@@ -2770,24 +2830,52 @@ const SSLComponents = {
         .filter(r=>[r.title,r.t?.id,...r.docs.flatMap(d=>[d.title,...(d.files||[]).map(f=>f.name)]),
           ...r.records.flatMap(e=>[e.id,e.brief,...(e.artifacts||[]).map(a=>a.name)])]
           .some(v=>String(v||'').toLowerCase().includes(input)))
-        .sort((a,b)=>Number(b.done)-Number(a.done)||receiptTime(b)-receiptTime(a))
+        .sort((a,b)=>Number(b.id===target?.row)-Number(a.id===target?.row)||Number(b.done)-Number(a.done)||receiptTime(b)-receiptTime(a))
       function receiptTime(r){return r.t?.updatedAt||r.records[0]?.decision?.at||r.records[0]?.updatedAt||0}
       return h('section',{className:'sh-panel sh-register sh-results'},
         h('h2',null,'办差成果中心'),
         h('input',{className:'sh-input','aria-label':'搜索成果',value:query,placeholder:'搜索奏折、工作包或文件名',onChange:e=>{search(e.target.value);select(null)}}),
-        !rows.length&&h('p',{role:'status'},input?'没有匹配的成果，请更换关键词。':'暂无成果。签收的独立奏折和当前项目的交付记录会显示在这里。'),
+        target&&!input&&!rows.some(r=>r.id===target.row)&&h('p',{role:'status'},'当前项目未找到这份归档，请核对项目或原奏折。'),
+        !rows.length&&(!target||input)&&h('p',{role:'status'},input?'没有匹配的成果，请更换关键词。':'暂无成果。签收的独立奏折和当前项目的交付记录会显示在这里。'),
         rows.map(({id,title,t,done,records,docs})=>h('article',{className:'sh-item',key:id},
           h('button',{className:'sh-slip','aria-expanded':selected===id,onClick:()=>select(selected===id?null:id)},
             h('b',null,title),h('small',null,t?'工作包 · '+(done?'已验收':'未验收'):'独立办差 · '+(done?'已签收':'未签收'))),
           selected===id&&h('div',{className:'sh-result-body'},
             t&&h('button',{className:'sh-btn',onClick:()=>setOpenTask(t)},'查看工作包'),
             t?.result&&h(Reading,{text:t.result}),
-            docs.map(d=>h('details',{key:d.id,className:'sh-fold'},h('summary',null,d.title||'交付记录'),
-              (d.content||d.ref)&&h(Reading,{text:d.content||d.ref}),h(FileChips,{files:d.files}))),
-            records.map(e=>h(DeliveryRounds,{key:[e.id,e.updatedAt,e.attemptCount,e.status].join('-'),e,open}))))))
+            docs.map(d=>h(DeliveryDocument,{key:d.id,doc:d,input})),
+            [...records].sort((a,b)=>Number(b.id===target?.edict)-Number(a.id===target?.edict)).map(e=>h(DeliveryRounds,{key:[e.id,e.updatedAt,e.attemptCount,e.status].join('-'),e,open,input}))))))
     }
 
-    function DeliveryRounds({e,open}){
+    function DeliveryDocument({doc,input}){
+      const files=doc.files||[]
+      const matched=input&&files.some(f=>f.name?.toLowerCase().includes(input))
+      return h('details',{className:'sh-fold',open:!!matched},
+        h('summary',null,doc.title||'交付记录'),
+        (doc.content||doc.ref)&&h(Reading,{text:doc.content||doc.ref}),
+        h(RoundFiles,{files,input}))
+    }
+
+    function RoundFiles({files,base,input}){
+      const matches=(file,q)=>String(file.name||'').toLowerCase().includes(q.trim().toLowerCase())
+      const [filter,setFilter]=React.useState(()=>files.some(f=>matches(f,input))?input:'')
+      const counts=new Map()
+      for(const f of files)counts.set(f.name,(counts.get(f.name)||0)+1)
+      const shown=files.flatMap((f,index)=>{
+        if(!matches(f,filter))return []
+        const suffix=counts.get(f.name)>1?'（第 '+(index+1)+' 份'+(Number.isFinite(f.size)?' · '+f.size+' 字节':'')+'）':''
+        return [{file:f,index,label:f.name+suffix}]
+      })
+      return h(React.Fragment,null,
+        (files.length>1||filter)&&h('div',{className:'sh-file-filter'},
+          h('input',{className:'sh-input',type:'search',value:filter,placeholder:'按文件名筛选','aria-label':'筛选本轮文件',onChange:e=>setFilter(e.target.value)}),
+          h('small',{role:'status'},shown.length?shown.length+' / '+files.length+' 份':'未找到文件'),
+          filter&&h('button',{className:'sh-btn',onClick:()=>setFilter('')},'显示全部')),
+        base?shown.map(({file:f,index,label})=>h(DeliveryFile,{key:base+index+':'+f.hash,f,label,href:base+encodeURIComponent(f.hash)})):
+          h(FileChips,{files:shown.map(({file,label})=>({...file,name:label}))}))
+    }
+
+    function DeliveryRounds({e,open,input}){
       const [data,show]=React.useState(null)
       const url='/libu/delivery?id='+encodeURIComponent(e.id)
       React.useEffect(()=>{
@@ -2797,7 +2885,7 @@ const SSLComponents = {
       },[url])
       const round=v=>h('section',{key:v.index},
         h('strong',null,'第 '+(v.index+1)+' 轮 · '+({approve:'复核通过',reject:'复核退回'}[v.verdict]||'暂无复核结论')),
-        v.files.map((f,i)=>h(DeliveryFile,{key:f.hash+i,f,href:API+url+'&index='+v.index+'&hash='+encodeURIComponent(f.hash)})),
+        h(RoundFiles,{files:v.files,base:API+url+'&index='+v.index+'&hash=',input}),
         v.notes.map((n,i)=>h('p',{key:i},n)))
       const history=data&&data.editions.filter(v=>v.index!==data.currentIndex).reverse()
       const latest=data&&data.editions.find(v=>v.index===data.currentIndex)
@@ -2809,7 +2897,7 @@ const SSLComponents = {
         history?.length>0&&h('details',{className:'sh-fold'},h('summary',null,'历次办理 · '+history.length+' 轮'),history.map(round)))
     }
 
-    function DeliveryFile({href,f}){
+    function DeliveryFile({href,f,label}){
       const [expanded,toggle]=React.useState(false)
       const [preview,set]=React.useState(null)
       const limit=256*1024
@@ -2829,7 +2917,7 @@ const SSLComponents = {
       },[expanded,href,f.size])
       return h('div',null,
         h('div',{className:'sh-actions'},
-          h('a',{href,download:f.name},'校验并下载 · '+f.name),
+          h('a',{href,download:f.name},'校验并下载 · '+label),
           readable&&h('button',{className:'sh-btn','aria-expanded':expanded,onClick:()=>{set(null);toggle(!expanded)}},expanded?'收起预览':'预览')),
         expanded&&(preview?.text?h(Reading,{text:preview.text}):
           h('p',{role:'status'},preview?.error||(preview?'空文件':'正在核对…'))))
@@ -3183,6 +3271,12 @@ const SSLComponents = {
       React.useEffect(()=>setInvite([]),[selected])
       const loadSerial=React.useRef(0)
       const [order,setOrder]=React.useState([])
+      const [shelf,setShelf]=React.useState(null)
+      React.useEffect(()=>{if(page!=='memorials'||shelf?.projectId!==projectId)setShelf(null)},[page,projectId,shelf])
+      const visitShelf=e=>{
+        setShelf({projectId,edict:e.id,row:e.sourceTaskId?'task-'+e.sourceTaskId:'edict-'+e.id})
+        go('memorials')
+      }
       const open=id=>{go('朝堂');setFilter('全部');select(id)}
       const length=brief.trim().length+(previous?previous.question.length+previous.reply.length:0)
       const tooLong=length>8000
@@ -3375,7 +3469,7 @@ const SSLComponents = {
         ['pending','memorials','值房'].includes(page)&&state.projects.length>0&&h('label',null,'当前项目 ',
           h('select',{className:'sh-select','aria-label':'切换当前项目',value:projectId,onChange:e=>setProjectId(e.target.value)},
             state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title)))),
-        page==='memorials'&&h(DeliveryCenter,{key:projectId,edicts,tasks:projectTasks,open,setOpenTask}),
+        page==='memorials'&&h(DeliveryCenter,{key:projectId,target:shelf?.projectId===projectId?shelf:null,edicts,tasks:projectTasks,open,setOpenTask}),
         page==='pending'&&h(PendingDesk,{go,unavailable:!hosts.length&&!execution.models.length,view:desk,update:setDesk,key:projectId,rows:pendingRows(edicts,projectTasks,order),open,setOpenTask,status}),
         page==='成效与国库'&&h('div', { className: 'sh-metrics' },
           h(StatCard, { label: '在朝', value: running.length, variant: running.length ? 'warn' : '' }),
@@ -3396,7 +3490,7 @@ const SSLComponents = {
                   item.status==='queued'&&item.proposal?.steps?.length>0&&h('p',{className:'sh-delegation'},
                     '承办 · '+item.proposal.steps.map(s=>offices[s.ministry]||s.name).join(' → ')+' → 门下复核'),
                   verdict&&h('div',{className:'sh-verdict'},h('b',null,verdict[0]),h('p',null,verdict[1])),
-                  h(Messenger,{key:item.id,item,target:'独立办差',mode:chosen,phase,onShelf:()=>go('memorials')},
+                  h(Messenger,{key:item.id,item,target:'独立办差',mode:chosen,phase,onShelf:()=>visitShelf(item)},
                     h(OriginalSheet,{text:item.brief||item.title||item.id})),
                   item.sourceTaskId&&h('button',{className:'sh-btn',onClick:()=>setOpenTask(state.tasks.find(t=>t.id===item.sourceTaskId)||null)},'查看原工作包'),
                   h('details',{className:'sh-fold sh-log'},
