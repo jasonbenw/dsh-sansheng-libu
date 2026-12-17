@@ -59,7 +59,10 @@ test('跨智能体代拟、人工采纳、模板预览、独立办差、授权�
   assert.deepEqual(run.edict.routing.libu.skills,['pmp-charter'])
   assert.ok(JSON.stringify(calls.at(-1).messages).includes(template.review))
   assert.equal(query().status,'awaiting-approval')
-  assert.ok((await api('decision',{edictId,decision:'accept',note:'人工核对'})).ok)
+  const chosen=run.edict.artifacts[0]
+  assert.equal((await api('decision',{edictId,decision:'accept',note:'人工核对',finalFile:{...chosen,name:'错误稿'}})).ok,false)
+  const accepted=await api('decision',{edictId,decision:'accept',note:'人工核对',finalFile:chosen})
+  assert.equal(accepted.edict.decision.finalFile.hash,chosen.hash)
   const status=query()
   assert.equal(status.status,'done')
   assert.equal(status.completed,1)
