@@ -623,6 +623,16 @@ test('奏折阁按项目归并，签收在前，预览按真实轮次请求并�
     assert.match(list.textContent,/查看原奏折 · 关联稿/)
     assert.equal(list.querySelector('details').open,false)
     assert.equal(reads.length,0)
+    const filter=list.querySelector('[aria-label="筛选本轮文件"]')
+    await enterText(filter,'大稿.TXT')
+    assert.equal(list.querySelectorAll('a[download]').length,1)
+    assert.match(list.querySelector('a').href,/index=2/)
+    await enterText(filter,'不存在')
+    assert.match(list.textContent,/未找到文件/)
+    assert.equal(list.querySelectorAll('a').length,0)
+    await click(list.querySelector('.sh-file-filter button'))
+    assert.equal(list.querySelectorAll('a[download]').length,2)
+    assert.equal(reads.length,0)
     const preview=()=>list.querySelector('.sh-actions button')
     assert.equal(list.querySelectorAll('.sh-actions button').length,1)
     await click(preview())
@@ -650,5 +660,69 @@ test('奏折阁按项目归并，签收在前，预览按真实轮次请求并�
     assert.ok(list.querySelector('a[download]'))
     await click(list.lastElementChild.querySelector('.sh-slip'))
     assert.equal(list.querySelectorAll('.sh-result-body').length,1)
+    await click([...list.querySelectorAll('.sh-slip')].find(b=>b.textContent.includes('测试任务')))
+    await click(list.querySelector('.sh-result-body>div>button'))
+    await click(el.querySelector('.cq-rite button'))
+    const target=el.querySelector('.sh-results article:first-of-type')
+    assert.match(target.textContent,/测试任务/)
+    assert.equal(target.querySelector('.sh-slip').getAttribute('aria-expanded'),'true')
+    await click(el.querySelector('[aria-label="史馆"]'))
+    await click(el.querySelector('[aria-label="奏折阁"]'))
+    assert.equal(el.querySelector('.sh-result-body'),null)
   }finally{global.fetch=original;await act(async()=>r.unmount());el.remove()}
+})
+
+async function enterText(field,value){
+  await act(async()=>{
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field),'value').set.call(field,value)
+    field.dispatchEvent(new window.Event('input',{bubbles:true}))
+  })
+}
+
+test('临朝议事检索已载入消息，保留草稿，切换会话清除查找',async()=>{
+  const el=document.createElement('div')
+  document.body.append(el)
+  const root=ReactDOMClient.createRoot(el)
+  const original=global.fetch
+  const click=b=>act(async()=>{b.click();await new Promise(done=>setTimeout(done,45))})
+  const button=name=>[...el.querySelectorAll('button')].find(b=>b.textContent===name)
+  const response=result=>({ok:true,json:async()=>({ok:true,result})})
+  const requests=[]
+  global.fetch=async(url,init)=>{
+    if(url.includes('/chat/')){
+      requests.push(url)
+      if(url.endsWith('/list'))return response({chats:[{id:'a',title:'布展',lastMessage:'模拟书目'},{id:'b',title:'参展单位'}]})
+      if(url.endsWith('/history'))return response({id:'a',messages:[
+        {role:'user',text:'第一条 [ABC]？'},{role:'assistant',text:'中间'},{role:'user',text:'第三条 [abc]'}]})
+      throw Error('不应调用其他会话接口')
+    }
+    return original(url,init)
+  }
+  try{
+    await act(async()=>root.render(React.createElement(appPage,{})))
+    await act(async()=>new Promise(done=>setTimeout(done,150)))
+    await click(button('临朝议事'))
+    await click(el.querySelector('[title="查看历史会话"]'))
+    await enterText(el.querySelector('[aria-label="搜索历史会话"]'),'书目')
+    assert.equal(el.querySelectorAll('.sh-chat-history-open').length,1)
+    await click(el.querySelector('.sh-chat-history-open'))
+    const draft=el.querySelector('.sh-chat textarea')
+    await enterText(draft,'未发送的草稿')
+    await click(button('查找对话'))
+    const search=el.querySelector('[aria-label="查找当前对话"]')
+    await enterText(search,'[abc]')
+    assert.equal(el.querySelector('mark').textContent,'[ABC]')
+    await click(button('下一条'))
+    assert.equal(el.querySelector('mark').textContent,'[abc]')
+    await click(button('下一条'))
+    assert.equal(el.querySelector('mark').textContent,'[ABC]')
+    await enterText(search,'未命中')
+    assert.match(el.querySelector('.sh-find').textContent,/无匹配/)
+    await click(button('结束查找'))
+    assert.equal(draft.value,'未发送的草稿')
+    assert.equal(requests.length,2)
+    await click(button('查找对话'))
+    await click(el.querySelector('[title="开启新会话"]'))
+    assert.equal(el.querySelector('.sh-find'),null)
+  }finally{global.fetch=original;await act(async()=>root.unmount());el.remove()}
 })
