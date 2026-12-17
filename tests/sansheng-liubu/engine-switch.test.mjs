@@ -5,7 +5,7 @@ import { JSDOM } from '../vendor/node_modules/jsdom/lib/api.js'
 import React from '../vendor/node_modules/react/index.js'
 
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test, after } from 'node:test'
 
 const PLUGIN = fileURLToPath(new URL('../../client.js', import.meta.url))
 const source = readFileSync(PLUGIN, 'utf8')
@@ -15,6 +15,7 @@ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></
   pretendToBeVisual: true,
 })
 const { window } = dom
+after(()=>window.close())
 
 global.window = window
 Object.defineProperty(globalThis,'localStorage',{value:window.localStorage,configurable:true})
@@ -337,6 +338,9 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   const guide=container.querySelector('.sh-body > [id="sh-panel-host"]')
   await click([...guide.querySelectorAll('button')].find(b=>b.textContent==='预演路线'))
   assert.match(guide.textContent,/暂停预演/)
+  assert.equal(guide.querySelector('.sh-guide-tools').open,false)
+  assert.equal(guide.querySelector('.sh-guide-models').open,false)
+  await click(guide.querySelector('.sh-guide-tools summary'))
   await click(button('管理外部接入'))
   for(let n=0;n<50&&guide.textContent.includes("正在核对");n++)await act(async()=>new Promise(done=>setTimeout(done,20)))
   await input(container.querySelector('input[placeholder*="visitor"]'),'sample')
@@ -457,6 +461,11 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
     await click(button('追问'))
     assert.equal(el.querySelector('.sh-context details').open,false)
     assert.equal(document.activeElement.getAttribute('aria-label'),'圣旨正文')
+    const beforeExit=requests.length
+    await click(button('退出追问'))
+    assert.match(el.querySelector('.sh-reading pre').textContent,/模拟周五开幕/)
+    assert.equal(requests.length,beforeExit)
+    await click(button('追问'))
     await fill('再补一句')
     const sent=requests.length
     window.confirm=s=>{prompt=s;return false}
@@ -502,7 +511,7 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
         const data=await response.json()
         const row=data.edicts.find(e=>e.brief==='模拟中断')
         if(row)Object.assign(row,{status:'interrupted',review:{verdict:'approve'},steps:[
-          {seq:1,ministry:'works',status:'done',title:'工程'},
+          {seq:1,ministry:'works',status:'done',title:'工程',summary:'布展完成'},
           {seq:2,ministry:'rites',status:'pending',title:'文书'}
         ]})
         return {...response,json:async()=>data}
@@ -511,6 +520,7 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
       await fill('模拟中断')
       reply=JSON.stringify({route:'独立办差',reason:'模拟',template:0,mode:'standard',ministries:['works','rites']})
       await submit()
+      assert.match(el.querySelector('.sh-verdict').textContent,/工部第 1 步回奏.*布展完成/)
       assert.equal(button('从头办理').closest('details').open,false)
       assert.ok(button('继续办理').classList.contains('primary'))
       window.confirm=s=>{prompt=s;return false}
@@ -519,7 +529,7 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
     }finally{global.fetch=originalFetch}
   }finally{
     await act(async()=>r.unmount());el.remove()
-    harness.ctx.get=old;window.confirm=confirm;window.close()
+    harness.ctx.get=old;window.confirm=confirm
   }
 })
 
@@ -619,7 +629,23 @@ test('奏折阁按项目归并，签收在前，预览按真实轮次请求并�
     assert.match(reads[0],/index=2&hash=abc/)
     assert.equal(list.querySelector('pre').textContent,text)
     assert.equal(list.querySelector('pre b'),null)
+    const originalClipboard=Object.getOwnPropertyDescriptor(window.navigator,'clipboard')
+    try{
+      let copied=''
+      Object.defineProperty(window.navigator,'clipboard',{configurable:true,value:{writeText:async value=>{copied=value}}})
+      await click(list.querySelector('.sh-reading button'))
+      assert.equal(copied,text)
+      assert.match(list.textContent,/已复制/)
+      window.navigator.clipboard.writeText=async()=>{throw Error()}
+      await click(list.querySelector('.sh-reading button'))
+      assert.equal(window.getSelection().toString(),text)
+      assert.match(list.textContent,/请手动复制/)
+    }finally{
+      if(originalClipboard)Object.defineProperty(window.navigator,'clipboard',originalClipboard)
+      else delete window.navigator.clipboard
+    }
     await click(preview());await click(preview())
+    assert.equal(list.querySelector('.sh-reading'),null)
     assert.match(list.textContent,/无法预览/)
     assert.ok(list.querySelector('a[download]'))
     await click(list.lastElementChild.querySelector('.sh-slip'))
