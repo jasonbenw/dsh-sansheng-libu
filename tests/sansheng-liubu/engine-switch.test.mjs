@@ -366,6 +366,10 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
 })
 
 test('宿主优先，测试前确认，取消不调用，切换同名渠道清除结果',async()=>{
+  // 独立运行时也使用当前隔离宿主的技能绑定。
+  const originalRoles=MOCK_STATE.config.roles
+  const bound=(await callApi(harness,'GET','/sansheng-api/state')).body.state.config.roles
+  MOCK_STATE.config.roles=Object.fromEntries(Object.entries(originalRoles).map(([id,r])=>[id,{...r,skills:bound[id]?.skills||[]}]))
   let reply='链路畅通',defer
   const old=harness.ctx.get,confirm=window.confirm,requests=[]
   const el=document.createElement('div')
@@ -428,14 +432,17 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
       assert.match(el.querySelector('.sh-verdict').textContent,/尚未创建任务/)
       assert.equal(body.value,'模拟材料')
     }
+    let offers=0
+    const deferExecution=s=>{if(s.includes('确认执行')){offers++;prompt=s;return false}return true}
+    window.confirm=deferExecution
     reply=JSON.stringify({route:'独立办差',reason:'通知',template:1})
     await submit()
-    window.confirm=s=>{prompt=s;return false}
-    await click(button('开始办理'))
+    assert.equal(offers,1)
+    assert.ok(button('开始办理'))
     assert.match(prompt,/模拟宿主.*同名.*技能正文.*外部.*费用/)
     assert.equal(requests.length,9)
     await click(button('＋ 拟旨'))
-    window.confirm=()=>true
+    window.confirm=deferExecution
     await act(async()=>{
       const field=el.querySelector('[aria-label="圣旨正文"]')
       Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set.call(field,'模拟综合事项')
@@ -481,7 +488,7 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
     await submit()
     assert.match(prompt,/上轮问题和回奏/)
     assert.equal(requests.length,sent)
-    window.confirm=()=>true
+    window.confirm=deferExecution
     reply=JSON.stringify({route:'待确认',reason:'请说明对象'})
     await submit()
     assert.match(requests.at(-1).messages[0].content[0].text,/模拟周五开幕/)
@@ -493,7 +500,7 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
     assert.doesNotMatch(promptText,/模拟周五开幕/)
     assert.match(promptText,/请说明对象/)
     assert.equal(await count(),before)
-    assert.equal(button('按稿登记'),undefined)
+    assert.equal(button('按稿办理'),undefined)
     await click(button('填入圣旨'))
     assert.equal(el.querySelector('[aria-label="圣旨正文"]').value,'为参展单位写通知')
     assert.equal(el.querySelector('.sh-context'),null)
@@ -506,7 +513,7 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
     await submit()
     const calls=requests.length
     assert.equal(await count(),before)
-    await click(button('按稿登记'))
+    await click(button('按稿办理'))
     assert.equal(await count(),before+1)
     assert.equal(requests.length,calls)
     assert.ok(button('开始办理'))
@@ -550,9 +557,62 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
       window.confirm=s=>{prompt=s;return false}
       await click(button('继续办理'))
       assert.match(prompt,/保留已核验/)
+      await click(button('＋ 拟旨'))
+      await fill('测试直接办理')
+      const runs=[]
+      global.fetch=async(url,init)=>{
+        if(url.endsWith('/libu/run')){
+          runs.push(JSON.parse(init.body))
+          return {ok:true,json:async()=>({ok:true})}
+        }
+        return originalFetch(url,init)
+      }
+      const mocked=global.fetch
+      global.fetch=async(url,init)=>{
+        if(url.includes('/libu/delivery?'))return {ok:true,json:async()=>({ok:true,currentIndex:0,editions:[]})}
+        const res=await mocked(url,init)
+        if(!url.includes('/libu/edicts')||!runs.length)return res
+        const data=await res.json()
+        Object.assign(data.edicts.find(e=>e.id===runs[0].edictId),{status:'done',result:'模拟原稿正文',decision:{decision:'accept'}})
+        return {...res,json:async()=>data}
+      }
+      window.confirm=()=>true
+      await submit()
+      assert.equal(runs.length,1)
+      assert.ok(runs[0].confirmHost&&runs[0].confirm&&runs[0].edictId)
+      const first=runs[0].edictId
+      await click(button('＋ 拟旨'))
+      await fill('保留未发草稿')
+      await click(el.querySelector('[aria-label="奏折阁"]'))
+      await click([...el.querySelectorAll('.sh-slip')].find(b=>b.textContent.includes('测试直接办理')))
+      const follow=el.querySelector('.sh-continue')
+      const field=follow.querySelector('[aria-label="针对成果追问或修改"]')
+      const send=()=>click(follow.querySelector('button'))
+      await enterText(field,'检查内容')
+      const prior=requests.length
+      window.confirm=()=>false
+      await send()
+      assert.equal(requests.length,prior)
+      window.confirm=()=>true
+      reply=JSON.stringify({route:'日常问答',reason:'说明',answer:'原稿说明'})
+      await send()
+      assert.match(follow.textContent,/原稿说明/)
+      assert.equal(runs.length,1)
+      await enterText(field,'改成简短通知')
+      reply=JSON.stringify({route:'独立办差',reason:'修订',draft:'改写为通知',mode:'express',template:0,ministries:['rites']})
+      await send()
+      await click(button('另办修订稿'))
+      assert.equal(runs.length,2)
+      assert.notEqual(runs[1].edictId,first)
+      const rows=(await callApi(harness,'GET','/sansheng-api/libu/edicts')).body.edicts
+      assert.match(rows.find(e=>e.id===runs[1].edictId).brief,/改写为通知.*[\s\S]*模拟原稿正文/)
+      assert.equal(rows.find(e=>e.id===first).brief,'测试直接办理')
+      await click(button('返回草稿'))
+      assert.equal(el.querySelector('[aria-label="圣旨正文"]').value,'保留未发草稿')
     }finally{global.fetch=originalFetch}
   }finally{
     await act(async()=>r.unmount());el.remove()
+    MOCK_STATE.config.roles=originalRoles
     harness.ctx.get=old;window.confirm=confirm
   }
 })
@@ -620,19 +680,20 @@ test('奏折阁按项目归并，签收在前，预览按真实轮次请求并�
   const reply=data=>({ok:true,json:async()=>({ok:true,...data})})
   let unavailable=false
   const decisions=[]
+  const second={name:'大稿.txt',size:300000,hash:'def',seq:2}
   const text='<b>模拟原文</b>'
   const task={...MOCK_STATE.tasks[0],status:'done'}
   const file={name:'样稿.md',size:Buffer.byteLength(text),hash:'abc'}
   global.fetch=async(url,init)=>{
     if(url.endsWith('/state'))return reply({...await (await original(url,init)).json(),state:{...MOCK_STATE,tasks:[task,{...task,id:'other',projectId:'other',title:'另一项目记录'}]}})
     if(url.includes('/libu/edicts?'))return reply({edicts:[
-      {id:'pending',brief:'待签稿',status:'awaiting-approval',result:'### 1. 礼部 · 编写\n✓ 模拟回奏正文',steps:[{seq:1,ministry:'rites',title:'编写',status:'done',summary:'模拟回奏正文'}],artifacts:[file]},
+      {id:'pending',brief:'待签稿',status:'awaiting-approval',result:'### 1. 礼部 · 编写\n✓ 模拟回奏正文',steps:[{seq:1,ministry:'rites',title:'编写',status:'done',summary:'模拟回奏正文'}],artifacts:[{...file,seq:1},second]},
       {id:'linked',brief:'关联稿',status:'done',sourceTaskId:task.id,projectId:task.projectId},
-      {id:'signed',brief:'签收稿',status:'done',decision:{decision:'accept',at:1}}]})
+      {id:'signed',brief:'签收稿',status:'done',decision:{decision:'accept',at:1,finalFile:second}}]})
     if(url.includes('/libu/delivery?')){
       if(unavailable)return new Response('',{status:503})
       if(!url.includes('&hash='))return reply({currentIndex:2,editions:[
-        {index:0,notes:['旧稿'],files:[]},{index:2,notes:[],files:[file,{...file,name:'大稿.txt',size:300000}]}]})
+        {index:0,notes:['旧稿'],files:[]},{index:2,notes:[],files:[file,second]}]})
       reads.push(url)
       return reads.length===1?new Response(text,{headers:{'Content-Type':'application/octet-stream'}}):new Response('',{status:400})
     }
@@ -712,8 +773,11 @@ test('奏折阁按项目归并，签收在前，预览按真实轮次请求并�
     const accept=el.querySelector('.sh-receipt button')
     assert.ok(accept.disabled)
     await enterText(el.querySelector('.sh-receipt input'),'已核对模拟稿')
+    assert.ok(accept.disabled)
+    const pick=el.querySelector('[aria-label="指定定稿"]')
+    await act(async()=>{pick.selectedIndex=2;pick.dispatchEvent(new window.Event('change',{bubbles:true}))})
     await click(accept)
-    assert.deepEqual(decisions,[{edictId:'pending',note:'已核对模拟稿',decision:'accept'}])
+    assert.deepEqual(decisions,[{edictId:'pending',note:'已核对模拟稿',decision:'accept',finalFile:{seq:2,name:'大稿.txt',hash:'def'}}])
 
   }finally{global.fetch=original;await act(async()=>r.unmount());el.remove()}
 })
