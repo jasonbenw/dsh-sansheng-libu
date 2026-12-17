@@ -1249,6 +1249,7 @@ const SSLComponents = {
 [data-sansheng] .sh-tracker .sh-select{max-width:100%;flex:1 1 145px}
 [data-sansheng] .sh-result-body{padding:8px 10px;line-height:1.8}
 [data-sansheng] .sh-result-body pre{font:inherit;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;max-height:20em;background:var(--qc-scroll-2);padding:12px}
+[data-sansheng] .sh-demo-actions{margin-bottom:12px}
 [data-sansheng] .sh-reading{min-width:0;margin:8px 0;overflow-wrap:anywhere}
 [data-sansheng] .sh-reading pre{font:inherit;line-height:1.85;color:var(--qc-ink);white-space:pre-wrap;overflow-wrap:anywhere;max-height:16em;overflow:auto;user-select:text;margin:8px 0}
 [data-sansheng] .sh-reading pre[data-full]{max-height:none}
@@ -2593,7 +2594,7 @@ const SSLComponents = {
         !preview&&!rejected&&onShelf&&h('button',{className:'sh-btn',onClick:onShelf},'查看归档'))
     }
 
-    function Messenger({item,target,mode,phase,children,ministries,onShelf,brief}){
+    function Messenger({guide=false,item,target,mode,phase,children,ministries,onShelf,brief}){
       const [demo,setDemo]=React.useState(null)
       const [walk,setWalk]=React.useState(false)
       const [paused,pause]=React.useState(false)
@@ -2662,8 +2663,12 @@ const SSLComponents = {
       const focus=keys.indexOf(recipient)
       const caption=playing?'预演 · '+(frame[4]?MINISTRIES[frame[4]][0]+frame[5]:frame[0]):'尚未下旨'
       const frozen=paused||item?.control==='paused'||item?.control==='stopped'
+      const controls=h(React.Fragment,null,
+            !item&&playing&&!last&&h('button',{type:'button',className:guide?'sh-btn':undefined,onClick:()=>pause(!paused)},paused?'继续预演':'暂停预演'),
+            !item&&h('button',{type:'button',className:guide?'sh-btn':undefined,onClick:()=>{pause(false);setDemo(playing?null:0)}},!playing?'预演路线':last?'结束预演':'停止预演'))
       const atDesk=focus>=0&&(playing||item?.status==='running')
       return h(React.Fragment,null,
+        guide&&h('div',{className:'sh-actions sh-demo-actions'},controls),
         h(Scrolls,{rows,preview:playing},playing?h(OriginalSheet,{text:brief||'模拟圣旨'}):children),
         h(Ceremony,{item,preview:playing&&last&&service,onShelf}),
         h('div',{className:'hm-road','data-freeze':!!frozen},
@@ -2672,8 +2677,7 @@ const SSLComponents = {
             h('span',{className:'hm-person'+(walk?' hm-walk':''),style:{left:location(pos),visibility:atDesk?'hidden':'visible'},dangerouslySetInnerHTML:{__html:MESSENGER_SVG}})),
           h('div',{className:'hm-controls'},
             h('span',null,'黄门郎传旨 · '+(item?(item.control==='paused'?'请求暂停':phase):caption)),
-            !item&&playing&&!last&&h('button',{type:'button',onClick:()=>pause(!paused)},paused?'继续预演':'暂停预演'),
-            !item&&h('button',{type:'button',onClick:()=>{pause(false);setDemo(playing?null:0)}},!playing?'预演路线':last?'结束预演':'停止预演')),
+            !guide&&controls),
           (playing||item)&&h(CourtBench,{station:item?actual:frame[0],halted:frozen||!!item&&item.status!=='running'}),
           service&&(playing||item)&&h('div',{className:'mn-officers'},
             h('span',{'aria-hidden':true,className:'mn-delivery','data-visible':atDesk,
@@ -3631,7 +3635,7 @@ const SSLComponents = {
           h('p',null,'在朝堂写下问题或要办的事，点「下旨」即可。丞相会答复、分派或请你补充。'),
           h('button',{className:'sh-btn primary',onClick:()=>go('朝堂')},'进入朝堂'),
           h('p',null,'也可以先预演传旨，不调用模型，不写入台账。'),
-          h(Messenger,{target:'独立办差',mode:'standard',brief:'模拟书展，请六部会同拟定通知。'},h(OriginalSheet,{text:'模拟书展，请六部会同拟定通知。'}))),
+          h(Messenger,{guide:true,target:'独立办差',mode:'standard',brief:'模拟书展，请六部会同拟定通知。'},h(OriginalSheet,{text:'模拟书展，请六部会同拟定通知。'}))),
         h('details',{className:'sh-panel sh-fold sh-guide-tools'},
           h('summary',null,'安装向导与接入'),
           h(SetupCheck),
