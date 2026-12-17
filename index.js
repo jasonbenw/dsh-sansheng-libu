@@ -696,7 +696,7 @@ export function apply(ctx) {
           return
         }
         if(!url.searchParams.has('hash')){
-          sendJson(res,200,{ok:true,editions:editions(e)})
+          sendJson(res,200,{ok:true,currentIndex:(e.attempts||[]).length,editions:editions(e)})
           return
         }
         const raw=url.searchParams.get('index')
