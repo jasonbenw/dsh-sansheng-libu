@@ -538,7 +538,7 @@ const SSLComponents = {
   font-size:13px;position:relative;bottom:-1px;transition:color .15s,background .15s;
 }
 [data-sansheng] .sh-tab:hover{color:#e6d3ae;background:rgba(255,255,255,.05)}
-[data-sansheng] .sh-tab[aria-selected="true"]{
+[data-sansheng] .sh-tab[aria-current="page"]{
   color:#f6ead0;background:var(--qc-desk);border-color:var(--qc-paper-line);
   border-bottom:1px solid var(--qc-desk);font-weight:700;
 }
@@ -876,7 +876,7 @@ const SSLComponents = {
 [data-sansheng] .sh-orchestration .sh-metrics{gap:10px;margin:0;padding:0}
 [data-sansheng] .sh-orchestration .sh-stat-card{flex:1;min-width:88px}
 [data-sansheng][data-theme=qianqing] .sh-tab{color:#dbc49f}
-[data-sansheng][data-theme=qianqing] .sh-tab[aria-selected=true]{color:var(--qc-seal)}
+[data-sansheng][data-theme=qianqing] .sh-tab[aria-current=page]{color:var(--qc-seal)}
 [data-sansheng][data-theme=qianqing] .sh-body .sh-btn:not(.primary){color:#664126;border-color:#bba476;background:#fff7df}
 [data-sansheng][data-theme=qianqing] .sh-body .sh-btn:not(.primary):hover{background:#f4e4ca;color:#652314}
 [data-sansheng][data-theme=qianqing] .sh-btn.primary:hover:not(:disabled){background:#8c241d;color:white}
@@ -1074,11 +1074,11 @@ const SSLComponents = {
 [data-sansheng][data-theme="edict"] .sh-sub{color:#7b8bb3}
 [data-sansheng][data-theme="edict"] .sh-tab{color:#7b8bb3}
 [data-sansheng][data-theme="edict"] .sh-tab:hover{color:#dbe3f7;background:rgba(255,255,255,.06)}
-[data-sansheng][data-theme="edict"] .sh-tab[aria-selected="true"]{color:#e4e9fb;background:var(--qc-desk);border-color:var(--qc-paper-line)}
+[data-sansheng][data-theme="edict"] .sh-tab[aria-current="page"]{color:#e4e9fb;background:var(--qc-desk);border-color:var(--qc-paper-line)}
 [data-sansheng][data-theme="edict"] .sh-btn{border-color:rgba(127,166,232,.3);background:rgba(255,255,255,.04);color:#b9c4e4}
 [data-sansheng][data-theme="edict"] .sh-btn:hover:not(:disabled){background:rgba(127,166,232,.14);border-color:var(--qc-gold-2);color:#fff}
 [data-sansheng][data-theme=edict] .sh-btn.primary,[data-sansheng][data-theme=edict] .sh-btn.primary:hover:not(:disabled){background:#954268;color:white;border-color:#d375a4}
-[data-sansheng][data-theme=edict] .sh-tab:not([aria-selected=true]){color:#b2c0df}
+[data-sansheng][data-theme=edict] .sh-tab:not([aria-current=page]){color:#b2c0df}
 [data-sansheng][data-theme=edict] .sh-bench input{color-scheme:dark}
 [data-sansheng][data-theme="edict"] .sh-chat-head{background:linear-gradient(180deg,var(--qc-wall-2),var(--qc-wall))}
 [data-sansheng][data-theme="edict"] .sh-chat-title{color:#e4e9fb}
@@ -1287,7 +1287,17 @@ const SSLComponents = {
   [data-sansheng] .sh-compose .sh-scroll-sheet{height:212px}
   [data-sansheng] .sh-bench .sh-btn{min-height:38px}
 }
-[data-sansheng] .sh-nav-short{display:none}
+[data-sansheng] .sh-sections{gap:6px;flex-wrap:wrap;margin-bottom:12px}
+[data-sansheng] .sh-sections .sh-btn,[data-sansheng] .sh-sections .sh-access summary{min-height:38px;padding:8px 12px;font-size:14px;line-height:1.5}
+[data-sansheng] .sh-sections .sh-create{margin-left:auto}
+[data-sansheng] .sh-scope{margin-bottom:10px;overflow-wrap:anywhere;color:var(--qc-ink-2)}
+[data-sansheng] .sh-scope .sh-select{width:auto;max-width:100%;min-height:38px}
+@media(max-width:700px){
+  [data-sansheng] .sh-head .sh-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}
+  [data-sansheng] .sh-head .sh-tab{font-size:14px;padding:9px 0;min-height:44px}
+  [data-sansheng] .sh-sections{gap:4px}
+  [data-sansheng] .sh-sections .sh-btn,[data-sansheng] .sh-sections .sh-access summary{font-size:13px;padding:9px 6px;min-height:40px}
+}
 [data-sansheng] .sh-target .sh-settings{background:none;padding:0}
 [data-sansheng] .sh-compose .sh-prologue>*{white-space:nowrap;flex:none}
 [data-sansheng] .sh-compose .sh-prologue{gap:8px}
@@ -1304,11 +1314,6 @@ const SSLComponents = {
   [data-sansheng] .sh-compose .sh-target summary span{font-size:12px;margin-left:6px}
 }
 @media(max-width:700px){
-  [data-sansheng] .sh-head .sh-tabs{display:grid;grid-template-columns:repeat(7,1fr);gap:0}
-  [data-sansheng] .sh-head .sh-tab{font-size:14px;padding:9px 0}
-  [data-sansheng] .sh-nav-name{display:none}
-  [data-sansheng] .sh-nav-short{display:inline}
-  [data-sansheng] .sh-nav-short:before{content:attr(data-label)}
   [data-sansheng] .sh-head .sh-titlebar{flex-direction:row;align-items:center;flex-wrap:wrap}
   [data-sansheng] .sh-brand h1{font-size:16px}
   [data-sansheng] .sh-head .sh-brand{gap:4px}
@@ -2759,7 +2764,7 @@ const SSLComponents = {
       const groups=new Map(),seen=new Set()
       const taskMap=new Map(tasks.filter(t=>t.status!=='done').map(t=>[t.id,t]))
       for(const e of [...edicts].sort((a,b)=>b.createdAt-a.createdAt)){
-        if(seen.has(e.id)||!['review','failed','awaiting-approval','interrupted','council','stopped','queued','registered','acceptance'].includes(e.status))continue
+        if(seen.has(e.id)||!['review','failed','awaiting-approval','interrupted','council','stopped','queued','registered','acceptance','running'].includes(e.status))continue
         seen.add(e.id)
         const t=taskMap.get(e.sourceTaskId)
         const linked=t&&t.projectId===e.projectId&&t.dispatch?.edictId===e.id
@@ -2834,7 +2839,7 @@ const SSLComponents = {
       function receiptTime(r){return r.t?.updatedAt||r.records[0]?.decision?.at||r.records[0]?.updatedAt||0}
       return h('section',{className:'sh-panel sh-register sh-results'},
         h('h2',null,'办差成果中心'),
-        h('input',{className:'sh-input','aria-label':'搜索成果',value:query,placeholder:'搜索奏折、工作包或文件名',onChange:e=>{search(e.target.value);select(null)}}),
+        (rows.length>0||query)&&h('input',{className:'sh-input','aria-label':'搜索成果',value:query,placeholder:'搜索奏折、工作包或文件名',onChange:e=>{search(e.target.value);select(null)}}),
         target&&!input&&!rows.some(r=>r.id===target.row)&&h('p',{role:'status'},'当前项目未找到这份归档，请核对项目或原奏折。'),
         !rows.length&&(!target||input)&&h('p',{role:'status'},input?'没有匹配的成果，请更换关键词。':'暂无成果。签收的独立奏折和当前项目的交付记录会显示在这里。'),
         rows.map(({id,title,t,done,records,docs})=>h('article',{className:'sh-item',key:id},
@@ -2956,9 +2961,11 @@ const SSLComponents = {
         const high=task?.priority==='high'||e?.priority===2
         const recovery=(unavailable&&row.queued)||(e&&Object.hasOwn(damaged,e.id)&&damaged[e.id]===e.updatedAt)||!!task?.blocked||!!e?.steps?.some(s=>s.assist?.status==='pending')||['failed','interrupted','stopped','review'].includes(e?.status)
         const review=task?.status==='review'||['council','awaiting-approval','acceptance','registered'].includes(e?.status)||e?.steps?.some(s=>s.assist?.status==='pending')
-        if((urgent&&!high)||!({'全部':true,'候旨':row.queued,'待处理':!row.queued,'待批阅':review,'需恢复':recovery})[filter])return []
-        return [{...row,items:found,high,review:!!review}]
-      }).sort((a,b)=>Number(!!a.queued)-Number(!!b.queued)||(a.queued?0:Number(b.review)-Number(a.review)||Number(b.high)-Number(a.high)))
+        const running=e?.status==='running'
+        const passive=running&&!review&&!recovery&&e.control!=='paused'
+        if((urgent&&!high)||!({'全部':true,'在办':running,'候旨':row.queued,'待处理':!row.queued&&!passive,'待批阅':review,'需恢复':recovery})[filter])return []
+        return [{...row,items:found,high,passive,review:!!review}]
+      }).sort((a,b)=>Number(a.passive)-Number(b.passive)||Number(!!a.queued)-Number(!!b.queued)||(a.queued?0:Number(b.review)-Number(a.review)||Number(b.high)-Number(a.high)))
     }
 
     function PendingDesk({rows,unavailable,go,open,setOpenTask,status,view,update}){
@@ -2966,16 +2973,16 @@ const SSLComponents = {
       const change=patch=>update({...view,limit:20,...patch})
       const [damaged,flag]=React.useState({})
       const shown=deskRows(rows,{...view,unavailable,damaged})
-      const options=['全部','待批阅','待处理','需恢复','候旨']
+      const options=['全部','待批阅','待处理','需恢复','候旨','在办']
       const hint=e=>e.steps?.some(s=>s.assist?.status==='pending')?'核对协办申请':
-        ({review:'核对退回意见与整改范围',failed:'查看失败原因与可续办步骤',interrupted:'检查已有成果后续办',stopped:'核对停止原因后决定是否重办',
+        ({running:e.control==='paused'?'查看暂停进度与批示':'查看办理进度',review:'核对退回意见与整改范围',failed:'查看失败原因与可续办步骤',interrupted:'检查已有成果后续办',stopped:'核对停止原因后决定是否重办',
           council:'审阅会商方案',queued:'核对模型与费用后执行',registered:'回工作包提交验收',acceptance:'回工作包验收','awaiting-approval':e.sourceTaskId?'核对交付物并登记到工作包':'检查成果后签收或退回'})[e.status]
-      const entry=e=>h('button',{className:'sh-slip',key:e.id,onClick:()=>open(e.id)},
+      const entry=(e,showId=false)=>h('button',{className:'sh-slip',key:e.id,title:e.id,onClick:()=>open(e.id)},
         h('b',null,e.brief||e.id),h('span',null,status(e)+' · '+hint(e)),
-        h('small',null,e.id))
+        (showId||query.trim()&&e.id.toLowerCase().includes(query.trim().toLowerCase()))&&h('small',null,e.id))
       return h('section',{className:'sh-panel sh-register','aria-label':'御案待办'},
-        h('h2',null,'御案 · 待办'),
-        h('div',{className:'sh-actions sh-search'},
+        h('h2',{className:'sh-live'},'御案 · 待办'),
+        (rows.length>0||query||urgent||filter!=='全部')&&h('div',{className:'sh-actions sh-search'},
           h('input',{className:'sh-input','aria-label':'搜索待办',placeholder:'搜索正文、工作包或编号',value:query,onChange:e=>change({query:e.target.value})}),
           h('select',{className:'sh-select','aria-label':'筛选待办',value:filter,onChange:e=>change({filter:e.target.value})},
             options.map(k=>h('option',{key:k,value:k},k+' '+deskRows(rows,{query,urgent,filter:k,unavailable,damaged}).length))),
@@ -2986,8 +2993,8 @@ const SSLComponents = {
         h('small',{role:'status'},shown.length?'共 '+shown.length+' 项'+(filter==='全部'&&shown.some(r=>r.review&&!r.queued)?' · 待批阅 '+shown.filter(r=>r.review&&!r.queued).length+' 项':''):rows.length?'暂无匹配的待办。请调整筛选条件。':'当前项目与独立办差暂无待办。'),
         shown.slice(0,limit).map(({id,items,task,high})=>h('article',{key:id,className:'sh-item'},
           high&&h('strong',{className:'sh-urgent'},'急件'),
-          items.length>0&&entry(items[0]),
-          items.length>0&&(filter==='需恢复'||items[0].artifacts?.length>0)&&h(RecoveryCheck,{
+          items.length>0&&entry(items[0],items.length>1),
+          items.length>0&&items[0].status!=='running'&&(filter==='需恢复'||items[0].artifacts?.length>0)&&h(RecoveryCheck,{
             key:items[0].id+'-'+items[0].updatedAt,item:items[0],go,unavailable,compact:filter!=='需恢复',
             flag:failed=>flag(prev=>{
               const next={...prev}
@@ -2996,7 +3003,7 @@ const SSLComponents = {
               return next
             })}),
           task&&h('button',{className:'sh-slip',onClick:()=>setOpenTask(task)},(task.blocked?'核对阻塞原因':task.status==='review'?'项目待核':items[0]?.status==='registered'?'回工作包提交验收':'查看原工作包')+' · '+task.title),
-          items.length>1&&h('details',null,h('summary',null,'同类记录共 '+items.length+' 条 · 核对各次编排设置'),items.slice(1).map(entry)))),
+          items.length>1&&h('details',null,h('summary',null,'同类记录共 '+items.length+' 条 · 核对各次编排设置'),items.slice(1).map(e=>entry(e,true))))),
         shown.length>limit&&h('button',{className:'sh-btn',onClick:()=>change({limit:limit+20})},'再显示 20 项'))
     }
 
@@ -3015,7 +3022,7 @@ const SSLComponents = {
       const {query='',kind='全部',limit=20}=view
       const rows=historyRows(project,edicts,lessons,query,kind)
       return h('section',{className:'sh-panel sh-register','aria-label':'史馆检索'},
-        h('h2',null,'史馆 · 卷宗与复盘'),
+        h('h2',{className:'sh-live'},'史馆 · 卷宗与复盘'),
         h('div',{className:'sh-actions sh-search'},
           h('input',{className:'sh-input','aria-label':'搜索史馆',placeholder:'搜索标题、内容、分类或编号',value:query,onChange:e=>update({kind,query:e.target.value})}),
           h('select',{className:'sh-select','aria-label':'史馆分类',value:kind,onChange:e=>update({query,kind:e.target.value})},
@@ -3024,7 +3031,8 @@ const SSLComponents = {
           (query||kind!=='全部')&&h('button',{className:'sh-btn',onClick:()=>update({})},'重置筛选')),
         h('small',{role:'status'},rows.length?'找到 '+rows.length+' 条':query||kind!=='全部'?'暂无匹配记录。':'暂无记录。签收后可在奏折中复盘。'),
         rows.slice(0,limit).map(({type,row:r})=>h('article',{key:type+r.id,className:'sh-item'},
-          type==='奏折'?h('button',{className:'sh-slip',onClick:()=>open(r.id)},h('b',null,'奏折 · '+(r.title||r.brief||r.id)),h('small',null,r.id)):
+          type==='奏折'?h('button',{className:'sh-slip',onClick:()=>open(r.id)},h('b',null,'奏折 · '+(r.title||r.brief||r.id)),h('small',null,query.trim()&&r.id.toLowerCase().includes(query.trim().toLowerCase())?r.id:
+            r.decision?.at?new Date(r.decision.at).toLocaleDateString():r.sourceTaskId?'已验收':'已签收')):
           h('details',{className:'sh-history-row'},
             h('summary',null,type+' · '+(r.title||r.brief||r.content?.slice(0,42)||r.id)),
           type==='经验'?h(React.Fragment,null,
@@ -3398,6 +3406,7 @@ const SSLComponents = {
       const recent=edicts.filter(e=>['running','done','superseded'].includes(e.status))
       const groups={'全部':recent,'在办':running,'签收':recent.filter(e=>e.status==='done')}
       const visible=groups[filter]
+      const recentTasks=projectTasks.filter(t=>!t.blocked&&t.status!=='review'&&!pendingIds.has(t.dispatch?.edictId))
       const item=edicts.find(e=>e.id===selected)
       const status=e=>({queued:'待执行',running:'在办',council:'待会商裁决',review:'待整改',failed:'失败',interrupted:'中断',stopped:'已停止','awaiting-approval':'待裁决',done:'已签收',registered:'待回奏',acceptance:'待项目验收',superseded:'已替代'})[e.status]||e.status
       const slip=e=>h('button',{key:e.id,className:'sh-slip','aria-pressed':e.id===item?.id,onClick:()=>{select(e.id);document.querySelector('[data-sansheng]')?.scrollTo?.(0,0)}},
@@ -3466,9 +3475,6 @@ const SSLComponents = {
       const modelBar=h('div',{className:'sh-target'},modelSettings,
         h('small',{role:!model?'status':undefined},host?'可能外发并产生费用':!model||(!item&&!judgeTarget)?'请展开设置检查模型':'仅使用本机算力'))
       return h('div', { className: 'sh-orchestration' },
-        ['pending','memorials','值房'].includes(page)&&state.projects.length>0&&h('label',null,'当前项目 ',
-          h('select',{className:'sh-select','aria-label':'切换当前项目',value:projectId,onChange:e=>setProjectId(e.target.value)},
-            state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title)))),
         page==='memorials'&&h(DeliveryCenter,{key:projectId,target:shelf?.projectId===projectId?shelf:null,edicts,tasks:projectTasks,open,setOpenTask}),
         page==='pending'&&h(PendingDesk,{go,unavailable:!hosts.length&&!execution.models.length,view:desk,update:setDesk,key:projectId,rows:pendingRows(edicts,projectTasks,order),open,setOpenTask,status}),
         page==='成效与国库'&&h('div', { className: 'sh-metrics' },
@@ -3496,6 +3502,7 @@ const SSLComponents = {
                   h('details',{className:'sh-fold sh-log'},
                   h('summary',{className:'sh-record-meta'},h('strong',null,'办理记录 · '+(modeName[chosen]||'常朝')),
                     h('small',null,(item.priority===2?'急件':item.priority===0?'不急':'平常')+' · '+(item.createdAt?new Date(item.createdAt).toLocaleString():'时间待核实'))),
+                  h('div',{className:'sh-muted'},'奏折编号 · '+item.id),
                   item.sourceTaskId
                     ? h('div', { className: 'sh-muted' }, `↩ 来自工作包 ${item.sourceTaskId}`)
                     : null,
@@ -3580,14 +3587,14 @@ const SSLComponents = {
           modelBar),
 
             )),
-          h('details',{className:'sh-panel sh-recent sh-fold',key:'recent-'+(item?.id||'draft')},h('summary',null,'最近奏折与工作包'),
-            h('h2',null,'丞相府 · 奏折'),
-            h('div',{className:'sh-filters'},Object.entries(groups).map(([k,rows])=>h('button',{key:k,className:'sh-btn'+(filter===k?' primary':''),onClick:()=>{setFilter(k);setHistoryLimit(5)}},k+' '+rows.length))),
-            visible.length?visible.slice(0,historyLimit).map(slip):h('p',null,'暂无在办或已归档的奏折'),
+          (recent.length>0||recentTasks.length>0||state.projects.length>1)&&h('details',{className:'sh-panel sh-recent sh-fold',key:'recent-'+(item?.id||'draft')},h('summary',null,'最近奏折与工作包'),
+            recent.length>0&&h('h2',null,'丞相府 · 奏折'),
+            recent.length>0&&h('div',{className:'sh-filters'},Object.entries(groups).map(([k,rows])=>h('button',{key:k,className:'sh-btn'+(filter===k?' primary':''),onClick:()=>{setFilter(k);setHistoryLimit(5)}},k+' '+rows.length))),
+            visible.length?visible.slice(0,historyLimit).map(slip):recent.length>0&&h('p',null,'当前分类暂无奏折'),
             visible.length>historyLimit&&h('button',{className:'sh-btn',onClick:()=>setHistoryLimit(historyLimit+10)},'再显示十份'),
-            h('h2',null,'项目工作包'),
-            !state.projects.length?h('p',null,'暂无项目。'):h('select',{'aria-label':'值守项目',value:projectId||'',onChange:e=>setProjectId(e.target.value)},state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title))),
-            projectTasks.filter(t=>!t.blocked&&t.status!=='review'&&!pendingIds.has(t.dispatch?.edictId)).map(t=>h('button',{className:'sh-slip',key:t.id,onClick:()=>setOpenTask(t)},h('b',null,t.title),ROLE_NAMES[t.department]||'待分派'))),
+            (recentTasks.length>0||state.projects.length>1)&&h('h2',null,state.projects.length===1?state.projects[0].title+' · 工作包':'项目工作包'),
+            state.projects.length>1&&h('select',{'aria-label':'值守项目',value:projectId||'',onChange:e=>setProjectId(e.target.value)},state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title))),
+            recentTasks.map(t=>h('button',{className:'sh-slip',key:t.id,onClick:()=>setOpenTask(t)},h('b',null,t.title),ROLE_NAMES[t.department]||'待分派'))),
             item&&h('details',{className:'sh-panel sh-flow',key:item.id},
               h('summary',null,modeName[chosen]+' · 流程'),
               h('strong',null,'当前 · '+phase),
@@ -3610,7 +3617,7 @@ const SSLComponents = {
           withdraw:l=>{if(window.confirm('撤回后不再展示，原记录仍保留。确认撤回？'))action('withdraw',{id:l.id,confirm:true},'已撤回')}}),
 
         page==='值房'&&h('section',{className:'sh-panel'},
-          h('h2',null,'当值名册'),
+          h('h2',{className:'sh-live'},'当值名册'),
           h('div',{className:'sh-duty'},Object.entries(state.config.roles)
             .sort(([a],[b])=>(dutyWork.get(b)?.length||0)-(dutyWork.get(a)?.length||0)).map(([id,r])=>{
             const m=r.courtModel||(r.provider==='bionic'?r.model:'')
@@ -3621,8 +3628,7 @@ const SSLComponents = {
                 h('small',null,!r.enabled?'已停用':duty,work.length?' · 在办 '+work.length:'')),
               work.map(t=>h('button',{className:'sh-slip',key:t.id,onClick:()=>setOpenTask(t)},t.title)),
               h('p',null,(r.skills?.length||0)+' 项技能 · ',id==='shangshu'?'统筹派单':host?'宿主 · '+host.id:execution.models.includes(m)?'本机 · '+m:'暂无可用本机模型'))
-          })),
-          h('button',{className:'sh-btn',onClick:()=>go('roles')},'调整官职与技能')),
+          }))),
         page==='值房'&&h('div',{className:'sh-panel'},h(TemplateLibrary,{roles:state.config.roles,busy})),
         page==='值房'&& (samples.length > 0 ? h('details', { className: 'sh-panel sh-fold sh-examples' },
           h('summary',null,'试用样例 · '+samples.length+' 份'),
@@ -3826,32 +3832,47 @@ const SSLComponents = {
         h('div', { className: 'sh-panel' }, h('h2', null, '变更请求'), h('button', { className: 'sh-btn', disabled: !project, onClick: () => setModal({ type: 'change' }) }, '＋ 登记变更'), h('div', { className: 'sh-list', style: { marginTop: '10px' } }, (project?.changes || []).length === 0 ? h('div', { className: 'sh-muted' }, '暂无变更') : project.changes.map(change => h('div', { className: 'sh-item', key: change.id }, h('h3', null, change.title), h('div', { className: 'sh-muted' }, `${change.type} · ${change.status}`), h('div', null, change.reason))))),
       )
 
-      const tabItems=[['朝堂','朝堂'],['pending','御案 · 待办'],['值房','值房'],['roles','官职 · 官员配置'],['board','旨意看板'],['memorials','奏折阁'],['史馆','史馆']]
+      const tabItems=[
+        ['朝堂','朝堂','拟旨与回奏'],['pending','御案','跟进待办和项目'],['memorials','奏折阁','查收成果'],
+        ['史馆','史馆','查阅卷宗与复盘'],['值房','值房','查看官员和配置']
+      ]
       const sections={
-        '值房':[['值房','当值名册'],['guide','初入朝堂'],['envoys','使馆 · 智能体接入'],['群臣市场','群臣市场']],
-        board:[['board','工作包'],['projects','项目章程']],
-        '史馆':[['史馆','卷宗与复盘'],['risk','风险与变更'],['pmi','PMI 知识库'],['成效与国库','成效与国库']]
+        pending:[['pending','待办'],['board','旨意看板'],['projects','项目章程']],
+        '史馆':[['史馆','卷宗与复盘'],['risk','风险与变更'],['成效与国库','成效与国库'],['pmi','PMI 知识库']],
+        '值房':[['值房','当值名册'],['roles','官职配置'],['guide','初入朝堂']]
       }
-      const parent=Object.keys(sections).find(k=>sections[k].some(([id])=>id===tab))||tab
+      const access=[['envoys','使馆 · 智能体接入'],['群臣市场','群臣市场']]
+      const managing=access.some(([id])=>id===tab)
+      const parent=managing?'值房':Object.keys(sections).find(k=>sections[k].some(([id])=>id===tab))||tab
       const navButton=([id,label])=>h('button',{key:id,className:'sh-btn'+(tab===id?' primary':''),'aria-current':tab===id?'page':undefined,onClick:()=>setTab(id)},label)
+      const visit=id=>{
+        if(id==='朝堂'&&tab!=='朝堂')enter()
+        else if(tab===id)desk.current?.scrollTo?.(0,0)
+        else setTab(id)
+      }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
       return h('div', { ref:desk,'data-sansheng': '', 'data-theme': theme },
         h('style', null, CSS),
         h('header', { className: 'sh-head' },
-          h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, theme === 'qianqing' ? '乾清宫 · 三省六部朝议' : '军机处 · 三省六部总控台'), null)), h('div', { className: 'sh-actions' }, h('button', { className: 'sh-btn sh-theme', onClick: () => {
+          h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, theme === 'qianqing' ? '乾清宫 · 三省六部' : '军机处 · 三省六部'), null)), h('div', { className: 'sh-actions' }, h('button', { className: 'sh-btn sh-theme', onClick: () => {
             const next=theme==='edict'?'qianqing':'edict'
             setTheme(next)
             try { window.localStorage.setItem('sansheng.court.theme',next) } catch {}
-          }, title: '切换乾清宫浅色与军机处深色' }, theme === 'qianqing' ? '军机处 · 深色' : '乾清宫 · 浅色'), h('details',{className:'sh-utility',onKeyDown:e=>{if(e.key==='Escape'){e.currentTarget.open=false;e.currentTarget.querySelector('summary').focus()}},onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}},h('summary',{className:'sh-btn'},'更多'),h('div',{onClick:e=>{e.currentTarget.parentElement.open=false}}, h('button', { className: 'sh-btn', onClick: () => setChatOpen(true), title: '与丞相对话（支持快速 / 慢速模式）' }, '临朝议事'), h('button', { className: 'sh-btn', onClick: () => void reload() }, '刷新'), h('button',{className:'sh-btn',onClick:()=>setModal({type:'project'})},'＋ 新建项目'))),tab!=='朝堂'&&h('button',{className:'sh-btn primary',onClick:enter},'拟旨'))),
-          h('nav',{className:'sh-tabs','aria-label':'三省六部'},tabItems.map(([id,label])=>h('button',{key:id,className:'sh-tab','aria-current':parent===id?'page':undefined,'aria-selected':parent===id,onClick:()=>setTab(id),'aria-label':label},h('span',{className:'sh-nav-name'},label),h('span',{className:'sh-nav-short','aria-hidden':true,'data-label':({pending:'御案',roles:'官职',board:'看板',memorials:'奏折'})[id]||label})))),
+          }, title: '切换乾清宫浅色与军机处深色' }, theme === 'qianqing' ? '军机处 · 深色' : '乾清宫 · 浅色'), h('details',{className:'sh-utility',onKeyDown:e=>{if(e.key==='Escape'){e.currentTarget.open=false;e.currentTarget.querySelector('summary').focus()}},onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}},h('summary',{className:'sh-btn'},'更多'),h('div',{onClick:e=>{e.currentTarget.parentElement.open=false}}, h('button', { className: 'sh-btn', onClick: () => setChatOpen(true), title: '与丞相对话（支持快速 / 慢速模式）' }, '临朝议事'), h('button', { className: 'sh-btn', onClick: () => void reload() }, '刷新'))))),
+          h('nav',{className:'sh-tabs','aria-label':'三省六部'},tabItems.map(([id,label,title])=>
+            h('button',{key:id,className:'sh-tab',title,'aria-label':label,'aria-current':parent===id?'page':undefined,
+              onClick:()=>visit(id)},label))),
         ),
         h('main', { className: 'sh-body' },
-          sections[parent]&&h('nav',{className:'sh-actions','aria-label':'栏目导航',style:{flexWrap:'wrap',marginBottom:14}},
-            sections[parent].slice(0,parent==='值房'?2:undefined).map(navButton),
-            parent==='值房'&&h('details',{className:'sh-access',key:tab,open:['envoys','群臣市场'].includes(tab)},
-              h('summary',null,'接入管理'),h('div',{className:'sh-actions'},sections[parent].slice(2).map(navButton))),
-            ['risk','史馆','成效与国库'].includes(tab)&&state.projects.length>0&&h('select',{'aria-label':'史馆项目',className:'sh-select',value:projectId,onChange:e=>setProjectId(e.target.value)},
-              state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title)))),
+          sections[parent]&&h('nav',{className:'sh-actions sh-sections','aria-label':'栏目导航'},
+            sections[parent].map(navButton),
+            parent==='值房'&&h('details',{className:'sh-access',key:tab,open:managing},
+              h('summary',null,'接入管理'),h('div',{className:'sh-actions'},access.map(navButton))),
+            tab==='projects'&&state.projects.length>0&&h('button',{className:'sh-btn sh-create',onClick:()=>setModal({type:'project'})},'＋ 新建项目')),
+          ['pending','memorials','值房','risk','史馆','成效与国库'].includes(tab)&&project&&
+            h('div',{className:'sh-scope'},state.projects.length===1?h('small',null,'当前项目 · '+project.title):
+              h('select',{'aria-label':'切换当前项目',className:'sh-select',value:project.id,onChange:e=>setProjectId(e.target.value)},
+                state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title)))),
           h('div',{hidden:!court},h(OrchestrationView,{lookup:q=>{setPmiQuery(q);setTab('pmi')},projectId:project?.id,state,notify,onReload:reload,page:tab,go:setTab,decree,setChatOpen,setProjectId,setModal,setOpenTask})),
           tab==='board'&&!project&&h(Empty,{text:'请先建立项目章程。',action:'新建项目',onAction:()=>setModal({type:'project'})}),
           h('div', { id: 'sh-panel-host' },

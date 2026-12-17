@@ -151,7 +151,8 @@ console.log('=== 渲染文本（前 500 字）===')
 console.log(text.slice(0, 500).replace(/\s+/g, ' '))
 console.log('')
 
-check(text.includes('旨意看板'), '主页面渲染：旨意看板标签')
+const mainTab=name=>[...container.querySelectorAll('.sh-tabs button')].find(b=>b.textContent===name)
+check(!!mainTab('御案')&&!mainTab('旨意看板'), '工作看板归入御案')
 check(text.includes('临朝议事'), '主页面含「临朝议事」按钮')
 check(!text.includes('PMI 知识库'), '知识库收进史馆')
 check(text.includes('测试项目'), '项目数据已渲染')
@@ -177,6 +178,11 @@ if (chatButton !== undefined) {
   }
 }
 
+await act(async()=>container.querySelector('[aria-label="关闭议事"]').click())
+await act(async()=>mainTab('御案').click())
+const board=[...container.querySelectorAll('.sh-sections button')].find(b=>b.textContent==='旨意看板')
+check(!!board,'御案可以进入看板')
+await act(async()=>board.click())
 const taskCard = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('测试工作包'))
 check(taskCard !== undefined, '找到工作包卡片')
 if (taskCard !== undefined) {
@@ -188,6 +194,7 @@ if (taskCard !== undefined) {
   check(container.querySelector('.sh-upload') !== null, 'FileUpload 渲染出 .sh-upload 拖拽区')
 }
 
+await act(async()=>container.querySelector('.sh-drawer [aria-label="关闭"]').click())
 const archiveTab=[...container.querySelectorAll('.sh-tabs button')].find(b=>b.textContent==='史馆')
 await act(async()=>archiveTab.click())
 const pmiTab = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('PMI 知识库'))
@@ -201,7 +208,9 @@ if (pmiTab !== undefined) {
   check(container.querySelector('.sh-kb-layout') !== null, '知识库布局 .sh-kb-layout 已渲染')
 }
 
-const rolesTab = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('官员配置'))
+await act(async()=>mainTab('值房').click())
+const rolesTab = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('官职配置'))
+check(!!rolesTab,'值房可以进入官职配置')
 if (rolesTab !== undefined) {
   await act(async () => { rolesTab.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)) })

@@ -109,3 +109,16 @@ test('御案优先列待批阅，同类按急件排序，队列仍保持原顺�
   assert.deepEqual(filterDesk(rows,{filter:'待批阅'}).map(r=>r.id),['urgent','normal'])
   assert.ok(rows.every(row=>!Object.hasOwn(row,'review')))
 })
+
+test('御案可跟进在办事项，批阅、恢复和候旨优先，关联工作包只出现一次',()=>{
+  const linked={id:'t',projectId:'p',status:'working',dispatch:{edictId:'active'}}
+  const active=make('active',{status:'running',sourceTaskId:'t',projectId:'p',priority:2})
+  const rows=pending([active,active,make('approve',{status:'awaiting-approval'}),
+    make('failed'),make('queue',{status:'queued'}),make('finished',{status:'done'})],[linked])
+  assert.deepEqual(filterDesk(rows,{}).map(r=>r.id),['approve','failed','queue','active'])
+  assert.deepEqual(filterDesk(rows,{filter:'在办'}).map(r=>r.task),[linked])
+  assert.deepEqual(filterDesk(rows,{filter:'待处理'}).map(r=>r.id),['approve','failed'])
+  assert.deepEqual(filterDesk(rows,{filter:'需恢复'}).map(r=>r.id),['failed'])
+  const paused=pending([{...active,control:'paused'}],[linked])
+  assert.equal(filterDesk(paused,{filter:'待处理'}).length,1)
+})
