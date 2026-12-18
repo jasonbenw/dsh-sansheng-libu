@@ -506,7 +506,7 @@ export class UnifiedStore {
             reports:[a.plan?.summary,...(a.interventions||[]).map(v=>'第'+v.seq+'步批示 · '+v.note),...(a.vetoes||[]).flatMap(v=>[v.draftSummary,...(v.issues||[])]),...(a.review?.issues||[]),...(a.opinions||[]).map(o=>o.role+' · '+o.content),
               ...(a.steps||[]).map(s=>s.title+' · '+(s.summary||'尚无回奏')),...(a.recheck?.issues||[])].filter(Boolean)
           })),
-          routing:edict.routing,opinions:edict.opinions,planApproval:edict.planApproval,reviewModel:edict.reviewModel,startedAt:edict.startedAt, finishedAt:edict.finishedAt, attemptCount:(edict.attempts||[]).filter(a=>a.status!=='council').length, callLimit:edict.callLimit, plan:edict.plan, status: edict.status, recheck: edict.recheck, steps: edict.steps, result: edict.result, usage: edict.usage, model: edict.model, review: edict.review, decision: edict.decision, artifacts: edict.artifacts })
+          routing:edict.routing,opinions:edict.opinions,planApproval:edict.planApproval,reviewModel:edict.reviewModel,startedAt:edict.startedAt, finishedAt:edict.finishedAt, attemptCount:(edict.attempts||[]).filter(a=>a.status!=='council').length, callLimit:edict.callLimit, plan:edict.plan, status: edict.status, recheck: edict.recheck, steps: edict.steps, result: edict.result, usage: edict.usage, model: edict.model, review: edict.review, decision: edict.decision, artifacts: edict.artifacts, revisions:(edict.revisions||[]).filter(f=>f.index===(edict.attempts||[]).length) })
         state.edicts[edict.id].stage = edict.stage
         state.edicts[edict.id].mode = edict.mode || state.edicts[edict.id].mode || 'standard'
         state.edicts[edict.id].priority = edict.priority ?? state.edicts[edict.id].priority ?? 1

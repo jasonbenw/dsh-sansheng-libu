@@ -261,7 +261,7 @@ function toolDefinition(name, description, properties, required, execute) {
   }
 }
 
-import { editions, deliveryFile } from './src/delivery.mjs'
+import { editions, deliveryFile, appendRevision, revisionsAt } from './src/delivery.mjs'
 import { manage } from './src/access.mjs'
 import { readerTools } from './src/reader.mjs'
 
@@ -289,6 +289,7 @@ export function apply(ctx) {
     await store.ready
     return skillCatalog(ctx,BUILTIN_SKILLS.map(parseSkillFile),structuredClone(store.snapshot().customSkills||[]))
   }
+  const writing=new Set()
   const jobs = execution({ ctx, store: unifiedStore, ledger: store, root: engineDataRoot, treasury, catalogForRoles })
   const handles = new Map()
   const attachmentsRoot = dshHome('sansheng-liubu-attachments')
@@ -693,7 +694,7 @@ export function apply(ctx) {
         const e=await unifiedStore.getEdict(id)
         if(!e||e.id!==id)throw new Error('奏折不存在')
         if(url.searchParams.get('verify')==='1'){
-          const files=e.artifacts||[]
+          const files=[...(e.artifacts||[]),...revisionsAt(e)]
           const missing=(e.steps||[]).filter(s=>s.status==='done'&&!files.some(f=>f.seq===s.seq)).length
           let verified=0
           for(const f of files){
@@ -716,13 +717,28 @@ export function apply(ctx) {
         res.end(data)
         return
       }
-      if (libuPath==='access'||libuPath==='document') {
+      if (['access','document','revision'].includes(libuPath)) {
         const headers=req.headers||{}
         const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket?.remoteAddress)
         if(method!=='POST'||!local||headers['x-sansheng-panel']!=='1'||
           !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(headers.origin||'')||
           new URL(headers.origin).host!==headers.host){
-          sendJson(res,403,{ok:false,error:libuPath==='document'?'请在本机同源面板处理文档':'请在本机同源面板管理接入'})
+          sendJson(res,403,{ok:false,error:libuPath!=='access'?'请在本机同源面板处理文档':'请在本机同源面板管理接入'})
+          return
+        }
+        if(libuPath==='revision'){
+          const body=await readJson(req,700000)
+          const key=body.edictId
+          if(typeof key!=='string'||writing.has(key))throw Error('正在保存，请稍后再试')
+          writing.add(key)
+          try{
+            const e=await unifiedStore.getEdict(key)
+            if(!e||e.id!==key||e.sourceTaskId||jobs.active.has(key))throw Error('仅可修订待签收的独立奏折')
+            checkResult(e)
+            const file=await appendRevision(engineDataRoot,e,body)
+            await unifiedStore.saveEdict(e)
+            sendJson(res,200,{ok:true,file,revisions:revisionsAt(e)})
+          }finally{writing.delete(key)}
           return
         }
         if(libuPath==='document'){
@@ -1028,28 +1044,39 @@ export function apply(ctx) {
           return
         }
         if (libuPath === 'decision') {
-          await store.ready
-          const edict = await unifiedStore.getEdict(body.edictId)
-          if (!edict || jobs.active.has(edict.id) || !['awaiting-approval','council'].includes(linkedStatus(edict,store.snapshot().tasks))) throw new Error('当前不能裁决')
-          const note = clean(body.note, 2000)
-          if (!note || !['accept','reject'].includes(body.decision)) throw new Error('请填写裁决理由')
-          let finalFile
-          if (body.decision === 'accept') {
-            if (edict.sourceTaskId) throw new Error('关联工作包须回写后由项目经理验收')
-            checkResult(edict)
-            const files=edict.artifacts
-            const pick=body.finalFile
-            const file=pick?files.find(f=>f.seq===pick.seq&&f.name===pick.name&&f.hash===pick.hash):files.length===1?files[0]:null
-            if((pick!==undefined&&!file)||(file&&!edict.steps.some(step=>step.seq===file.seq&&step.deliverable===file.name)))
-              throw new Error('请核对当轮交付并指定一份定稿')
-            // 旧客户端不提交多文件选择时保留未指定状态。
-            if(file)finalFile={seq:file.seq,name:file.name,hash:file.hash}
-          }
-          edict.decision = { at: Date.now(), note, decision: body.decision, ...(finalFile?{finalFile}:{}) }
-          edict.status = body.decision === 'accept' ? 'done' : 'review'
-          edict.note = note
-          await unifiedStore.saveEdict(edict)
-          sendJson(res, 200, { ok: true, edict })
+          if(typeof body.edictId!=='string'||writing.has(body.edictId))throw Error('正在保存，请稍后再试')
+          writing.add(body.edictId)
+          try{
+            await store.ready
+            const edict = await unifiedStore.getEdict(body.edictId)
+            if (!edict || jobs.active.has(edict.id) || !['awaiting-approval','council'].includes(linkedStatus(edict,store.snapshot().tasks))) throw new Error('当前不能裁决')
+            const note = clean(body.note, 2000)
+            if (!note || !['accept','reject'].includes(body.decision)) throw new Error('请填写裁决理由')
+            let finalFile
+            if (body.decision === 'accept') {
+              if (edict.sourceTaskId) throw new Error('关联工作包须回写后由项目经理验收')
+              checkResult(edict)
+              const revisions=revisionsAt(edict)
+              if((revisions.length||body.revisionCount!==undefined)&&(!body.finalFile||body.revisionCount!==revisions.length||body.index!==(edict.attempts||[]).length))throw Error('候选稿已更新，请重新核对再签收')
+              const files=[...edict.artifacts,...revisions]
+              const pick=body.finalFile
+              const file=pick?files.find(f=>f.seq===pick.seq&&f.name===pick.name&&f.hash===pick.hash):files.length===1?files[0]:null
+              if((pick!==undefined&&!file)||(file&&!file.revision&&!edict.steps.some(step=>step.seq===file.seq&&step.deliverable===file.name)))
+                throw new Error('请核对当轮交付并指定一份定稿')
+              // 旧客户端不提交多文件选择时保留未指定状态。
+              if(file?.revision){
+                if(body.reviewedHash!==file.hash)throw Error('请先核对修订差异')
+                await deliveryFile(engineDataRoot,edict,file.index,file.hash,file.seq)
+                await deliveryFile(engineDataRoot,edict,file.index,file.parentHash,file.seq)
+                finalFile={...file}
+              }else if(file)finalFile={seq:file.seq,name:file.name,hash:file.hash}
+            }
+            edict.decision = { at: Date.now(), note, decision: body.decision, ...(finalFile?{finalFile}:{}) }
+            edict.status = body.decision === 'accept' ? 'done' : 'review'
+            edict.note = note
+            await unifiedStore.saveEdict(edict)
+            sendJson(res, 200, { ok: true, edict })
+          }finally{writing.delete(body.edictId)}
           return
         }
         const edict = await jobs.start(body)

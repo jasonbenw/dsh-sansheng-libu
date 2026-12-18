@@ -1804,7 +1804,7 @@ const SSLComponents = {
     async function api(path, body, signal) {
       const init = body === undefined ? { method: 'GET' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
       if(signal)init.signal=signal
-      if(path==='/libu/access'||path==='/libu/document')init.headers['x-sansheng-panel']='1'
+      if(['/libu/access','/libu/document','/libu/revision'].includes(path))init.headers['x-sansheng-panel']='1'
       const response = await fetch(API + path, init)
       let payload = {}
       try { payload = await response.json() } catch { /* 非 JSON 错误 */ }
@@ -3468,7 +3468,7 @@ const SSLComponents = {
       const changed=completed.filter(s=>redo.has(s.seq))
       if(!files.length&&!completed.length)return null
       return h('div',{className:'team-results','aria-label':'本轮成果汇总'},
-        h('strong',null,files.length?files.length+' 份文件':'本轮无文件'),
+        h('strong',null,files.length?files.filter(f=>!f.revision).length+' 份文件'+(files.some(f=>f.revision)?' · '+files.filter(f=>f.revision).length+' 次修订':''):'本轮无文件'),
         completed.length>0&&h('span',null,officesOf(completed)+' · '+completed.length+' 步已回奏'),
         changed.length>0&&h('span',null,'本次整改 '+changed.length+' 步 · 保留 '+(completed.length-changed.length)+' 步'))
     }
@@ -3914,7 +3914,7 @@ const SSLComponents = {
       const manuscript=useManuscript('document:'+doc.label,doc.text)
       return h(Editor,{key:manuscript.key,text:doc.text,manuscript})
     }
-    function Editor({text,base,useDraft,manuscript,jump}){
+    function Editor({text,base,useDraft,manuscript,jump,submit}){
       const {draft,dirty,local,update}=manuscript
       const [selection,pick]=React.useState(null)
       // 同一文件也可能在另一个视图中修改，旧段落位置不可复用。
@@ -3987,8 +3987,20 @@ const SSLComponents = {
         h('textarea',{ref:field,className:'sh-input','aria-label':part?'修订段落':'修订正文',rows:part?4:8,value,disabled:busy,onChange:e=>edit(e.target.value)}),
         h(Difference,{before:base||text,after:draft}),
         draft.length>100000&&h('small',null,'正文超过十万字，请缩短后导出。'),
-        h('small',null,'导出完整正文，重新排版，不保留图片、表格样式和签章。'),
-        h('div',{className:'sh-actions'},output('docx'),output('pdf'),
+        h('small',null,submit?'候选稿另存完整正文，办公文档转为 Word，不保留图片、表格样式和签章。':'导出完整正文，重新排版，不保留图片、表格样式和签章。'),
+        h('div',{className:'sh-actions'},
+          submit&&dirty&&h('button',{className:'sh-btn primary',disabled:busy||!draft.trim()||draft.length>100000,
+            onClick:async event=>{
+              const dialog=event.currentTarget.closest('dialog')
+              wait(true)
+              try{
+                await submit(draft)
+                update(text)
+                dialog?.close()
+              }catch(err){report(err.message)}
+              finally{wait(false)}
+            }},'提交候选稿'),
+          output('docx'),output('pdf'),
           useDraft&&draft!==text&&h('button',{className:'sh-btn',disabled:busy||!draft.trim(),onClick:()=>useDraft(draft)},'用修订稿追问')),
         h('small',{role:'status'},busy?'正在处理…':note))
     }
@@ -4103,7 +4115,7 @@ const SSLComponents = {
           onParagraph:manuscript.dirty?null:hit=>{locate(hit);toggle(true);switchMode('edit')},
           onQuote:!busy&&!waiting?useDraft:null}),
         folio&&mode==='compare'&&h(FolioCompare,{folio,text}),
-        editing&&h('div',{hidden:mode!=='edit'},h(Editor,{key:manuscript.key,manuscript,jump,text,base:folio?null:base?.text,useDraft:folio&&!waiting&&!busy?useDraft:null})),
+        editing&&h('div',{hidden:mode!=='edit'},h(Editor,{key:manuscript.key,manuscript,jump,text,submit:folio?.excerpt?null:folio?.submit,base:folio?null:base?.text,useDraft:folio&&!waiting&&!busy?useDraft:null})),
         folio&&mode==='ask'&&source!==text&&h('div',{className:'sh-actions'},
           h('small',null,'正在引用选段或修改稿'),h('button',{className:'orbit-step',disabled:waiting||busy,onClick:()=>useDraft(text)},'恢复原文')),
         folio&&['ask','source'].includes(mode)&&h('button',{className:'orbit-step',onClick:()=>switchMode(mode==='ask'?'source':'ask')},mode==='ask'?'调整引用正文':'返回提问'),
@@ -4177,23 +4189,49 @@ const SSLComponents = {
         h(RoundFiles,{files,input,task}))
     }
 
+    function displayName(file){
+      return file.revision?file.name.replace(/-[0-9a-f]{8}(?=\.[^.]+$)/,''):file.name
+    }
+    function VersionFile({original,series,source,versions,finalFile,folio,label}){
+      const receipt=React.useContext(WorkContext)?.receipt
+      const [view,change]=React.useState('')
+      const selected=receipt?.key===receiptKey(source)?receipt.picked:''
+      React.useEffect(()=>change(''),[selected])
+      const final=confirmedFile(series,finalFile)
+      const file=series.find(f=>fileChoice(f)===(view||selected))||final||series.at(-1)
+      const index=versions.currentIndex
+      return h('div',null,
+        h('select',{className:'sh-select','aria-label':'查看版本 · '+original.name,
+          style:{maxWidth:'100%',width:'auto'},value:fileChoice(file),onChange:e=>change(e.target.value)},
+          series.map(f=>h('option',{key:fileChoice(f),value:fileChoice(f)},
+            (f.revision?'修订 '+f.revision:'交付原件')+(f===final?' · 最终定稿':fileChoice(f)===selected?' · 待签收':'')+' · '+series.length+' 版'))),
+        h(DeliveryFile,{key:fileChoice(file),href:fileURL(source.id,index,file),f:file,
+          label:file.revision?displayName(file):label,isFinal:file===final,source,versions,
+          folio:folio&&(!file.revision?folio:{index,choices:[]})}))
+    }
+
     function RoundFiles({files,base,input,finalFile,source,compact,task,versions}){
       const matches=(file,q)=>String(file.name||'').toLowerCase().includes(q.trim().toLowerCase())
       const [filter,setFilter]=React.useState(()=>files.some(f=>matches(f,input))?input:'')
       const confirmed=confirmedFile(files,finalFile)
       const counts=new Map()
       for(const f of files)counts.set(f.name,(counts.get(f.name)||0)+1)
+      const grouped=!!versions&&!!source&&files.some(f=>f.revision)&&!filter
       const shown=files.flatMap((f,index)=>{
+        if(grouped&&f.revision)return []
         if(!matches(f,filter))return []
         const suffix=counts.get(f.name)>1?'（第 '+(index+1)+' 份'+(Number.isFinite(f.size)?' · '+f.size+' 字节':'')+'）':''
-        return [{file:f,index,label:f.name+suffix,isFinal:confirmed===f}]
+        const series=grouped?[f,...files.filter(v=>v.revision&&v.seq===f.seq&&v.originalHash===f.hash)]:[f]
+        return [{file:f,index,label:f.name+suffix,series,isFinal:series.includes(confirmed)}]
       })
       return h(React.Fragment,null,
-        (files.length>(compact?3:1)||filter)&&h('div',{className:'sh-file-filter'},
+        ((grouped?shown.length:files.length)>(compact?3:1)||filter)&&h('div',{className:'sh-file-filter'},
           h('input',{className:'sh-input',type:'search',value:filter,placeholder:'按文件名筛选','aria-label':'筛选本轮文件',onChange:e=>setFilter(e.target.value)}),
           h('small',{role:'status'},shown.length?shown.length+' / '+files.length+' 份':'未找到文件'),
           filter&&h('button',{className:'sh-btn',onClick:()=>setFilter('')},'显示全部')),
-        base?shown.sort((a,b)=>Number(b.isFinal)-Number(a.isFinal)).map(({file:f,index,label,isFinal})=>h(DeliveryFile,{isFinal,source,versions,key:base+index+':'+f.hash,f,label,href:base+encodeURIComponent(f.hash)+(Number.isSafeInteger(f.seq)?'&seq='+f.seq:'')})):
+        base?shown.sort((a,b)=>Number(b.isFinal)-Number(a.isFinal)).map(({file:f,index,label,isFinal,series})=>
+          series.length>1?h(VersionFile,{key:base+index,original:f,series,label,source,versions,finalFile}):
+          h(DeliveryFile,{isFinal,source,versions,key:base+index+':'+f.hash,f,label,href:base+encodeURIComponent(f.hash)+(Number.isSafeInteger(f.seq)?'&seq='+f.seq:'')})):
           h(React.Fragment,null,h(FileChips,{files:shown.map(({file,label})=>({...file,name:label}))}),
             shown.filter(({file:f})=>f.path&&f.size<=5000000&&/\.(docx|pdf)$/i.test(f.name)).map(({file:f,label,index})=>
               h(DeliveryFile,{key:f.path+index,attachment:true,task,f,label,href:API+'/attachment/download?path='+encodeURIComponent(f.path)}))))
@@ -4213,21 +4251,50 @@ const SSLComponents = {
     function receiptKey(e){
       return JSON.stringify([e.id,e.attemptCount,e.status,(e.artifacts||[]).map(fileChoice)])
     }
+    function receiptFiles(e){
+      return [...(e.artifacts||[]),...(e.revisions||[])]
+    }
     function Receipt({e,action,busy}){
-      const [note,set]=React.useState('')
-      const files=e.artifacts||[]
-      const {picked,choose}=React.useContext(WorkContext).receipt
+      const files=receiptFiles(e)
+      const {note,set,picked,choose}=React.useContext(WorkContext).receipt
       const finalFile=files.find(f=>fileChoice(f)===picked)
+      const revision=finalFile?.revision?finalFile:null
+      const [check,show]=React.useState(null)
+      const target=React.useRef(null)
+      React.useEffect(()=>{
+        show(null)
+        if(!revision)return
+        target.current?.scrollIntoView?.({block:'center'})
+        const controller=new AbortController()
+        const read=f=>filePreview(fileURL(e.id,revision.index,f),f,controller.signal)
+        const parent=files.find(f=>f.seq===revision.seq&&f.hash===revision.parentHash)
+        ;(async()=>{
+          try{
+            const before=await read(parent)
+            const after=await read(revision)
+            if(!before.text||!after.text)throw Error()
+            if(!controller.signal.aborted)show({picked,before:before.text,after:after.text})
+          }catch{if(!controller.signal.aborted)show({picked,error:true})}
+        })()
+        return ()=>controller.abort()
+      },[picked,e.id])
+      const reviewed=check?.picked===picked&&!check.error
+      const history=e.revisions||[]
+      const proof=history.length?{revisionCount:history.length,index:history[0].index,...(revision&&reviewed?{reviewedHash:revision.hash}:{})}:{}
       const decisionButton=(decision,label)=>h('button',{className:'sh-btn'+(decision==='accept'?' primary':''),
-        disabled:busy||!note.trim()||(decision==='accept'&&files.length>1&&!finalFile),onClick:()=>action('decision',{edictId:e.id,note:note.trim(),decision,...(decision==='accept'&&finalFile?{finalFile:{seq:finalFile.seq,name:finalFile.name,hash:finalFile.hash}}:{})},'已记录裁决')},label)
-      return h('section',{className:'sh-actions sh-receipt'},
+        disabled:busy||!note.trim()||(decision==='accept'&&(files.length>1&&!finalFile||revision&&!reviewed)),onClick:()=>action('decision',{...proof,edictId:e.id,note:note.trim(),decision,...(decision==='accept'&&finalFile?{finalFile:{seq:finalFile.seq,name:finalFile.name,hash:finalFile.hash}}:{})},'已记录裁决')},label)
+      return h('section',{className:'sh-actions sh-receipt',ref:target},
+        revision&&h('div',{style:{flexBasis:'100%',minWidth:0,overflowWrap:'anywhere'}},
+          h('strong',null,(revision.parentRevision?'修订 '+revision.parentRevision:'交付原件')+' → 修订 '+revision.revision+' · 人工核对'),
+          reviewed?h(Difference,{before:check.before,after:check.after}):
+            h('small',{role:'status'},check?.picked===picked?'无法核验，请检查文件后重新选择。':'正在核对两份文件…')),
         files.length>1&&h('select',{className:'sh-select','aria-label':'指定定稿',value:picked,disabled:busy,onChange:x=>choose(x.target.value)},
-          h('option',{value:''},'签收前指定定稿'),files.map(f=>h('option',{key:f.seq,value:fileChoice(f)},'定稿 · '+f.name+'（第 '+f.seq+' 步）'))),
+          h('option',{value:''},'签收前指定定稿'),files.map(f=>h('option',{key:fileChoice(f),value:fileChoice(f)},'定稿 · '+displayName(f)+'（第 '+f.seq+' 步）'))),
         h('input',{className:'sh-input','aria-label':'裁决理由',placeholder:'填写签收或退回理由',value:note,maxLength:2000,disabled:busy,onChange:x=>set(x.target.value)}),
         decisionButton('accept','人工签收'),decisionButton('reject','退回整改'))
     }
 
-    function DeliveryRounds({e,open,input}){
+    function DeliveryRounds({e,open,input,children}){
       const [data,show]=React.useState(null)
       const [attempt,retry]=React.useState(0)
       const url='/libu/delivery?id='+encodeURIComponent(e.id)
@@ -4241,7 +4308,7 @@ const SSLComponents = {
         h('strong',null,'第 '+(v.index+1)+' 轮 · '+({approve:'复核通过',reject:'复核退回'}[v.verdict]||'暂无复核结论')),
         v.index===data.currentIndex&&signed(e)&&v.files.length>1&&!confirmedFile(v.files,finalFile)&&h('small',null,' · 未指定定稿'),
         v.index===data.currentIndex&&h(ResultSummary,{e,files:v.files}),
-        h(RoundFiles,{files:v.files,versions:!open&&v.index===data.currentIndex?data:null,compact:!open,finalFile:v.index===data.currentIndex?finalFile:null,source:v.index===data.currentIndex?e:null,base:API+url+'&index='+v.index+'&hash=',input}),
+        h(RoundFiles,{files:v.files,versions:v.index===data.currentIndex?data:null,compact:!open,finalFile:v.index===data.currentIndex?finalFile:null,source:v.index===data.currentIndex?e:null,base:API+url+'&index='+v.index+'&hash=',input}),
         v.notes.filter(n=>open||v.index!==data.currentIndex||!signed(e)||n!==e.decision?.note).map((n,i)=>h('p',{key:i},n)))
       const history=data&&data.editions.filter(v=>v.index!==data.currentIndex).reverse()
       const latest=data&&data.editions.find(v=>v.index===data.currentIndex)
@@ -4251,6 +4318,7 @@ const SSLComponents = {
       return h('div',null,
         data===false?h('p',{role:'alert'},'暂时无法核对版本。',h('button',{className:'sh-btn',onClick:()=>{show(null);retry(n=>n+1)}},'重试')):
           data===null?'正在核对…':latest?round(latest):h('p',null,'本轮暂无文件或复核意见。'),
+        children,
         compiled?h(React.Fragment,null,h('strong',null,'末步回奏'),h(Reading,{text:end.summary}),
           h(SidePanel,{title:'各步回奏'},h(Reading,{text}))):
           text?h(Reading,{text}):!open&&h('p',null,'本轮暂无文字回奏。'),
@@ -4270,7 +4338,7 @@ const SSLComponents = {
       const {currentIndex,editions}=data
       if(!Number.isSafeInteger(currentIndex)||currentIndex<0||!Array.isArray(editions))return null
       const match=round=>{
-        const files=round.files.filter(f=>f.seq===step.seq)
+        const files=round.files.filter(f=>!f.revision&&f.seq===step.seq)
         const f=files[0]
         return files.length===1&&step.ministry&&f.ministry===step.ministry&&f.name===proof.name&&/^[a-f0-9]{64}$/.test(f.hash)?f:null
       }
@@ -4328,8 +4396,8 @@ const SSLComponents = {
         h('div',{className:'sh-actions'},choices.length>1?
           h('select',{className:'sh-select','aria-label':'选择对照原稿',value:which,onChange:e=>{set(null);select(Number(e.target.value))}},
             choices.map((c,i)=>h('option',{key:i,value:i},c.label))):h('small',null,before.label),
-          h('small',null,'→ 本轮 · 第 '+(index+1)+' 轮'),
-          before.href&&h('a',{href:before.href,download:name},'下载原稿')),
+          h('small',null,'→ '+name+' · 第 '+(index+1)+' 轮'),
+          before.href&&h('a',{href:before.href,download:before.file?.name||name},'下载原稿')),
         before.same?h('p',null,'两轮文件内容一致。'):original!==undefined?h(Difference,{before:original,after:text}):
           result?h('p',{role:'alert'},result.error||'原稿无法提取正文。'):h('small',null,'正在核对原稿…'))
     }
@@ -4350,7 +4418,10 @@ const SSLComponents = {
       const isFinal=!!final&&!!confirmedFile(item.artifacts||[],final)&&final.seq===step.seq&&final.name===file.name&&final.hash===file.hash
       const folio=fileContext(item,data,isFinal)
       return h('section',{className:'folio-file','aria-label':'本步交付成果'},
-        h(DeliveryFile,{href:fileURL(item.id,index,file),f:file,label:file.name,isFinal,source:item,folio}))
+        item.revisions?.some(v=>v.index===index&&v.seq===file.seq&&v.originalHash===file.hash)?
+          h(VersionFile,{original:file,series:[file,...item.revisions.filter(v=>v.index===index&&v.seq===file.seq&&v.originalHash===file.hash)],
+            label:file.name,source:item,versions:data,finalFile:final,folio}):
+          h(DeliveryFile,{href:fileURL(item.id,index,file),f:file,label:file.name,isFinal,source:item,folio}))
     }
 
     function fileContext(item,data,isFinal){
@@ -4369,7 +4440,8 @@ const SSLComponents = {
       const [attempt,retry]=React.useState(0)
       const ctx=React.useContext(WorkContext)
       const receipt=ctx?.receipt
-      const selectable=receipt&&source?.artifacts?.length>1&&receipt.key===receiptKey(source)&&source.artifacts.some(x=>fileChoice(x)===fileChoice(f))
+      const eligible=receipt&&source&&receipt.key===receiptKey(source)&&receiptFiles(source).some(x=>fileChoice(x)===fileChoice(f))
+      const selectable=eligible&&receiptFiles(source).length>1
       const chosen=selectable&&receipt.picked===fileChoice(f)
       const owner=source&&contribution(source,f)
       React.useEffect(()=>{
@@ -4380,16 +4452,23 @@ const SSLComponents = {
         }).catch(err=>{if(!controller.signal.aborted)set({error:office&&err.message?'无法预览。'+err.message:'无法预览，请核对原奏折或下载查看。'})})
         return ()=>controller.abort()
       },[expanded,href,f.size,f.name,attempt])
-      const proof=expanded&&versions&&owner&&stepProof(source,owner)
-      const linked=proof&&folioEditions(versions,proof,owner)
-      const tools=folio||(linked&&linked.file.hash===f.hash&&linked.file.seq===f.seq?fileContext(source,linked,isFinal):null)
+      const proof=expanded&&!folio&&versions&&owner&&stepProof(source,owner)
+      const linked=!folio&&proof&&folioEditions(versions,proof,owner)
+      let tools=folio||(linked&&linked.file.hash===f.hash&&linked.file.seq===f.seq?fileContext(source,linked,isFinal):null)
+      if(versions&&source&&(f.revision||!tools&&eligible)){
+        const choices=receiptFiles(source).filter(x=>x.seq===f.seq&&(x.hash===f.parentHash||x.hash===f.originalHash))
+          .map(x=>({label:x.revision?'修订 '+x.revision:'交付原件',file:x,href:fileURL(source.id,versions.currentIndex,x)})).reverse()
+        tools={index:versions.currentIndex,name:displayName(f),seq:f.seq,hash:f.hash,choices}
+      }
+      if(tools&&eligible)tools={...tools,submit:draft=>receipt.submit(f,tools.index,draft)}
       const title=(source?source.id+' · ':'')+(tools?'第 '+(tools.index+1)+' 轮 · 第 '+f.seq+' 步 · ':'')+(preview?.label||label)
       return h('div',null,
         h('div',{className:'sh-actions'},
           isFinal&&h('strong',{className:'sh-final'},'最终定稿'),
           selectable&&h('button',{className:chosen?'sh-btn primary':'sh-btn',disabled:ctx.busy,
-            'aria-pressed':chosen,title:'仅选择本轮交付原件，不包含暂存修改。签收后生效。',
-            onClick:()=>receipt.choose(chosen?'':fileChoice(f))},chosen?'已选原件 · 待签收':'选为定稿'),
+            'aria-pressed':chosen,title:'选择已保存的文件，不包含暂存修改。签收后生效。',
+            onClick:()=>receipt.choose(chosen?'':fileChoice(f))},chosen?(f.revision?'已选修订稿 · 待签收':'已选原件 · 待签收'):'选为定稿'),
+          f.revision&&h('small',{style:{overflowWrap:'anywhere'}},(f.parentRevision?'修订 '+f.parentRevision:'第 '+f.seq+' 步原件')+' → 修订 '+f.revision+' · '+new Date(f.at).toLocaleString('zh-CN')),
           owner&&!folio&&h('small',{className:'team-owner'},dept(owner)+' · 第'+owner.seq+'步'),
           folio&&h('small',null,'第 '+(folio.index+1)+' 轮'),
           attachment?h('span',null,label):h('a',{href,download:f.name},(folio?'下载 · ':'校验并下载 · ')+label),
@@ -4860,6 +4939,7 @@ const SSLComponents = {
     function OrchestrationView({ lookup,state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
       const [busy, setBusy] = React.useState(false)
       const [candidate,setCandidate]=React.useState(null)
+      const [reason,setReason]=React.useState(null)
       const [edicts, setEdicts] = React.useState([])
       const [treasury, setTreasury] = React.useState(null)
       const [catalog, setCatalog] = React.useState([])
@@ -5140,8 +5220,15 @@ const SSLComponents = {
       const recentTasks=projectTasks.filter(t=>!t.blocked&&t.status!=='review'&&!pendingIds.has(t.dispatch?.edictId))
       const item=edicts.find(e=>e.id===selected)
       const pendingKey=item?.status==='awaiting-approval'&&!item.sourceTaskId?receiptKey(item):null
-      const receipt=pendingKey?{key:pendingKey,picked:candidate?.key===pendingKey?candidate.value:'',
-        choose:value=>setCandidate({key:pendingKey,value})}:null
+      const receipt=pendingKey?{key:pendingKey,
+        note:reason?.key===pendingKey?reason.value:'',
+        set:value=>setReason({key:pendingKey,value}),
+        submit:async(f,index,text)=>{
+          const result=await api('/libu/revision',{edictId:item.id,index,seq:f.seq,parentHash:f.hash,count:item.revisions?.length||0,text})
+          setEdicts(list=>list.map(e=>e.id===item.id?{...e,revisions:result.revisions,updatedAt:result.file.at}:e))
+          setCandidate({key:pendingKey,count:result.revisions.length,value:fileChoice(result.file)})
+        },picked:candidate?.key===pendingKey&&candidate.count===(item.revisions?.length||0)?candidate.value:'',
+        choose:value=>setCandidate({key:pendingKey,count:item.revisions?.length||0,value})}:null
       const status=e=>({queued:'待执行',running:'在办',council:'待会商裁决',review:'待整改',failed:'失败',interrupted:'中断',stopped:'已停止','awaiting-approval':'待裁决',done:'已签收',registered:'待回奏',acceptance:'待项目验收',superseded:'已替代'})[e.status]||e.status
       const slip=e=>h('button',{key:e.id,className:'sh-slip','aria-pressed':e.id===item?.id,onClick:()=>{select(e.id);document.querySelector('[data-sansheng]')?.scrollTo?.(0,0)}},
         h('b',null,(e.priority===2?'急 · ':'')+workTitle(e)),h('small',null,status(e)+' · '+modeName[e.mode]+' · '+new Date(e.createdAt).toLocaleDateString()))
@@ -5253,7 +5340,8 @@ const SSLComponents = {
                   ready&&h('section',{className:'sh-result-body sh-finished'},
                     h('h2',null,'办理成果'),
                     h('div',{className:'sh-muted sh-result-title'},item.title||workTitle(item)),
-                    h(DeliveryRounds,{e:item,key:[item.id,item.updatedAt,item.attemptCount,item.status].join('-'),input:''})),
+                    h(DeliveryRounds,{e:item,key:[item.id,item.updatedAt,item.attemptCount,item.status,item.revisions?.length].join('-'),input:''},
+                      pendingKey&&!!item.revisions?.length&&h(Receipt,{key:pendingKey,e:item,action,busy}))),
                   h(Ceremony,{item,onShelf:()=>visitShelf(item)}),
 
                   item.sourceTaskId&&h('button',{className:'sh-btn',onClick:()=>setOpenTask(state.tasks.find(t=>t.id===item.sourceTaskId)||null)},'查看原工作包'),
@@ -5294,7 +5382,7 @@ const SSLComponents = {
                     (item.status==='council'||item.status==='awaiting-approval'&&item.sourceTaskId) && h('button',{className:'sh-btn',disabled:busy,onClick:()=>decide(item,'reject')},'退回整改'),
                     item.status==='awaiting-approval' && item.sourceTaskId && h('button',{className:'sh-btn',disabled:busy||!state.tasks.some(t=>t.projectId===projectId&&t.dispatch?.edictId===item.id&&!t.deliverables?.some(d=>d.edictId===item.id)),onClick:()=>action('to-deliverable',{edictId:item.id,taskId:item.sourceTaskId,kind},'已登记，请回原工作包提交验收')},'登记到原工作包'),
                   ),
-                  item.status==='awaiting-approval'&&!item.sourceTaskId&&h(Receipt,{key:pendingKey,e:item,action,busy}),
+                  pendingKey&&!item.revisions?.length&&h(Receipt,{key:pendingKey,e:item,action,busy}),
                   !ready&&processView,
                   item.interventions?.length>0&&h(SidePanel,{title:'历次批示 · '+item.interventions.length},
                     item.interventions.map((v,i)=>h('p',{key:i},'第'+v.seq+'步 · '+({repair:'定向整改',consult:'批准协办',decline:'不予协办',guide:'补充批示'})[v.kind]+' · '+v.note+(v.redo?' · 重办步骤 '+v.redo.join('、'):'')))),

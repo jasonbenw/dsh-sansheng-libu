@@ -127,3 +127,71 @@ test('模型缺失、协办待裁决和核验失败进入恢复中心，换轮�
   assert.deepEqual(check({unavailable:true,damaged:{b:12}}),['b','c','a'])
   assert.deepEqual(check({damaged:{b:11}}),['c'])
 })
+
+test('原件连续修订、历史校验、拒绝过期版本和核对后签收',async()=>{
+  const brief='模拟书展候选稿'
+  const {plan}=await api('plan',{brief,template})
+  const {edict}=await api('edict',{brief,mode:'express',template,planId:plan.id})
+  const edictId=edict.id
+  answers.push(file('成果.md'),'办妥',ok)
+  const run=await api('run',{edictId,confirm:true,model:'演示'})
+  const original=run.edict.artifacts[0]
+  const input={edictId,index:0,count:0,seq:original.seq,parentHash:original.hash,text:'模拟书展，五月一日，展厅二。'}
+  assert.equal((await callApi(h,'POST','/sansheng-api/libu/revision',input)).body.ok,false)
+  for(const extra of [{index:1},{text:' '},{seq:99},{parentHash:'a'.repeat(64)},{text:'甲'.repeat(100001)}])
+    assert.equal((await api('revision',{...input,...extra})).ok,false)
+  const a=await api('revision',input)
+  assert.equal(a.ok,true,a.error)
+  assert.equal((await api('revision',input)).ok,false)
+  const b=await api('revision',{...input,parentHash:a.file.hash,count:1,text:'模拟书展，六月一日，展厅二。'})
+  assert.equal(b.ok,true,b.error)
+  assert.equal(b.file.parentRevision,1)
+  const list=(await api('delivery?id='+edictId)).editions[0].files
+  assert.deepEqual(list.map(f=>f.hash),[original.hash,a.file.hash,b.file.hash])
+  const sign={edictId,note:'已核对',decision:'accept',index:0,revisionCount:2,finalFile:b.file,reviewedHash:b.file.hash}
+  for(const extra of [{reviewedHash:a.file.hash},{revisionCount:1},{index:1},{finalFile:null}])
+    assert.equal((await api('decision',{...sign,...extra})).ok,false)
+  const path=join(run.edict.workspace,b.file.name)
+  await writeFile(path,'变动')
+  assert.equal((await api('decision',sign)).ok,false)
+  await writeFile(path,'模拟书展，六月一日，展厅二。')
+  const accepted=await api('decision',sign)
+  assert.equal(accepted.ok,true,accepted.error)
+  assert.equal(accepted.edict.decision.finalFile.hash,b.file.hash)
+  assert.equal(accepted.edict.artifacts.length,1)
+  assert.equal(accepted.edict.revisions.length,2)
+  assert.equal((await api('revision',{...input,count:2})).ok,false)
+  assert.equal((await api('delivery?verify=1&id='+edictId)).verified,3)
+})
+
+test('退回重办保留旧候选稿，禁止跨轮提交或误签，新轮可选择原件',async()=>{
+  const brief='书展重办测试'
+  const {plan}=await api('plan',{brief,template})
+  const {edict}=await api('edict',{brief,mode:'express',template,planId:plan.id})
+  const edictId=edict.id
+  const run=async()=>{
+    answers.push(file('成果.md'),'办妥',ok)
+    const res=await api('run',{edictId,confirm:true,model:'演示'})
+    assert.equal(res.edict?.status,'awaiting-approval',res.error||res.edict?.note)
+    return res.edict.artifacts[0]
+  }
+  const original=await run()
+  const data={edictId,index:0,count:0,seq:original.seq,parentHash:original.hash,text:'首次修改'}
+  const first=await api('revision',data)
+  assert.ok(first.ok,first.error)
+  assert.ok((await api('decision',{edictId,note:'退回后重办',decision:'reject'})).ok)
+  const next=await run()
+  const history=await api('delivery?id='+edictId)
+  assert.equal(history.currentIndex,1)
+  assert.equal(history.editions[0].files[1].hash,first.file.hash)
+  assert.equal(history.editions[1].files.length,1)
+  assert.equal((await api('revision',data)).ok,false)
+  const sign={edictId,note:'采用原件',decision:'accept',index:0,revisionCount:1,finalFile:original}
+  assert.equal((await api('decision',sign)).ok,false)
+  const second=await api('revision',{...data,index:1,parentHash:next.hash,text:'重办修订'})
+  assert.ok(second.ok,second.error)
+  const accepted=await api('decision',{...sign,index:1,finalFile:next})
+  assert.ok(accepted.ok,accepted.error)
+  assert.equal(accepted.edict.decision.finalFile.hash,next.hash)
+  assert.equal(accepted.edict.revisions.length,2)
+})
