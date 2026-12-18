@@ -708,7 +708,9 @@ export function apply(ctx) {
         }
         const raw=url.searchParams.get('index')
         if(!/^\d+$/.test(raw))throw new Error('请选择有效版本')
-        const {name,data}=await deliveryFile(engineDataRoot,e,Number(raw),url.searchParams.get('hash'))
+        const seq=url.searchParams.get('seq')
+        if(seq!==null&&(!/^[1-9]\d*$/.test(seq)||url.searchParams.getAll('seq').length!==1))throw new Error('请选择有效的办理步骤')
+        const {name,data}=await deliveryFile(engineDataRoot,e,Number(raw),url.searchParams.get('hash'),seq===null?null:Number(seq))
         res.writeHead(200,{'content-type':'application/octet-stream','cache-control':'no-store',
           'content-length':data.length,'content-disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(name)})
         res.end(data)
