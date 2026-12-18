@@ -339,3 +339,27 @@ test('签收第三稿时核对完整来源，第一稿损坏不能入阁',async(
   await writeFile(path,'人工核对稿第1版')
   assert.ok((await api('decision',sign)).ok)
 })
+
+const proofCode=readFileSync(new URL('../../client.js',import.meta.url),'utf8')
+const {proofLayout,proofHits}=new Function(proofCode.slice(proofCode.indexOf('    function proofText('),proofCode.indexOf('    function Difference('))+';return {proofLayout,proofHits}')()
+function proofPages(...pages){
+  return proofLayout(pages.map(s=>'<page width="200" height="100">'+Array.from(s,(char,i)=>
+    '<word xMin="'+i*10+'" yMin="10" xMax="'+(i+1)*10+'" yMax="20">'+char+'</word>').join('')+'</page>').join(''))
+}
+test('定位按前后文区分重复段落，无法区分时不猜页码',()=>{
+  const layout=proofPages('甲开幕乙','丙开幕丁')
+  assert.deepEqual(proofHits(layout,'丙\n开幕\n丁',{text:'开幕',line:2,end:2}).map(w=>w.page),[2,2])
+  assert.deepEqual(proofHits(layout,'开幕',{text:'开幕',line:1,end:1}),[])
+  assert.deepEqual(proofHits(layout,'缺失',{text:'缺失',line:1,end:1}),[])
+})
+test('跨页高亮只取变化文字，归一化坐标支持缩放',()=>{
+  const layout=proofPages('三层','四时')
+  const hits=proofHits(layout,'三层四时',{text:'三层四时',line:1,end:1},{text:'二层三时'})
+  assert.deepEqual(hits.map(w=>[w.page,w.x,w.width,w.height]),[[1,0,5,10],[2,0,5,10]])
+})
+test('原稿删除、空白变更和无文字层的处理',()=>{
+  const row={text:'停办',line:1,end:1}
+  assert.equal(proofHits(proofPages('原稿','停办'),'停办',row)[0].page,2)
+  assert.deepEqual(proofHits(proofPages('停办'),'停办',row,{text:'停 办'}),[])
+  assert.deepEqual(proofHits(proofLayout(''),'停办',row),[])
+})
