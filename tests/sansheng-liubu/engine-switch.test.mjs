@@ -278,9 +278,9 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   await click(container.querySelector('[role="alert"] button'))
   assert.ok(container.querySelector('.sh-bench'))
   await click(button('御案'))
-  assert.deepEqual([...container.querySelectorAll('.sh-sections button')].map(b=>b.textContent),['待办','旨意看板','项目章程'])
+  assert.deepEqual([...container.querySelectorAll('.sh-sections button')].map(b=>b.textContent),['流转看板','工作包管理','项目章程'])
   assert.ok(container.querySelector('[aria-label="御案待办"]'))
-  await click(button('旨意看板'))
+  await click(button('工作包管理'))
   assert.equal(container.querySelector('.sh-board-progress progress').value,40)
   assert.equal(container.querySelectorAll('.sh-board .sh-card').length,1)
   assert.ok(container.querySelector('.sh-orchestration').parentElement.hidden)
@@ -978,4 +978,45 @@ test('文件来源由本轮名称与校验值唯一匹配，旧版、同名冲�
   assert.equal(joint.contribution({...e,artifacts:[file,{...file,seq:3}]},file),null)
   step.status='pending'
   assert.ok(!joint.contribution(e,file))
+})
+
+const flowFunctions=new Function(
+  source.slice(source.indexOf('    function flowHash('),source.indexOf('    function useFlow('))+
+  source.slice(source.indexOf('    function pendingRows('),source.indexOf('    function Reading('))+
+  source.slice(source.indexOf('    function signed('),source.indexOf('    function Ceremony('))+
+  source.slice(source.indexOf('    function deskRows('),source.indexOf('    function useFlowScroll('))+
+  'return {flowRows,flowSnapshot,flowStamp,deskRows}')()
+
+test('流转看板仅跟踪实质进展，离开重进保留未读，逐项阅读',()=>{
+  const {flowStamp,flowSnapshot}=flowFunctions
+  const e={id:'one',status:'running',stage:'executing',steps:[{seq:1,status:'running'}]}
+  const first=flowSnapshot(null,[['a',flowStamp(e)]])
+  assert.equal(first.a[1],false)
+  assert.deepEqual(flowSnapshot(first,[['a',flowStamp({...e,updatedAt:1200})]]),first)
+  e.steps[0].status='done'
+  const records=[['a',flowStamp(e)],['b',flowStamp({status:'queued'})]]
+  const changes=flowSnapshot(first,records)
+  assert.ok(changes.a[1]&&changes.b[1])
+  const back=flowSnapshot(JSON.parse(JSON.stringify(changes)),records,new Set(['b']))
+  assert.ok(back.a[1]&&!back.b[1])
+  assert.notEqual(flowStamp(e),flowStamp({...e,artifacts:[{hash:'changed'}]}))
+  assert.notEqual(flowStamp(e),flowStamp({...e,stage:'rechecking'}))
+})
+test('流转看板按工作包关联去重，无签收依据的独立记录不算办结',()=>{
+  const {flowRows,deskRows}=flowFunctions
+  const task={id:'a',projectId:'p',status:'done',dispatch:{edictId:'b'}}
+  const done={id:'b',sourceTaskId:'a',projectId:'p',status:'done'}
+  const rows=flowRows([done,{id:'c',status:'done'},{id:'d',status:'done',decision:{decision:'accept'}}],[task])
+  assert.equal(rows.length,2)
+  assert.equal(deskRows(rows,{filter:'已办结'}).length,2)
+  assert.equal(deskRows(rows,{filter:'待处理'}).length,0)
+  assert.equal(rows.find(r=>r.task).items[0],done)
+})
+test('流转看板区分正常在办、协办待批阅、暂停与未派工作包',()=>{
+  const {flowRows,deskRows}=flowFunctions
+  const rows=flowRows([{id:'r',status:'running'},{id:'a',status:'running',steps:[{assist:{status:'pending'}}]},
+    {id:'p',status:'running',control:'paused'}],[{id:'t',status:'planned'}])
+  const lanes=Object.fromEntries(deskRows(rows,{}).map(r=>[r.id,r.lane]))
+  assert.deepEqual(lanes,{r:'办理中',a:'待处理',p:'待处理',t:'待启动'})
+  assert.deepEqual(deskRows(rows,{filter:'待批阅'}).map(r=>r.id),['a'])
 })
