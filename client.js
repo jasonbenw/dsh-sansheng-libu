@@ -1778,6 +1778,24 @@ const SSLComponents = {
 }
 
 
+.sh-jade .folio-find,.sh-jade .draft-state{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.sh-jade .folio-find input.sh-input{flex:1 1 154px;min-width:0;max-width:100%;height:35px;font-size:14px;padding:5px 9px}
+.sh-jade .folio-find button{background:#f4f5e9;border:1px solid #32645b42;color:#115249;border-radius:7px;min-height:33px;padding:3px 9px;cursor:pointer;font-size:14px}
+.sh-jade .folio-find button:hover{border-color:#235e54}
+.sh-jade .folio-find small,.sh-jade .draft-state small{font-size:13px;color:#30554e;margin:0}
+.sh-jade .draft-state{justify-content:space-between;background:#ecf1e7;padding:4px 9px;border-radius:6px;font-size:14px}
+.sh-jade .draft-resume{font-weight:600;margin:4px 0}
+.sh-jade .draft-excerpt{overflow-wrap:anywhere;margin:6px 0;font-size:14px}
+.sh-jade :is(.sh-reading,.draft-excerpt) mark{background:#ffe199;color:#382e1b;border-radius:2px}
+.sh-jade .folio-editor textarea{width:100%;font:15px/1.6 var(--qc-serif);resize:vertical;max-width:100%}
+.sh-jade .folio-editor details{font-size:13px}
+@media(max-width:500px){
+ .sh-jade .folio-find{gap:4px}
+ .sh-jade .folio-find button{padding-inline:6px;font-size:13px}
+ .sh-jade .folio-find input.sh-input{flex-basis:100%}
+}
+
+
 `
 
     async function api(path, body, signal) {
@@ -3611,9 +3629,115 @@ const SSLComponents = {
       return rows.sort((a,b)=>Number(!!a.queued)-Number(!!b.queued)||(a.queued?(ranks.get(a.id)??Infinity)-(ranks.get(b.id)??Infinity):0))
     }
 
-    function Reading({text,children}){
+    // 段落以非空行计数，保留原文的换行符、空行和缩进。
+    function passages(text,input){
+      const q=input.trim()
+      if(!q)return []
+      const number=/^#\d+$/.test(q)?Number(q.slice(1)):null
+      const hits=[]
+      let line=0
+      for(const m of text.matchAll(/[^\r\n]+/g)){
+        if(!m[0].trim())continue
+        line++
+        const start=m.index,end=start+m[0].length
+        if(number!==null){
+          if(line===number)return [{start,end,line,from:start,to:end}]
+          continue
+        }
+        for(let i=m[0].indexOf(q);i>=0;i=m[0].indexOf(q,i+q.length)){
+          hits.push({start,end,line,from:start+i,to:start+i+q.length})
+        }
+      }
+      return hits
+    }
+
+    function usePassage(text){
+      const [query,type]=React.useState('')
+      const [index,move]=React.useState(0)
+      const hits=React.useMemo(()=>passages(text,query),[text,query])
+      const pos=Math.min(index,Math.max(0,hits.length-1))
+      const hit=hits[pos]
+      const step=dir=>{if(hits.length)move((pos+dir+hits.length)%hits.length)}
+      const change=q=>{type(q);move(0)}
+      const bar=(label,children)=>h('div',{className:'folio-find'},
+        h('input',{type:'search',className:'sh-input','aria-label':label,placeholder:'查找文字或输入 #段号',value:query,
+          onChange:e=>change(e.target.value),onKeyDown:e=>{
+            if(e.nativeEvent?.isComposing)return
+            if(e.key==='Enter'){e.preventDefault();step(e.shiftKey?-1:1)}
+            if(e.key==='Escape'&&query){e.preventDefault();e.stopPropagation();change('')}
+          }}),
+        query.trim()&&h('small',{role:'status'},hit?(pos+1)+' / '+hits.length+' · 第 '+hit.line+' 段':'未找到'),
+        hits.length>1&&[-1,1].map(d=>h('button',{key:d,type:'button','aria-label':d<0?'上一处':'下一处',onClick:()=>step(d)},d<0?'↑':'↓')),
+        hit&&children)
+      return {bar,hit,clear:()=>change('')}
+    }
+    function draftPatch(text,draft){
+      let a=0,b=text.length,c=draft.length
+      while(a<b&&a<c&&text[a]===draft[a])a++
+      while(b>a&&c>a&&text[b-1]===draft[c-1]){b--;c--}
+      return [a,b,draft.slice(a,c)]
+    }
+    function restorePatch(text,patch){
+      if(!Array.isArray(patch))return text
+      const [a,b,value]=patch
+      if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<0||b<a||b>text.length||typeof value!=='string')return text
+      return text.slice(0,a)+value+text.slice(b)
+    }
+    // 只在本标签页暂存差异。相同文件从成果页与奏册打开时共享草稿。
+    const volatileDrafts=new Map()
+    const draftListeners=new Map()
+    const warnDraftLoss=e=>{e.preventDefault();e.returnValue=''}
+    function useManuscript(scope,text){
+      const key=React.useMemo(()=>'sansheng.edit.1.'+flowHash([scope,text]),[scope,text])
+      const read=()=>{
+        if(volatileDrafts.has(key))return {key,value:volatileDrafts.get(key),local:false}
+        try{
+          return {key,value:restorePatch(text,JSON.parse(window.sessionStorage.getItem(key))),local:true}
+        }catch{return {key,value:text,local:false}}
+      }
+      const [state,set]=React.useState(read)
+      const active=state.key===key?state:read()
+      React.useLayoutEffect(()=>{
+        const listeners=draftListeners.get(key)||new Set()
+        listeners.add(set)
+        draftListeners.set(key,listeners)
+        set(read())
+        return ()=>{listeners.delete(set);if(!listeners.size)draftListeners.delete(key)}
+      },[key])
+      function update(value){
+        let local=true
+        try{
+          if(value===text)window.sessionStorage.removeItem(key)
+          else window.sessionStorage.setItem(key,JSON.stringify(draftPatch(text,value)))
+          volatileDrafts.delete(key)
+        }catch{
+          local=false
+          if(value===text)volatileDrafts.delete(key)
+          else volatileDrafts.set(key,value)
+          try{window.sessionStorage.removeItem(key)}catch{}
+        }
+        // 视图关闭后，内存中的草稿在刷新时仍然需要保护。
+        if(volatileDrafts.size)window.addEventListener('beforeunload',warnDraftLoss)
+        else window.removeEventListener('beforeunload',warnDraftLoss)
+        for(const notify of draftListeners.get(key)||[])notify({key,value,local})
+      }
+      const dirty=active.value!==text
+      return {key,draft:active.value,dirty,update,local:active.local}
+    }
+
+
+    function Reading({text,children,onParagraph,onQuote}){
       const node=React.useRef(null)
       const [full,expand]=React.useState(false)
+      const find=usePassage(text)
+      const hit=find.hit
+      const mark=React.useRef(null)
+      React.useLayoutEffect(()=>{
+        const box=node.current,focus=mark.current
+        if(!focus||!box)return
+        box.scrollTop+=focus.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight/3
+        if(full)focus.scrollIntoView?.({block:'nearest'})
+      },[hit,full])
       const [long,measure]=React.useState(false)
       const [notice,report]=React.useState('')
       React.useLayoutEffect(()=>{
@@ -3644,7 +3768,11 @@ const SSLComponents = {
         }
       }
       return h('div',{className:'sh-reading'},
-        h('pre',{ref:node,'data-full':full?'yes':undefined,tabIndex:long&&!full?0:undefined},text),
+        (long||text.length>400||hit||onParagraph&&text.includes('\n'))&&find.bar('查找正文',h(React.Fragment,null,
+          onParagraph&&h('button',{onClick:()=>onParagraph(hit)},'修改本段'),
+          onQuote&&h('button',{onClick:()=>onQuote(text.slice(hit.start,hit.end))},'引用本段'))),
+        h('pre',{ref:node,'data-full':full?'yes':undefined,tabIndex:long&&!full?0:undefined},
+          hit?h(React.Fragment,null,text.slice(0,hit.from),h('mark',{ref:mark},text.slice(hit.from,hit.to)),text.slice(hit.to)):text),
         h('div',{className:'sh-actions'},
           children,
           long&&h('button',{className:'sh-btn','aria-expanded':full,onClick:()=>expand(!full)},full?'收起全文':'展开全文'),
@@ -3741,8 +3869,35 @@ const SSLComponents = {
       return (await api('/libu/document',{action:'read',format,bytes:btoa(binary),...options},signal)).text
     }
 
-    function Editor({text,base,useDraft}){
-      const [draft,edit]=React.useState(text)
+    function DocumentEditor({doc}){
+      const manuscript=useManuscript('document:'+doc.label,doc.text)
+      return h(Editor,{key:manuscript.key,text:doc.text,manuscript})
+    }
+    function Editor({text,base,useDraft,manuscript,jump}){
+      const {draft,dirty,local,update}=manuscript
+      const [selection,pick]=React.useState(null)
+      // 同一文件也可能在另一个视图中修改，旧段落位置不可复用。
+      const part=selection?.expected===draft?selection:null
+      const find=usePassage(draft)
+      const field=React.useRef(null)
+      const selectPart=hit=>{
+        pick({expected:draft,line:hit.line,start:hit.start,tail:draft.length-hit.end})
+        find.clear()
+      }
+      React.useLayoutEffect(()=>{if(jump&&!dirty)selectPart(jump)},[jump])
+      React.useLayoutEffect(()=>{if(part)field.current?.focus()},[part?.start])
+      const value=part?draft.slice(part.start,draft.length-part.tail):draft
+      const edit=next=>{
+        if(part){
+          next=draft.slice(0,part.start)+next+draft.slice(draft.length-part.tail)
+          pick({...part,expected:next})
+        }
+        update(next);report('')
+      }
+      const discard=()=>{
+        if(!window.confirm('放弃这份文件的暂存修改并恢复原文？已导出的文件不受影响。'))return
+        pick(null);find.clear();update(text);report('已恢复原文')
+      }
       const [busy,wait]=React.useState(false)
       const [note,report]=React.useState('')
       const compare=async file=>{
@@ -3752,7 +3907,7 @@ const SSLComponents = {
         wait(true);report('')
         try{
           const next=await extractDocument(await file.arrayBuffer(),file.name.split('.').pop().toLowerCase())
-          edit(next);report('已载入修订稿 · '+file.name)
+          pick(null);find.clear();update(next);report('已载入修订稿 · '+file.name)
         }catch(err){report(err.message)}
         finally{wait(false)}
       }
@@ -3772,13 +3927,26 @@ const SSLComponents = {
         finally{wait(false)}
       }
       const output=format=>h('button',{className:'sh-btn',disabled:busy||!draft.trim()||draft.length>100000,onClick:()=>save(format)},format==='pdf'?'导出 PDF':'导出 Word')
-      return h('div',null,
-        h('small',null,'按正文重新排版，不保留图片、表格样式和签章。离开前请导出。'),
+      return h('div',{className:'folio-editor'},
+        dirty&&h('div',{className:'draft-state'},
+          h('small',{role:'status'},local?'草稿已暂存 · 关闭标签页前请导出':'只能临时保留，请在刷新前导出'),
+          h('button',{className:'orbit-step',disabled:busy,onClick:discard},'放弃草稿')),
+        part?h('div',{className:'draft-state'},
+          h('strong',null,'正在修改第 '+part.line+' 段'),
+          h('button',{className:'orbit-step',onClick:()=>pick(null)},'返回全文')):
+          (draft.length>400||draft.includes('\n')||find.hit)&&find.bar('查找修订正文',
+            h('button',{disabled:busy,onClick:()=>selectPart(find.hit)},'修改本段')),
+        !part&&find.hit&&h('div',{className:'draft-excerpt'},
+          draft.slice(Math.max(find.hit.start,find.hit.from-20),find.hit.from),
+          h('mark',null,draft.slice(find.hit.from,Math.min(find.hit.to,find.hit.from+80))),
+          draft.slice(find.hit.to,Math.min(find.hit.end,find.hit.to+28))),
+        !part&&
         h('details',null,h('summary',null,'载入另一份文档对比'),
           h('input',{type:'file',accept:'.docx,.pdf','aria-label':'选择修订文档',disabled:busy,onChange:e=>{compare(e.target.files[0]);e.target.value=''}})),
-        h('textarea',{className:'sh-input','aria-label':'修订正文',rows:8,value:draft,disabled:busy,onChange:e=>edit(e.target.value)}),
+        h('textarea',{ref:field,className:'sh-input','aria-label':part?'修订段落':'修订正文',rows:part?4:8,value,disabled:busy,onChange:e=>edit(e.target.value)}),
         h(Difference,{before:base||text,after:draft}),
         draft.length>100000&&h('small',null,'正文超过十万字，请缩短后导出。'),
+        h('small',null,'导出完整正文，重新排版，不保留图片、表格样式和签章。'),
         h('div',{className:'sh-actions'},output('docx'),output('pdf'),
           useDraft&&draft!==text&&h('button',{className:'sh-btn',disabled:busy||!draft.trim(),onClick:()=>useDraft(draft)},'用修订稿追问')),
         h('small',{role:'status'},busy?'正在处理…':note))
@@ -3830,9 +3998,9 @@ const SSLComponents = {
         h('small',null,'本机处理，最多 5 MB。扫描件每次识别一页。'),
         doc?h(React.Fragment,null,h('p',null,doc.label),
           doc.ocr&&h('small',null,'机器识别结果，请核对数字、专名及表格列。'),
-          h(Editor,{key:doc.label,text:doc.text}),
+          h(DocumentEditor,{doc}),
           h(ContinueWork,{label:doc.label,text:doc.text,manual:false}),
-          h('button',{className:'sh-btn',onClick:()=>{if(window.confirm('关闭会放弃未导出的编辑。确认关闭？')){set(null);pick(null);report('')}}},'关闭文档')):
+          h('button',{className:'sh-btn',onClick:()=>{set(null);pick(null);report('')}},'关闭文档')):
           !file&&h('input',{type:'file',accept:'.docx,.pdf,.jpg,.jpeg,.png','aria-label':'打开本机文档',disabled:busy,onChange:e=>{read(e.target.files[0]);e.target.value=''}}),
         !doc&&file&&!busy&&h('div',null,h('p',null,file.name),
           !/\.docx$/i.test(file.name)&&h(Scan,{file,done:result=>{report('');set(result)}}),
@@ -3843,6 +4011,8 @@ const SSLComponents = {
     function ContinueWork({label,text,origin,task,manual=true,folio}){
       const [mode,switchMode]=React.useState(folio?'read':'ask')
       const [editing,toggle]=React.useState(false)
+      const [jump,locate]=React.useState(null)
+      const manuscript=useManuscript(JSON.stringify([origin?.id,task?.id,label,folio?.index,folio?.seq,folio?.hash]),text||'')
       const base=referenceOf(origin)
       const context=React.useContext(WorkContext)
       const [source,edit]=React.useState(text)
@@ -3886,11 +4056,15 @@ const SSLComponents = {
       return h('section',{className:'sh-continue'},
         h('div',{className:'sh-tools',role:'group','aria-label':'成果操作'},modes.map(([id,name])=>
           h('button',{type:'button',key:id,'aria-pressed':mode===id,onClick:()=>{switchMode(id);if(id==='edit')toggle(true)}},name))),
-        folio&&mode==='read'&&h(Reading,{text}),
+        manual&&mode!=='edit'&&manuscript.dirty&&h('button',{className:'orbit-step draft-resume',onClick:()=>{toggle(true);switchMode('edit')}},
+          manuscript.local?'继续编辑暂存稿':'继续编辑 · 刷新前请导出'),
+        folio&&mode==='read'&&h(Reading,{text,
+          onParagraph:manuscript.dirty?null:hit=>{locate(hit);toggle(true);switchMode('edit')},
+          onQuote:!busy&&!waiting?useDraft:null}),
         folio&&mode==='compare'&&h(FolioCompare,{folio,text}),
-        editing&&h('div',{hidden:mode!=='edit'},h(Editor,{key:text,text,base:folio?null:base?.text,useDraft:folio&&!waiting&&!busy?useDraft:null})),
+        editing&&h('div',{hidden:mode!=='edit'},h(Editor,{key:manuscript.key,manuscript,jump,text,base:folio?null:base?.text,useDraft:folio&&!waiting&&!busy?useDraft:null})),
         folio&&mode==='ask'&&source!==text&&h('div',{className:'sh-actions'},
-          h('small',null,'正在引用修改后的正文'),h('button',{className:'orbit-step',disabled:waiting||busy,onClick:()=>useDraft(text)},'恢复原文')),
+          h('small',null,'正在引用选段或修改稿'),h('button',{className:'orbit-step',disabled:waiting||busy,onClick:()=>useDraft(text)},'恢复原文')),
         folio&&['ask','source'].includes(mode)&&h('button',{className:'orbit-step',onClick:()=>switchMode(mode==='ask'?'source':'ask')},mode==='ask'?'调整引用正文':'返回提问'),
         h('div',{hidden:mode!=='source'},
           h('textarea',{className:'sh-input','aria-label':'引用正文',rows:5,value:source,disabled:waiting||busy,onChange:change(edit)}),
