@@ -125,7 +125,7 @@ test('不予协办后原部门续办，重复请求被拦截',async t=>{
   assert.equal(r.artifacts.length,0)
 })
 test('复核退回后仅整改指定分支与全部下游，原验收仍须重走',async t=>{
-  const {answers,run,requests}=await setup(t)
+  const {answers,run,requests,read}=await setup(t)
   const files=['甲.md','乙.md','丙.md','丁.md']
   answers.push(plan(step('personnel',files[0]),step('works',files[1]),step('war',files[2],[1]),step('rites',files[3],[3])),yes,
     ...files.flatMap(f=>[write(f,'初稿'),'已完成']),'{"verdict":"reject","issues":["甲缺分工"]}')
@@ -139,6 +139,15 @@ test('复核退回后仅整改指定分支与全部下游，原验收仍须重�
   const r=await run(req)
   assert.equal(r.edict?.status,'awaiting-approval',r.error||r.edict?.note)
   assert.deepEqual(r.edict.interventions[0].redo,[1,3,4])
+  const row=await read()
+  const prior=row.previousRounds.at(-1).revision
+  assert.equal(prior.source,'recheck')
+  assert.deepEqual(prior.comments,['甲缺分工'])
+  assert.equal(prior.at,e.recheckedAt)
+  assert.deepEqual(prior.repair.redo,[1,3,4])
+  assert.equal(prior.repair.note,'补列分工')
+  assert.equal(row.steps[1].finishedAt,e.steps[1].finishedAt)
+  for(const i of [0,2,3])assert.ok(row.steps[i].startedAt>=row.startedAt&&row.steps[i].finishedAt>=row.steps[i].startedAt)
   assert.equal(requests.length-n,7)
   assert.match(requests[n],/甲缺分工/)
   assert.match(requests[n],/补列分工/)

@@ -233,6 +233,7 @@ export async function runCourt(runtime, edictId) {
           const expected=edict.proposal.steps
           if(plan.steps.length!==expected.length || plan.steps.some((s,i)=>s.ministry!==expected[i].ministry || JSON.stringify(s.after??(i?[i]:[]))!==JSON.stringify(expected[i].after))) throw new Error('拟制结果偏离已采纳的部门或依赖，停止执行')
         }
+        edict.draftedAt = Date.now()
         edict.plan = plan
         await save()
 
@@ -247,12 +248,13 @@ export async function runCourt(runtime, edictId) {
         if (!reviewed.result.ok) throw new Error(`门下省审议失败：${reviewed.result.error ?? '未知原因'}`)
         if (!reviewed.parsed) throw new Error('门下省未给出可解析的审议结论（失败即关闭）')
         review = reviewed.parsed
+        edict.reviewedAt = Date.now()
         edict.review = review
         await save()
 
         if (review.verdict === 'reject') {
           edict.vetoes = [...(edict.vetoes ?? []), {
-            ...review, draftSummary:plan.summary, draftTitles:plan.steps.map(s=>s.title)
+            ...review, draftedAt:edict.draftedAt, reviewedAt:edict.reviewedAt, draftSummary:plan.summary, draftTitles:plan.steps.map(s=>s.title)
           }]
           runtime.message?.(edict, {
             from: 'menxia', to: 'zhongshu', kind: 'veto', title: `第 ${round} 轮封驳`,
@@ -316,7 +318,7 @@ export async function runCourt(runtime, edictId) {
         const answer=await callAgent(ctx,office.agent,
           '请以'+roleName(role)+'身份独立评估'+duty+'。给出可选方案、证据、风险与建议。数字不明标待确认。仅评议，不执行。任务：'+edict.brief+'。方案：'+JSON.stringify(plan),{locale,readOnly:true})
         if(!answer.ok || !answer.output?.trim()) throw new Error('会商未取得有效意见，禁止执行')
-        edict.opinions.push({ministry:role,role:roleName(role),model:answer.model,content:answer.output.slice(0,2400)})
+        edict.opinions.push({at:Date.now(),ministry:role,role:roleName(role),model:answer.model,content:answer.output.slice(0,2400)})
         await save()
       }
       edict.status='council'
@@ -349,12 +351,14 @@ export async function runCourt(runtime, edictId) {
               return
             }
           }
+          step.startedAt = Date.now()
           step.status = 'running'
           stage('executing', `${roleName(step.ministry)} · ${step.title}`)
           await save()
 
           const office = holder(step.ministry)
           if (!office.agent) {
+            step.finishedAt = Date.now()
             step.status = 'failed'
             step.summary = `${roleName(step.ministry)}没有可用群臣`
             await save()
@@ -373,7 +377,7 @@ export async function runCourt(runtime, edictId) {
               request.status='pending'
               throw Object.assign(new Error('协办未收到有效答复，请重新裁决'),{code:'HALT'})
             }
-            Object.assign(request,{status:'answered',answer:answer.output.slice(0,2000),model:answer.model,provider:helper.agent.provider})
+            Object.assign(request,{answeredAt:Date.now(),status:'answered',answer:answer.output.slice(0,2000),model:answer.model,provider:helper.agent.provider})
             await save()
           }
           const guidance=[
@@ -429,6 +433,7 @@ export async function runCourt(runtime, edictId) {
             break
           }
 
+          step.finishedAt = Date.now()
           step.status = lastError === '' ? 'done' : 'failed'
           step.summary = lastError || output.slice(0, 6000)
           step.provider=office.agent.provider
@@ -471,6 +476,7 @@ export async function runCourt(runtime, edictId) {
       recheck = checked.parsed ?? { verdict: 'unknown', issues: [checked.result.localFailure ? checked.result.error : checked.result.ok ? T('recheckUnparsable') : '复核调用失败，请检查模型链路后仅重试复核'] }
     }
     await runtime.checkpoint?.(edict)
+    edict.recheckedAt = Date.now()
     edict.recheck = recheck
     await save()
 

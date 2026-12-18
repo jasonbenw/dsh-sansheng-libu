@@ -132,9 +132,15 @@ test('六部依次办理、文件回读、复核、人工退回、重办与签�
     if(decision==='reject')assert.equal(row.vetoes[0].issues[0],'补充模拟分工')
     for(const s of row.steps){
       assert.equal(s.status,'done')
+      assert.ok(s.startedAt>=row.startedAt&&s.finishedAt>=s.startedAt&&row.recheckedAt>=s.finishedAt)
+      assert.ok(row.reviewedAt>=row.draftedAt&&row.draftedAt>=row.startedAt)
       assert.equal(await readFile(join(row.workspace,s.deliverable),'utf8'),'模拟文件'+s.deliverable)
     }
     if(decision==='accept'){
+      const previous=row.previousRounds.at(-1).revision
+      assert.equal(previous.source,'decision')
+      assert.deepEqual(previous.comments,['请重新核对'])
+      assert.ok(previous.at>0)
       assert.equal(row.previousRounds.at(-1).note,'请重新核对')
       assert.ok(row.previousRounds.at(-1).reports.includes('补充模拟分工'))
       assert.ok(row.previousRounds.at(-1).reports.includes('初次分工'))
