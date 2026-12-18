@@ -122,3 +122,38 @@ test('御案可跟进在办事项，批阅、恢复和候旨优先，关联工�
   const paused=pending([{...active,control:'paused'}],[linked])
   assert.equal(filterDesk(paused,{filter:'待处理'}).length,1)
 })
+
+test('同轮同内容按步骤精确取件，歧义与错误步骤拒绝读取',async()=>{
+  const root=join(tempHome,'folio')
+  const workspace=join(root,'runs','edict-f','run-proof')
+  await mkdir(workspace,{recursive:true})
+  const hash=createHash('sha256').update('abc').digest('hex')
+  const artifacts=[1,2].map(seq=>({seq,name:seq+'.md',size:3,hash}))
+  for(const f of artifacts)await writeFile(join(workspace,f.name),'abc')
+  const steps=artifacts.map(f=>({seq:f.seq,ministry:f.seq===1?'rites':'works',status:'done',deliverable:f.name}))
+  const e={id:'edict-f',workspace,steps,artifacts}
+  assert.equal(editions(e)[0].files[1].ministry,'works')
+  assert.equal((await deliveryFile(root,e,0,hash,2)).name,'2.md')
+  for(const seq of [undefined,0,3,-1,1.5])await assert.rejects(deliveryFile(root,e,0,hash,seq))
+  await writeFile(join(workspace,'2.md'),'def')
+  await assert.rejects(deliveryFile(root,e,0,hash,2))
+  assert.equal((await deliveryFile(root,e,0,hash,1)).name,'1.md')
+  steps[0].status='failed'
+  assert.equal(editions(e)[0].files[0].ministry,undefined)
+})
+
+test('册内对照仅关联本部门同一步骤同文件，排除同名误配和过期台账',()=>{
+  const stepProof=extract('stepProof','folioEditions')
+  const versions=extract('folioEditions','fileURL')
+  const step={status:'done',seq:2,ministry:'works',deliverable:'说明.md'}
+  const file={name:step.deliverable,seq:2,ministry:'works',hash:'b'.repeat(64),size:11}
+  assert.equal(stepProof({artifacts:[file]},step),file)
+  assert.equal(stepProof({artifacts:[file,file]},step),null)
+  assert.equal(stepProof({artifacts:[file]},{...step,status:'running'}),null)
+  const editions=[{ministry:'rites'},{seq:1},{name:'另一份.md'},{hash:'a'.repeat(64)},{}].map((patch,index)=>({index,files:[{...file,...patch}]}))
+  const res=versions({currentIndex:4,editions},file,step)
+  assert.deepEqual(res.history.map(v=>v.index),[3])
+  assert.equal(versions({currentIndex:3,editions},file,step),null)
+  editions[4].files.push(file)
+  assert.equal(versions({currentIndex:4,editions},file,step),null)
+})
