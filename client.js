@@ -1682,6 +1682,42 @@ const SSLComponents = {
  .sh-jade .sh-record .jg-proceedings .sh-tools{gap:0;justify-content:space-between}
  .sh-jade .team-results{gap:4px 12px}
 }
+.sh-jade .flow-board{display:flex;align-items:stretch;gap:14px;min-width:0;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-color:#517971 #ede9dc;padding-bottom:9px}
+.sh-jade .flow-board>section{--tone:#776140;flex:1 0 min(224px,88%);box-sizing:border-box;scroll-snap-align:start;min-width:0;background:#b1996210;padding:0 10px 10px;border-radius:12px;border-top:3px solid var(--tone);display:flex;flex-direction:column}
+.sh-jade .flow-board>section:last-child{scroll-snap-align:end}
+.sh-jade .flow-board>section:only-child{flex-basis:100%}
+.sh-jade .flow-board .flow-list{overflow:auto;max-height:var(--lane-height,42dvh);scrollbar-width:thin}
+.sh-jade .flow-board .flow-list article.sh-item:first-child{margin-top:0}
+.sh-jade .flow-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.sh-jade .flow-head h2{font:600 22px var(--qc-serif);color:#154e51;letter-spacing:.08em}
+.sh-jade .flow-head nav{display:flex;gap:6px;align-items:center}
+.sh-jade .flow-head button{cursor:pointer;background:#fffaf0;color:#18544d;border:1px solid #28564944;border-radius:50%;font-size:19px;width:36px;height:36px}
+.sh-jade .flow-head button:disabled{opacity:.38;cursor:default}
+.sh-jade .flow-board [data-lane="办理中"]{--tone:#225764;background:#295c740c}
+.sh-jade .flow-board [data-lane="待处理"]{--tone:#993f29;background:#a443250b}
+.sh-jade .flow-board [data-lane="已办结"]{--tone:#306352;background:#3365480d}
+.sh-jade .flow-board h3{display:flex;align-items:center;justify-content:space-between;font:600 17px var(--qc-serif);letter-spacing:.06em;margin:12px 3px;color:var(--tone)}
+.sh-jade .sh-body .sh-register .flow-board article.sh-item:not(.sh-compose){padding:12px;margin:8px 0 0;border:1px solid #16444120;border-radius:9px;background:#fffdf6;overflow-wrap:anywhere;gap:5px}
+.sh-jade .sh-body .sh-register .flow-board article.sh-item:not(.sh-compose):hover{border-color:var(--tone)}
+.sh-jade .flow-board .sh-slip{padding:0;font-size:13px;border:0;text-align:left;background:none;white-space:normal;min-width:0}
+.sh-jade .flow-board .sh-slip b{font-size:16px}
+.sh-jade .flow-board .sh-slip span{color:var(--tone)}
+.sh-jade .sh-register .flow-board .sh-slip small.flow-new,.sh-jade .team-focus[aria-pressed=true]{color:#fff;background:#16635b;padding:3px 8px;border-radius:5px;justify-self:start;font-size:13px}
+.sh-jade .flow-steps{display:flex;gap:3px}
+.sh-jade .flow-steps i{height:5px;flex:1;border-radius:3px;background:#d6dcd5}
+.sh-jade .flow-steps i[data-state=done]{background:#30735c}
+.sh-jade .flow-steps i[data-state=running]{background:repeating-linear-gradient(110deg,#276a81 0 5px,#8bb7c2 5px 8px)}
+.sh-jade .flow-steps i:is([data-state=blocked],[data-state=failed]){background:#ae4829}
+@media(max-width:740px){
+ .sh-jade .flow-board{gap:10px}
+ .sh-jade .flow-board>section{flex-basis:88%}
+ .sh-jade .team-filter{gap:4px 9px}
+ .sh-jade .team-filter .team-focus{font-size:13px;padding-inline:2px}
+ .sh-jade .sh-body .sh-register[aria-label="御案待办"]{gap:8px;padding:10px}
+ .sh-jade .flow-head h2{font-size:18px}
+ .sh-jade .flow-head nav small{display:none}
+}
+
 `
 
     async function api(path, body, signal) {
@@ -3776,6 +3812,92 @@ const SSLComponents = {
           h('p',null,'真实接入请到使馆按调用方授权。正式查询使用 src/mcp.mjs，由可信启动器配置数据目录和调用方标识。代拟需单独授权。')))
     }
 
+    // 只保存任务标识的摘要、状态摘要和未读位。刷新时间不参与判断。
+    function flowHash(value){
+      let a=2166136261,b=5381
+      for(const ch of JSON.stringify(value)){
+        a=Math.imul(a^ch.codePointAt(0),16777619)
+        b=Math.imul(b,33)^ch.codePointAt(0)
+      }
+      return (a>>>0).toString(36)+'-'+(b>>>0).toString(36)
+    }
+    function flowStamp(e,task){
+      return flowHash([e?.status,e?.stage,e?.control,e?.waiting,e?.attemptCount,e?.decision?.decision,
+        e?.recheck?.verdict,e?.opinions?.length,e?.interventions?.length,
+        e?.steps?.map(s=>[s.seq,s.ministry,s.status,s.assist?.status,s.assist?.to,s.handoffs?.map(h=>h.hash)]),
+        e?.artifacts?.map(f=>f.hash),task?.status,!!task?.blocked,task?.department,task?.assignee,
+        task?.history?.length,task?.deliverables?.length,task?.comments?.length])
+    }
+    function flowRows(edicts,tasks,order){
+      const rows=pendingRows(edicts,tasks,order)
+      const linked=new Set(rows.map(r=>r.task?.id))
+      const deliveries=new Map(edicts.filter(signed).map(e=>[e.id,e]))
+      for(const task of tasks){
+        if(linked.has(task.id))continue
+        const e=deliveries.get(task.dispatch?.edictId)
+        const match=e&&e.projectId===task.projectId&&e.sourceTaskId===task.id
+        if(match)deliveries.delete(e.id)
+        rows.push({id:task.id,task,items:match?[e]:[],finished:task.status==='done',queued:['backlog','planned'].includes(task.status)&&!task.blocked})
+      }
+      for(const e of deliveries.values())rows.push({id:e.id,items:[e],finished:true})
+      return rows
+    }
+    function flowSnapshot(before,records,read){
+      const next={}
+      for(const [id,stamp] of records){
+        const last=before?.[id]
+        next[id]=[stamp,!!before&&!read?.has(id)&&(last?.[0]!==stamp||!!last?.[1])]
+      }
+      return next
+    }
+    function useFlow(edicts,tasks,order,projectId,ready){
+      const cache=React.useRef(new Map())
+      const [marks,setMarks]=React.useState({})
+      const rows=React.useMemo(()=>flowRows(edicts,tasks.filter(t=>t.projectId===projectId),order),[edicts,tasks,order,projectId])
+      const groups=React.useMemo(()=>{
+        const shared=[],local=[]
+        const cards=rows.map(row=>{
+          const keys=(row.items.length?row.items:[null]).map(e=>{
+            const key=flowHash(row.task?['task',row.task.projectId,row.task.id]:['edict',e.id])
+            const bucket=row.task||e?.sourceTaskId?local:shared
+            bucket.push([key,flowStamp(e,row.task)])
+            return key
+          })
+          return {...row,keys}
+        })
+        return {cards,sets:[['solo',shared],...(projectId?[[flowHash(projectId),local]]:[])]}
+      },[rows,projectId])
+      function sync(read){
+        if(!ready)return
+        const all={}
+        for(const [scope,records] of groups.sets){
+          const key='sansheng.flow.1.'+scope
+          let before=cache.current.get(key)
+          try{before=JSON.parse(window.localStorage.getItem(key))||before}catch{}
+          const next=flowSnapshot(before,records,read)
+          Object.assign(all,next)
+          cache.current.set(key,next)
+          try{if(JSON.stringify(before)!==JSON.stringify(next))window.localStorage.setItem(key,JSON.stringify(next))}catch{}
+        }
+        setMarks(all)
+      }
+      React.useEffect(()=>sync(),[groups,ready])
+      const fresh=key=>!!marks[key]?.[1]
+      return {rows:groups.cards.map(r=>({...r,fresh:r.keys.some(fresh)})),fresh,read:key=>sync(new Set([key]))}
+    }
+    function onReturn(refresh){
+      const wake=()=>{if(!document.hidden)refresh()}
+      window.addEventListener('focus',wake)
+      window.addEventListener('pageshow',wake)
+      document.addEventListener('visibilitychange',wake)
+      return ()=>{
+        window.removeEventListener('focus',wake)
+        window.removeEventListener('pageshow',wake)
+        document.removeEventListener('visibilitychange',wake)
+      }
+    }
+
+
     function deskRows(rows,{query='',filter='全部',urgent=false,unavailable=false,damaged={}}){
       const q=query.trim().toLowerCase()
       const matches=(...parts)=>parts.join(' ').toLowerCase().includes(q)
@@ -3788,52 +3910,99 @@ const SSLComponents = {
         const high=task?.priority==='high'||e?.priority===2
         const recovery=(unavailable&&row.queued)||(e&&Object.hasOwn(damaged,e.id)&&damaged[e.id]===e.updatedAt)||!!task?.blocked||!!e?.steps?.some(s=>s.assist?.status==='pending')||['failed','interrupted','stopped','review'].includes(e?.status)
         const review=task?.status==='review'||['council','awaiting-approval','acceptance','registered'].includes(e?.status)||e?.steps?.some(s=>s.assist?.status==='pending')
-        const running=e?.status==='running'
-        const passive=running&&!review&&!recovery&&e.control!=='paused'
-        if((urgent&&!high)||!({'全部':true,'在办':running,'候旨':row.queued,'待处理':!row.queued&&!passive,'待批阅':review,'需恢复':recovery})[filter])return []
-        return [{...row,items:found,high,passive,review:!!review}]
+        const running=e?.status==='running'||task?.status==='working'&&(!e||e.status==='done')
+        const passive=running&&!review&&!recovery&&e?.control!=='paused'
+        const lane=row.finished?'已办结':row.queued?'待启动':passive?'办理中':'待处理'
+        if((urgent&&!high)||!({'全部':true,'新进展':row.fresh,'已办结':row.finished,'在办':running,'候旨':row.queued,'待处理':!row.finished&&!row.queued&&!passive,'待批阅':review,'需恢复':recovery})[filter])return []
+        const keys=found===items?row.keys:found.map(item=>row.keys?.[items.indexOf(item)])
+        return [{...row,keys,lane,items:found,high,passive,review:!!review}]
       }).sort((a,b)=>Number(a.passive)-Number(b.passive)||Number(!!a.queued)-Number(!!b.queued)||(a.queued?0:Number(b.review)-Number(a.review)||Number(b.high)-Number(a.high)))
     }
 
-    function PendingDesk({rows,unavailable,go,open,setOpenTask,status,view,update}){
-      const {filter='全部',query='',limit=20,urgent=false}=view
-      const change=patch=>update({...view,limit:20,...patch})
+    function useFlowScroll(reset,count,position){
+      const ref=React.useRef(null)
+      const [ends,setEnds]=React.useState([true,true])
+      React.useLayoutEffect(()=>{
+        const el=ref.current
+        if(!el){setEnds([true,true]);return}
+        const saved=position.current
+        const first=el.querySelector('section:has(article)')
+        const initial=first?first.getBoundingClientRect().left-el.getBoundingClientRect().left+el.scrollLeft:0
+        el.scrollLeft=saved?.reset===reset?saved.left:initial
+        for(const list of el.querySelectorAll('.flow-list'))list.scrollTop=0
+      },[reset])
+      React.useLayoutEffect(()=>{
+        const el=ref.current
+        if(!el){setEnds([true,true]);return}
+        const measure=()=>{
+          const bottom=Math.min(window.innerHeight,el.closest('[data-sansheng]').getBoundingClientRect().bottom)
+          el.style.setProperty('--lane-height',Math.max(218,bottom-el.getBoundingClientRect().top-93)+'px')
+          scroll()
+        }
+        const scroll=()=>{
+          position.current={reset,left:el.scrollLeft}
+          setEnds(old=>{
+            const start=el.scrollLeft<=1,end=el.scrollLeft+el.clientWidth>=el.scrollWidth-1
+            return old[0]===start&&old[1]===end?old:[start,end]
+          })
+        }
+        const observer=window.ResizeObserver&&new window.ResizeObserver(measure)
+        observer?.observe(el.parentElement)
+        window.addEventListener('resize',measure)
+        el.addEventListener('scroll',scroll)
+        measure()
+        return ()=>{observer?.disconnect();window.removeEventListener('resize',measure);el.removeEventListener('scroll',scroll)}
+      },[reset,count])
+      const move=dir=>{
+        const el=ref.current
+        const starts=Array.from(el.children,c=>c.getBoundingClientRect().left-el.getBoundingClientRect().left)
+        const delta=dir>0?starts.find(x=>x>2):starts.reverse().find(x=>x< -2)
+        el.scrollBy({left:delta??dir*el.clientWidth,behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+      }
+      const arrows=!(ends[0]&&ends[1])&&h('nav',{'aria-label':'左右浏览办理阶段'},
+        h('small',null,'左右滑动'),
+        h('button',{'aria-label':'上一栏',disabled:ends[0],onClick:()=>move(-1)},'←'),
+        h('button',{'aria-label':'下一栏',disabled:ends[1],onClick:()=>move(1)},'→'))
+      return {ref,arrows}
+    }
+
+    function PendingDesk({flow,position,phases,unavailable,go,open,setOpenTask,status,view,update}){
+      const {rows,fresh,read}=flow
+      const {filter='全部',query='',limits={},urgent=false}=view
+      const change=patch=>update({...view,limits:{},...patch})
       const [damaged,flag]=React.useState({})
-      const shown=deskRows(rows,{...view,unavailable,damaged})
-      const options=['全部','待批阅','待处理','需恢复','候旨','在办']
+      const matches=deskRows(rows,{query,urgent,unavailable,damaged}).map(row=>({...row,fresh:row.keys.some(fresh)}))
+      const filtered=new Map()
+      const select=k=>{
+        if(!filtered.has(k))filtered.set(k,deskRows(matches,{filter:k,unavailable,damaged}))
+        return filtered.get(k)
+      }
+      const shown=select(filter).sort((a,b)=>Number(b.fresh)-Number(a.fresh))
+      const options=['全部','新进展','待批阅','待处理','需恢复','候旨','在办','已办结']
+      const {ref,arrows}=useFlowScroll(JSON.stringify([query,urgent,filter]),new Set(shown.map(r=>r.lane)).size,position)
       const hint=e=>e.steps?.some(s=>s.assist?.status==='pending')?'核对协办申请':
         ({running:e.control==='paused'?'查看暂停进度与批示':'查看办理进度',review:'核对退回意见与整改范围',failed:'查看失败原因与可续办步骤',interrupted:'检查已有成果后续办',stopped:'核对停止原因后决定是否重办',
           council:'审阅会商方案',queued:'核对模型与费用后执行',registered:'回工作包提交验收',acceptance:'回工作包验收','awaiting-approval':e.sourceTaskId?'核对交付物并登记到工作包':'检查成果后签收或退回'})[e.status]
       const short=e=>{
+        if(signed(e))return '已签收 · 查看成果'
         const {running,count,tasks}=teamwork(e)
         const request=tasks.find(s=>s.assist?.status==='pending')
         if(request)return '待裁决 · '+dept(request)+'请'+dept({ministry:request.assist.to})+'协办'
         if(e.status==='running'&&running&&!['paused','stopped'].includes(e.control))return running+' · 已完成 '+count
+        if(e.status==='running'&&!e.waiting&&e.control!=='paused')return phases[e.stage]||'办理中'
         if(e.status==='review'&&tasks.length&&tasks.every(s=>s.status==='done')&&(e.decision?.decision==='reject'||e.recheck?.verdict==='reject'))return '待你选择整改步骤'
         if(e.status==='awaiting-approval'&&!e.sourceTaskId)return e.artifacts?.length>1?'待你指定定稿并批阅':'待你批阅'
         return status(e)+' · '+hint(e)
       }
-      const entry=(e,showId=false)=>h('button',{className:'sh-slip','data-decision':e.status==='review'||e.status==='council'||e.status==='awaiting-approval'||!!e.steps?.some(s=>s.assist?.status==='pending'),key:e.id,title:e.id,onClick:()=>open(e.id)},
+      const entry=(e,key,showId=false)=>h('button',{className:'sh-slip','data-decision':e.status==='review'||e.status==='council'||e.status==='awaiting-approval'||!!e.steps?.some(s=>s.assist?.status==='pending'),key:e.id,title:e.id,onClick:()=>{read(key);open(e.id)}},
+        fresh(key)&&h('small',{className:'flow-new'},'新进展'),
         h('b',null,workTitle(e)),h('span',null,short(e)),
+        e.steps?.length>0&&!signed(e)&&h('span',{className:'flow-steps','aria-label':'步骤进度'},e.steps.map(s=>h('i',{key:s.seq,'data-state':s.status,title:dept(s)+' · '+s.title}))),
         (showId||query.trim()&&e.id.toLowerCase().includes(query.trim().toLowerCase()))&&h('small',null,e.id))
-      const attention=deskRows(rows,{query,filter:'待处理',urgent,unavailable,damaged}).length
-      return h('section',{className:'sh-panel sh-register','aria-label':'御案待办'},
-        h('h2',{className:'sh-live'},'御案 · 待办'),
-        (rows.length>0||query||urgent||filter!=='全部')&&h('div',{className:'sh-actions sh-search'},
-          h('input',{className:'sh-input','aria-label':'搜索待办',placeholder:'搜索正文、工作包或编号',value:query,onChange:e=>change({query:e.target.value})}),
-          h('select',{className:'sh-select','aria-label':'筛选待办',value:filter,onChange:e=>change({filter:e.target.value})},
-            options.map(k=>h('option',{key:k,value:k},k+' '+deskRows(rows,{query,urgent,filter:k,unavailable,damaged}).length))),
-          h('label',null,h('input',{type:'checkbox',checked:urgent,onChange:e=>change({urgent:e.target.checked})}),' 只看急件'),
-          (query||urgent||filter!=='全部')&&h('button',{className:'sh-btn',onClick:()=>update({})},'重置筛选')),
-        filter==='需恢复'&&h('div',null,h('h3',null,'异常恢复中心'),
-          h('p',null,'协办待裁决满 60 分钟提示跟进。点击奏折查看续办或整改选项，核验文件不会启动模型。')),
-        h('div',{className:'team-filter'},h('small',{role:'status'},shown.length?'共 '+shown.length+' 项':rows.length?'暂无匹配的待办。请调整筛选条件。':'当前项目与独立办差暂无待办。'),
-          filter==='全部'&&attention>0&&h('button',{className:'team-focus',onClick:()=>change({filter:'待处理'})},'只看待处理 · '+attention),
-          filter==='待处理'&&h('button',{className:'team-focus',onClick:()=>change({filter:'全部'})},'返回全部')),
-        shown.slice(0,limit).map(({id,items,task,high})=>h('article',{key:id,className:'sh-item'},
+      const card=({items,task,high,keys,finished})=>h('article',{key:keys[0],className:'sh-item'},
           high&&h('strong',{className:'sh-urgent'},'急件'),
-          items.length>0&&entry(items[0],items.length>1),
-          items.length>0&&items[0].status!=='running'&&(filter==='需恢复'||items[0].artifacts?.length>0)&&h(RecoveryCheck,{
+          items.length>0&&entry(items[0],keys[0],items.length>1),
+          !finished&&items.length>0&&items[0].status!=='running'&&(filter==='需恢复'||items[0].artifacts?.length>0)&&h(RecoveryCheck,{
             key:items[0].id+'-'+items[0].updatedAt,item:items[0],go,unavailable,compact:filter!=='需恢复',
             flag:failed=>flag(prev=>{
               const next={...prev}
@@ -3841,9 +4010,36 @@ const SSLComponents = {
               else delete next[items[0].id]
               return next
             })}),
-          task&&h('button',{className:'sh-slip',onClick:()=>setOpenTask(task)},(task.blocked?'核对阻塞原因':task.status==='review'?'项目待核':items[0]?.status==='registered'?'回工作包提交验收':'查看原工作包')+' · '+task.title),
-          items.length>1&&h('details',null,h('summary',null,'同类记录共 '+items.length+' 条 · 核对各次编排设置'),items.slice(1).map(e=>entry(e,true))))),
-        shown.length>limit&&h('button',{className:'sh-btn',onClick:()=>change({limit:limit+20})},'再显示 20 项'))
+          task&&h('button',{className:'sh-slip',onClick:()=>{read(keys[0]);setOpenTask(task)}},
+            !items.length&&fresh(keys[0])&&h('small',{className:'flow-new'},'新进展'),
+            !items.length?h(React.Fragment,null,h('b',null,task.title),h('span',null,task.blocked?'核对阻塞原因':[ROLE_NAMES[task.department],STATUS_LABELS[task.status]].filter(Boolean).join(' · '))):(task.blocked?'核对阻塞原因':task.status==='review'?'项目待核':items[0]?.status==='registered'?'回工作包提交验收':'查看原工作包')+' · '+task.title),
+          items.length>1&&h('details',null,h('summary',null,(keys.slice(1).some(fresh)?'有新进展 · ':'')+'同类记录共 '+items.length+' 条 · 核对各次编排设置'),items.slice(1).map((e,i)=>entry(e,keys[i+1],true))))
+      return h('section',{className:'sh-panel sh-register','aria-label':'御案待办'},
+        h('div',{className:'flow-head'},h('h2',null,'任务流转'),arrows),
+        (rows.length>0||query||urgent||filter!=='全部')&&h('div',{className:'sh-actions sh-search'},
+          h('input',{className:'sh-input','aria-label':'搜索待办',placeholder:'搜索正文、工作包或编号',value:query,onChange:e=>change({query:e.target.value})}),
+          h('select',{className:'sh-select','aria-label':'筛选待办',value:filter,onChange:e=>change({filter:e.target.value})},
+            options.map(k=>h('option',{key:k,value:k},k+' '+select(k).length))),
+          h('label',null,h('input',{type:'checkbox',checked:urgent,onChange:e=>change({urgent:e.target.checked})}),' 只看急件'),
+          (query||urgent||filter!=='全部')&&h('button',{className:'sh-btn',onClick:()=>update({})},'重置筛选')),
+        filter==='需恢复'&&h('div',null,h('h3',null,'异常恢复中心'),
+          h('p',null,'协办待裁决满 60 分钟提示跟进。点击奏折查看续办或整改选项，核验文件不会启动模型。')),
+        rows.length>0&&h('div',{className:'team-filter'},
+          ['新进展','待批阅','已办结'].map(k=>h('button',{key:k,className:'team-focus','aria-pressed':filter===k,onClick:()=>change({filter:filter===k?'全部':k})},k+' · '+select(k).length)),
+          filter==='全部'&&select('待处理').length>0&&h('button',{className:'team-focus',onClick:()=>change({filter:'待处理'})},'只看待处理 · '+select('待处理').length),
+          filter==='待处理'&&h('button',{className:'team-focus',onClick:()=>change({filter:'全部'})},'返回全部')),
+        !shown.length?h('small',{role:'status'},!rows.length?'当前项目与独立办差暂无待办。':filter==='新进展'?'暂无未读进展。':'暂无匹配的任务。'):
+        h('div',{className:'flow-board',ref,tabIndex:0,role:'region','aria-label':'任务流转看板'},
+          ['待启动','办理中','待处理','已办结'].map(lane=>{
+            const list=shown.filter(r=>r.lane===lane)
+            if(!list.length&&filter!=='全部')return null
+            const limit=limits[lane]||6
+            return h('section',{key:lane,'data-lane':lane},
+              h('h3',null,lane,h('small',null,list.length)),
+              h('div',{className:'flow-list'},!list.length&&h('small',null,'暂无任务'),
+              list.slice(0,limit).map(card),
+              list.length>limit&&h('button',{className:'team-focus',onClick:()=>update({...view,limits:{...limits,[lane]:limit+10}})},'查看更多 · 余 '+(list.length-limit)+' 项')))
+          })))
     }
 
     function historyRows(project,edicts,lessons,query,kind){
@@ -4024,6 +4220,7 @@ const SSLComponents = {
       const [mode,setMode] = React.useState('standard')
       const [limit,setLimit] = React.useState(24)
       const [desk,setDesk]=React.useState({})
+      const deskPosition=React.useMemo(()=>({current:null}),[projectId])
       const [history,setHistory]=React.useState({})
       const [loadedProject,markLoaded]=React.useState(null)
       React.useEffect(()=>{setDesk({});setHistory({})},[projectId])
@@ -4173,12 +4370,14 @@ const SSLComponents = {
       }, [projectId])
       React.useEffect(()=>{
         void load()
+        const stop=onReturn(load)
         const timer=window.setInterval(load,5000)
-        return ()=>window.clearInterval(timer)
+        return ()=>{stop();window.clearInterval(timer)}
       },[load])
 
       const totals = treasury?.totals || {}
       const projectTasks=state.tasks.filter(t=>t.projectId===projectId)
+      const flow=useFlow(edicts,state.tasks,order,projectId,!loading&&!failure&&loadedProject===projectId)
       const dutyWork=new Map()
       if(page==='值房')for(const task of projectTasks){
         if(task.status!=='working')continue
@@ -4361,7 +4560,7 @@ const SSLComponents = {
       return h(WorkContext.Provider,{value:{judgeTarget,hostWarning,busy,revise,edicts,open,projectTasks,setOpenTask}},
         h('div', { className: 'sh-orchestration' },
         page==='memorials'&&h(DeliveryCenter,{key:projectId,target:shelf?.projectId===projectId?shelf:null,edicts,tasks:projectTasks,open,setOpenTask}),
-        page==='pending'&&h(PendingDesk,{go,unavailable:!hosts.length&&!execution.models.length,view:desk,update:setDesk,key:projectId,rows:pendingRows(edicts,projectTasks,order),open,setOpenTask,status}),
+        page==='pending'&&h(PendingDesk,{go,unavailable:!hosts.length&&!execution.models.length,view:desk,update:setDesk,key:projectId,flow,position:deskPosition,phases,open,setOpenTask,status}),
         page==='成效与国库'&&h('div', { className: 'sh-metrics' },
           h(StatCard, { label: '在朝', value: running.length, variant: running.length ? 'warn' : '' }),
           h(StatCard, { label: '累计 Token', value: totals.input ? `${Math.round((totals.input + totals.output) / 1000)}K` : '—' }),
@@ -4664,8 +4863,11 @@ const SSLComponents = {
 
       const notify = React.useCallback((message, error = false) => { setToast({ message, error }); if (notify.timer) window.clearTimeout(notify.timer); notify.timer = window.setTimeout(() => setToast(null), 3600) }, [])
       React.useEffect(() => () => { if (notify.timer) window.clearTimeout(notify.timer) }, [])
+      const stateSerial=React.useRef(0)
       const reload = React.useCallback(async () => {
+        const seq=++stateSerial.current
         const payload = await api('/state')
+        if(seq!==stateSerial.current)return
         setState(payload.state)
         if(Array.isArray(payload.roles))setOffices(payload.roles)
         if (Array.isArray(payload.pmi)) setPmi(payload.pmi)
@@ -4673,7 +4875,7 @@ const SSLComponents = {
         if (!projectId && payload.state.projects[0]) setProjectId(payload.state.projects[0].id)
       }, [projectId])
       React.useEffect(() => { void reload().catch(error => notify(error.message, true)); void api('/models').then(payload => setModels(payload.models)).catch(() => notify('模型列表加载失败，可稍后刷新重试', true)); void api('/skills').then(payload => {setSkills(payload.skills);if(payload.warning)notify(payload.warning,true)}).catch(() => notify('技能列表加载失败，可稍后刷新重试', true)) }, [])
-      React.useEffect(() => { if (openTask !== null || modal !== null) return undefined; const timer = window.setInterval(() => { void reload().catch(() => {}) }, 12000); return () => window.clearInterval(timer) }, [reload, openTask, modal])
+      React.useEffect(() => { if (openTask !== null || modal !== null) return undefined; const refresh=()=>void reload().catch(() => {}); const stop=onReturn(refresh); const timer=window.setInterval(refresh,12000); return ()=>{stop();window.clearInterval(timer)} }, [reload, openTask, modal])
 
       const run = async fn => { setBusy(true); try { await fn(); await reload() } catch (error) { notify(error.message, true) } finally { setBusy(false) } }
       if (state === null) return h('div', { 'data-sansheng': '' }, h('style', null, CSS), h('div', { className: 'sh-body' }, '正在进入三省六部…'))
@@ -4721,7 +4923,7 @@ const SSLComponents = {
         ['史馆','史馆','查阅卷宗与复盘'],['值房','值房','查看官员和配置']
       ]
       const sections={
-        pending:[['pending','待办'],['board','旨意看板'],['projects','项目章程']],
+        pending:[['pending','流转看板'],['board','工作包管理'],['projects','项目章程']],
         '史馆':[['史馆','卷宗与复盘'],['risk','风险与变更'],['成效与国库','成效与国库'],['pmi','PMI 知识库']],
         '值房':[['值房','当值名册'],['roles','官职配置'],['guide','初入朝堂']]
       }
@@ -4737,7 +4939,7 @@ const SSLComponents = {
       }
       const shortcuts=[
         ['朝堂','写旨或提问','日常问答 办差 拟旨 下旨 新建','朝堂'],
-        ['pending','查待办','御案 签收 审批 恢复 在办','御案'],
+        ['pending','查待办','御案 流转 看板 签收 审批 恢复 在办','御案'],
         ['memorials','查看成果','文件 下载 交付 定稿 追问 版本 对比','奏折阁'],
         ['document','改文档与扫描识别','Word PDF OCR 图片 编辑 修订 表格','奏折阁'],
         ['roles','配置模型与技能','官职配置 链路测试','值房'],

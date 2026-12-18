@@ -152,7 +152,7 @@ console.log(text.slice(0, 500).replace(/\s+/g, ' '))
 console.log('')
 
 const mainTab=name=>[...container.querySelectorAll('.sh-tabs button')].find(b=>b.textContent===name)
-check(!!mainTab('御案')&&!mainTab('旨意看板'), '工作看板归入御案')
+check(!!mainTab('御案')&&!mainTab('工作包管理'), '工作看板归入御案')
 check(text.includes('临朝议事'), '主页面含「临朝议事」按钮')
 check(!text.includes('PMI 知识库'), '知识库收进史馆')
 check(text.includes('测试项目'), '项目数据已渲染')
@@ -180,7 +180,7 @@ if (chatButton !== undefined) {
 
 await act(async()=>container.querySelector('[aria-label="关闭议事"]').click())
 await act(async()=>mainTab('御案').click())
-const board=[...container.querySelectorAll('.sh-sections button')].find(b=>b.textContent==='旨意看板')
+const board=[...container.querySelectorAll('.sh-sections button')].find(b=>b.textContent==='工作包管理')
 check(!!board,'御案可以进入看板')
 await act(async()=>board.click())
 const taskCard = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('测试工作包'))
