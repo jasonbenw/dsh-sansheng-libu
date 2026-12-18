@@ -94,6 +94,73 @@ def update_runs(runs, value):
     return result
 
 
+def ordinary(p, ns):
+    # 只允许删除普通正文。带书签、编号、绘图、分页等结构的段落不能整段删除。
+    if p.tag != ns+'p' or any(e.tag not in (ns+'pPr', ns+'r') for e in p):
+        return False
+    if any(child.tag not in (ns+'rPr', ns+'t') for r in p.findall(ns+'r') for child in r):
+        return False
+    style = p.find(ns+'pPr/'+ns+'pStyle')
+    if style is not None and style.get(ns+'val') not in ('Normal', 'BodyText', '正文'):
+        return False
+    return all(e.tag not in {ns+'sectPr', ns+'numPr', ns+'outlineLvl', ns+'pageBreakBefore',
+                             ns+'pPrChange', ns+'rPrChange'} for e in p.iter())
+
+
+def new_paragraph(value, template, ns):
+    if '\t' in value:
+        raise ValueError()
+    p = ET.Element(ns+'p')
+    props = template.find(ns+'pPr')
+    if props is not None:
+        p.append(props)
+    run = ET.SubElement(p, ns+'r')
+    style = template.find(ns+'r/'+ns+'rPr')
+    if style is not None:
+        run.append(style)
+    ET.SubElement(run, ns+'t', {'{http://www.w3.org/XML/1998/namespace}space':'preserve'}).text = value
+    return ET.tostring(p, encoding='utf-8')
+
+
+def paragraph_changes(content, target, groups, spans, ns):
+    old, new = content.split('\n'), target.split('\n')
+    offsets, pos, edits = [], 0, []
+    for line in old:
+        offsets.append(pos)
+        pos += 1 + line.count('\t')
+    if len(old) * len(new) > 8_000_000:
+        if len(old) != len(new):
+            raise ValueError()
+        changes = [('replace', 0, len(old), 0, len(new))]
+    else:
+        changes = SequenceMatcher(None, old, new, autojunk=False).get_opcodes()
+    for op, i, j, k, l in changes:
+        if op == 'equal':
+            continue
+        paired = min(j-i, l-k)
+        for n in range(paired):
+            a, b = old[i+n], new[k+n]
+            if a.count('\t') != b.count('\t'):
+                raise ValueError()
+            for t, value in enumerate(b.split('\t')):
+                edits.extend(update_runs(groups[offsets[i+n]+t], value))
+        for row in range(i+paired, j):
+            if row not in spans:
+                raise ValueError()
+            start, end, _ = spans[row]
+            edits.append((start, end, b''))
+        if k+paired < l:
+            if j in spans:
+                point, _, template = spans[j]
+            elif j-1 in spans:
+                _, point, template = spans[j-1]
+            else:
+                raise ValueError()
+            added = b''.join(new_paragraph(v, template, ns) for v in new[k+paired:l])
+            edits.append((point, point, added))
+    return sorted(edits)
+
+
 def patch(data, text):
     # 只替换正文中的文字字节，其他 XML 及附件内容逐项原样保留。
     previous = extract(data).decode('utf-8')
@@ -110,6 +177,9 @@ def patch(data, text):
                 xml = z.read(name).decode('utf-8-sig')
                 if any(x in xml.lower() for x in ('<!doctype', '<!entity', 'macroenabled', '\x00')):
                     raise ValueError()
+                if sys.argv[1] == 'preview' and any(x in xml.lower() for x in
+                        ('oleobject', 'ddeauto', 'includetext', 'includepicture', 'attachedtemplate', 'altchunk', 'vbaproject')):
+                    raise ValueError()
                 if key == 'word/settings.xml' and any(x in xml for x in ('documentProtection', 'trackRevisions')):
                     raise ValueError()
                 if key.endswith('.rels'):
@@ -118,9 +188,21 @@ def patch(data, text):
                             raise ValueError()
         raw = z.read('word/document.xml')
         parser = expat.ParserCreate(namespace_separator='}')
-        ns = ET.fromstring(raw).tag[1:].split('}')[0] + '}'
+        tree = ET.fromstring(raw)
+        ns = tree.tag[1:].split('}')[0] + '}'
+        q = '{'+ns
+        body = tree.find(q+'body')
+        direct = iter(body.findall(q+'p'))
+        path, spans = [], {}
+        line, pending = 0, None
         parts, groups, current = [], [[]], []
         def begin(tag, attrs):
+            nonlocal pending
+            if tag == ns+'p' and path == [ns+'document', ns+'body']:
+                node = next(direct)
+                if ordinary(node, q):
+                    pending = (parser.CurrentByteIndex, line, node)
+            path.append(tag)
             if tag in (ns+x for x in ('ins','del','moveFrom','moveTo','instrText','fldSimple','fldChar','altChunk','sdt','vanish')):
                 raise ValueError()
             if tag == ns+'t':
@@ -128,6 +210,18 @@ def patch(data, text):
                 start = raw.index(b'>', pos)+1
                 current.append((start, raw[pos:start]))
         def finish(tag):
+            nonlocal pending, line
+            path.pop()
+            if tag == ns+'p' and pending and len(path)==2:
+                start, row, node = pending
+                end = raw.index(b'>', start)+1
+                if raw[end-2:end] != b'/>':
+                    end = raw.index(b'>', parser.CurrentByteIndex)+1
+                if row == line:
+                    spans[row] = (start, end, node)
+                pending = None
+            if tag in (ns+'p', ns+'br', ns+'cr'):
+                line += 1
             if tag == ns+'t':
                 start, opening = current.pop()
                 if opening.endswith(b'/>'):
@@ -149,13 +243,11 @@ def patch(data, text):
             raise ValueError()
         text = text.replace('\r\n','\n').replace('\r','\n')
         target = content[:len(content)-len(content.lstrip())]+text+content[len(content.rstrip()):]
-        if re.findall(r'[\n\t]', content) != re.findall(r'[\n\t]', target):
-            raise ValueError()
-        edits = []
-        for runs, value in zip(groups, re.split(r'[\n\t]', target)):
-            edits.extend(update_runs(runs, value))
+        edits = paragraph_changes(content, target, groups, spans, q)
         chunks, cursor = [], 0
         for start, end, value in edits:
+            if start < cursor:
+                raise ValueError()
             chunks.extend((raw[cursor:start], value))
             cursor = end
         chunks.append(raw[cursor:])
@@ -170,7 +262,9 @@ def patch(data, text):
 
 
 data = sys.stdin.buffer.read()
-if sys.argv[1] == 'patch':
+if sys.argv[1] == 'preview':
+    output = patch(data, extract(data).decode('utf-8'))
+elif sys.argv[1] == 'patch':
     with open('source.docx', 'rb') as source:
         output = patch(source.read(), data.decode('utf-8'))
 else:
