@@ -246,6 +246,8 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.match(container.textContent,/预演 · 御案/)
   await act(async()=>{await new Promise(r=>setTimeout(r,720))})
   await click(button('暂停预演'))
+  assert.equal(container.querySelectorAll('.jg-pine').length,2)
+  assert.equal(container.querySelectorAll('.jg-flight svg').length,2)
   assert.equal(container.querySelectorAll('.cq-seat').length,4)
   assert.equal(container.querySelectorAll('.mn-officer').length,6)
   assert.equal(container.querySelectorAll('.mn-spine[aria-expanded=true]').length,1)
@@ -254,6 +256,10 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   await click(container.querySelector('.mn-rail button'))
   assert.equal(container.querySelectorAll('.mn-spine[aria-expanded=true]').length,1)
   assert.match(container.querySelector('.mn-script').textContent,/丞相分拣/)
+  await click(button('下一步'))
+  assert.equal(container.querySelector('.hm-post[aria-current]').textContent,'中书省')
+  await click(button('上一步'))
+  assert.equal(container.querySelector('.hm-post[aria-current]').textContent,'丞相')
   await click(button('停止预演'))
   assert.equal(container.querySelector('.sh-scroll-sheet').previousElementSibling.textContent,'御笔拟旨')
   const body=container.querySelector('[aria-label="圣旨正文"]')
@@ -765,7 +771,8 @@ test('奏折阁按项目归并，签收在前，预览按真实轮次请求并�
     unavailable=true
     await click(el.querySelector('.sh-result-body>div>button'))
     assert.equal(el.querySelector('.sh-finished a[download]'),null)
-    assert.equal(el.querySelector('.sh-finished details').open,false)
+    assert.equal(el.querySelector('.sh-finished .sh-launcher').textContent,'各步回奏')
+    assert.equal(el.querySelector('.sh-finished dialog').open,false)
     assert.equal(el.querySelector('.sh-finished pre').textContent,'模拟回奏正文')
     unavailable=false
     await click(el.querySelector('.sh-finished [role=alert] button'))
@@ -883,4 +890,26 @@ test('本机表格识别还原列和空格，不将模型输出当网页执行',
   const {tableText}=await import('../../src/documents.mjs')
   assert.equal(tableText('<fcel>项目<fcel>数量<nl><fcel>展板<ecel><nl>'),'项目\t数量\n展板\t')
   assert.equal(tableText('<script>模拟</script>'),'<script>模拟</script>')
+})
+
+
+test('办理位置区分候旨、复核、退回和实际入阁，旧裁决不能遮蔽续办',async()=>{
+  const {Messenger}=new Function('React','h',source.slice(source.indexOf('const MESSENGER_SVG'),source.indexOf('    function pendingRows('))+';return {Messenger}')(React,React.createElement)
+  const el=document.createElement('div'),root=ReactDOMClient.createRoot(el)
+  const draw=async(status,stage,decision,steps=[])=>{
+    const item={status,stage,mode:'standard',steps,decision:decision?{decision}:undefined}
+    await act(async()=>root.render(React.createElement(Messenger,{item,target:'独立办差',mode:'standard',phase:status})))
+    return el.querySelector('.hm-post[aria-current]')?.textContent
+  }
+  try{
+    assert.equal(await draw('queued'),'御案')
+    assert.equal(await draw('running','executing','reject',[{seq:1,title:'核对',ministry:'works',status:'running'}]),'六部')
+    assert.match(el.querySelector('.jg-current').textContent,/核对/)
+    assert.equal(await draw('running','rechecking'),'复核')
+    assert.equal(await draw('awaiting-approval'),'御批')
+    assert.equal(await draw('review','executing','reject'),'退回')
+    assert.equal(await draw('done',null,'accept'),'入阁')
+    assert.notEqual(await draw('done'),'入阁')
+    assert.equal(await draw('interrupted'),undefined)
+  }finally{await act(async()=>root.unmount())}
 })
