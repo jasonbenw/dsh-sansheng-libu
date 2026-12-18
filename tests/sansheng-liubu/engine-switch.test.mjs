@@ -1086,3 +1086,57 @@ test('整改意见仅关联明确的退回轮次，区分重新拟制、续办�
   e.review.verdict='reject'
   assert.equal(folio.revisionFor(e,'reviewing'),null)
 })
+
+function manuscriptTools(host=window){
+  const hash=source.slice(source.indexOf('    function flowHash('),source.indexOf('    function flowStamp('))
+  const tools=source.slice(source.indexOf('    function passages('),source.indexOf('    function Reading(',source.indexOf('    function passages(')))
+  return new Function('React','window',hash+tools+';return {passages,draftPatch,restorePatch,useManuscript}')(React,host)
+}
+
+test('段号忽略空行，重复关键词逐处定位并保留缩进',()=>{
+  const {passages}=manuscriptTools()
+  const text='甲😀.*.*\r\n  \r\n  乙.*\n丙'
+  const hits=passages(text,'.*')
+  assert.deepEqual(hits.map(x=>x.line),[1,1,2])
+  assert.deepEqual(hits.map(x=>text.slice(x.from,x.to)),['.*','.*','.*'])
+  const [part]=passages(text,' #2 ')
+  assert.equal(text.slice(part.start,part.end),'  乙.*')
+  for(const q of ['#0','#4','丁',' '])assert.deepEqual(passages(text,q),[])
+})
+
+test('暂存差异可恢复多处编辑和清空，非法区间回到原文',()=>{
+  const {draftPatch,restorePatch}=manuscriptTools()
+  const text='首段\n\n中段😀\n末段'
+  for(const next of ['新'+text+'改','',text,text.replace('😀','🌊'),'尾']){
+    assert.equal(restorePatch(text,draftPatch(text,next)),next)
+  }
+  for(const patch of [null,[-1,0,''],[2,1,''],[0,999,''],[1,2,3]])assert.equal(restorePatch(text,patch),text)
+})
+
+test('禁用暂存时，关闭编辑器仍保护草稿，其他文件及版本互不影响',async()=>{
+  const host=new window.EventTarget()
+  const {useManuscript}=manuscriptTools(host)
+  const view=ReactDOMClient.createRoot(document.createElement('div'))
+  let current
+  function Probe({id,text}){
+    current=useManuscript(id,text)
+    return null
+  }
+  const open=(id,text)=>React.act(async()=>{view.render(React.createElement(Probe,{id,text}))})
+  const leave=()=>host.dispatchEvent(new window.Event('beforeunload',{cancelable:true}))
+  try{
+    await open('甲','原文')
+    await React.act(async()=>current.update('修订'))
+    assert.equal(current.local,false)
+    await React.act(async()=>view.render(null))
+    assert.equal(leave(),false)
+    await open('乙','原文')
+    assert.equal(current.dirty,false)
+    await open('甲','另版')
+    assert.equal(current.dirty,false)
+    await open('甲','原文')
+    assert.equal(current.draft,'修订')
+    await React.act(async()=>current.update('原文'))
+    assert.equal(leave(),true)
+  }finally{await React.act(async()=>view.unmount())}
+})
