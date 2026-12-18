@@ -985,7 +985,7 @@ const flowFunctions=new Function(
   source.slice(source.indexOf('    function pendingRows('),source.indexOf('    function Reading('))+
   source.slice(source.indexOf('    function signed('),source.indexOf('    function Ceremony('))+
   source.slice(source.indexOf('    function deskRows('),source.indexOf('    function useFlowScroll('))+
-  'return {flowRows,flowSnapshot,flowStamp,deskRows}')()
+  'return {flowRows,flowSnapshot,flowStamp,deskRows,flowFacts,flowChange}')()
 
 test('流转看板仅跟踪实质进展，离开重进保留未读，逐项阅读',()=>{
   const {flowStamp,flowSnapshot}=flowFunctions
@@ -1019,4 +1019,38 @@ test('流转看板区分正常在办、协办待批阅、暂停与未派工作�
   const lanes=Object.fromEntries(deskRows(rows,{}).map(r=>[r.id,r.lane]))
   assert.deepEqual(lanes,{r:'办理中',a:'待处理',p:'待处理',t:'待启动'})
   assert.deepEqual(deskRows(rows,{filter:'待批阅'}).map(r=>r.id),['a'])
+})
+
+test('任务卡保存最新实际变化，不保存任务正文，轮询和已读互不干扰',()=>{
+  const {flowSnapshot,flowFacts,flowStamp,flowChange}=flowFunctions
+  const e={id:'x',brief:'私有内容',status:'running',stage:'executing',steps:[{seq:1,status:'running',ministry:'works'}]}
+  const record=()=>[['x',flowStamp(e),flowFacts(e)]]
+  const start=flowSnapshot(null,record())
+  e.steps[0].status='done'
+  const next=flowSnapshot(start,record())
+  assert.equal(next.x[3],'工部已回奏')
+  assert.doesNotMatch(JSON.stringify(next),/私有内容/)
+  assert.deepEqual(flowSnapshot(next,record()),next)
+  assert.equal(flowSnapshot(next,record(),new Set(['x'])).x[3],null)
+  assert.equal(flowChange(next.x[2],flowFacts({...e,stage:'rechecking'})),'转门下复核')
+  assert.equal(flowChange(next.x[2],flowFacts({...e,status:'awaiting-approval',sourceTaskId:'p'})),'成果已提交，待登记')
+  assert.equal(flowChange(next.x[2],flowFacts({...e,steps:[{...e.steps[0],assist:{status:'pending'}}]})),'工部申请协办')
+})
+
+test('环览按实际路线选择节点，退回后续办不沿用旧裁决',()=>{
+  const {orbitData,orbitPath}=new Function('React',source.slice(source.indexOf('const MESSENGER_SVG'),source.indexOf('    function pendingRows('))+';return {orbitData,orbitPath}')(React)
+  const e={status:'running',stage:'executing',mode:'express',steps:[]}
+  assert.deepEqual(orbitData(e).nodes.map(n=>n.name),['下旨','直派','六部','复核','御批','入阁'])
+  assert.equal(orbitData({...e,mode:'grand',status:'council'}).current,'council')
+  assert.equal(orbitData({...e,status:'review',decision:{decision:'reject'}}).current,'decision')
+  assert.equal(orbitData({...e,decision:{decision:'reject'}}).current,'executing')
+  assert.equal(orbitData({...e,status:'done'}).current,'decision')
+  assert.equal(orbitData({...e,status:'done',decision:{decision:'accept'}}).current,'archive')
+  for(const n of [5,6,7,8]){
+    const point=orbitPath(95,154)
+    for(let j=0;j<32;j++){
+      const [x,y]=point(j/32),[u,v]=point(j/32+1/n)
+      assert.ok(Math.abs(x-u)>46||Math.abs(y-v)>62)
+    }
+  }
 })
