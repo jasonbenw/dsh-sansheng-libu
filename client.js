@@ -3902,12 +3902,23 @@ const SSLComponents = {
         children.map((child,i)=>link(child,'修订稿 '+(i+1))))
     }
 
+    // 奏册与签收区共享单任务文档服务。已开始的读取等服务释放后再处理下一份。
+    let documentReads=Promise.resolve()
     async function extractDocument(bytes,format,signal,options={}){
       if(!bytes.byteLength||bytes.byteLength>5000000)throw Error('请选择 5 MB 以内的文档')
       const data=new Uint8Array(bytes)
       let binary=''
       for(let i=0;i<data.length;i+=16384)binary+=String.fromCharCode(...data.subarray(i,i+16384))
-      return (await api('/libu/document',{action:'read',format,bytes:btoa(binary),...options},signal)).text
+      const request=()=>{
+        signal?.throwIfAborted?.()
+        return api('/libu/document',{action:'read',format,bytes:btoa(binary),...options})
+      }
+      if(options.action==='ocr')return (await request()).text
+      const read=documentReads.then(request)
+      documentReads=read.then(()=>{},()=>{})
+      const result=await read
+      signal?.throwIfAborted?.()
+      return result.text
     }
 
     function DocumentEditor({doc}){
