@@ -1807,6 +1807,9 @@ const SSLComponents = {
 .sh-jade .proof-canvas mark{position:absolute;pointer-events:none;background:#ffcf3699;mix-blend-mode:multiply;border-bottom:2px solid #ad7700}
 .sh-jade .proof-canvas mark[data-side="删"]{background:#ff998c88;border-color:#bd5045}
 .sh-jade .proof-link{cursor:pointer}
+.sh-jade .sh-diff input.proof-seen{float:left;margin:4px 7px 2px 0;accent-color:#21695b;width:16px;height:16px;cursor:pointer}
+.sh-jade .proof-progress small{font-variant-numeric:tabular-nums}
+.sh-jade .proof-progress .orbit-step{padding:3px 7px}
 .sh-jade .proof-link:is(:hover,:focus-visible){outline:2px solid #3c7775;outline-offset:-2px}
 .sh-jade .proof-link>span{float:right;font-size:12px;color:#285b56}
 .sh-jade dialog.sheet-dialog button.sh-btn{background:#fffdf6;color:#164842;border-color:#71928b}
@@ -3957,7 +3960,63 @@ const SSLComponents = {
       })
     }
 
-    function Difference({before,after,choices,decide,busy,proofs}){
+    const reviewStore='sansheng.review.1'
+    const reviewMemory=new Map()
+    function reviewScope(id,file,base){
+      return [id,file.index,file.seq,file.hash,base]
+    }
+    function reviewList(){
+      try{
+        const items=JSON.parse(window.localStorage.getItem(reviewStore)||'[]')
+        return Array.isArray(items)?items.filter(r=>r&&typeof r.key==='string').slice(0,40):[]
+      }catch{return []}
+    }
+    function readReview(key,count){
+      const data=reviewMemory.get(key)||reviewList().find(r=>r.key===key)
+      const valid=n=>Number.isInteger(n)&&n>=0&&n<count
+      return {key,seen:new Set(Array.isArray(data?.seen)?data.seen.filter(valid):[]),
+        last:valid(data?.last)?data.last:-1,side:data?.side==='删'?'删':'增',
+        page:Number.isInteger(data?.page)&&data.page>0?data.page:1,temporary:reviewMemory.has(key)}
+    }
+    function saveReview(key,count,index,side,page,seen){
+      const next=readReview(key,count)
+      if(seen)next.seen.add(index)
+      else next.seen.delete(index)
+      const row={key,seen:[...next.seen],last:index,side,page}
+      try{
+        const rest=reviewList().filter(r=>r.key!==key).slice(0,39)
+        window.localStorage.setItem(reviewStore,JSON.stringify([row,...rest]))
+        reviewMemory.delete(key)
+      }catch{
+        reviewMemory.set(key,row)
+        if(reviewMemory.size>40)reviewMemory.delete(reviewMemory.keys().next().value)
+      }
+      window.dispatchEvent(new Event(reviewStore))
+    }
+    function nextUnread(count,{last,seen}){
+      for(let j=1;j<=count;j++){
+        const i=(last+j)%count
+        if(!seen.has(i))return i
+      }
+      return -1
+    }
+    function useReview(scope,before,after,count){
+      const key=React.useMemo(()=>flowHash([scope,before,after]),[scope,before,after])
+      const [state,set]=React.useState(()=>readReview(key,count))
+      React.useLayoutEffect(()=>{
+        const refresh=()=>set(readReview(key,count))
+        refresh()
+        window.addEventListener(reviewStore,refresh)
+        window.addEventListener('storage',refresh)
+        return ()=>{
+          window.removeEventListener(reviewStore,refresh)
+          window.removeEventListener('storage',refresh)
+        }
+      },[key,count])
+      const value=state.key===key?state:readReview(key,count)
+      return {...value,mark:(i,side,page=1,seen=true)=>saveReview(key,count,i,side,page,seen)}
+    }
+    function Difference({before,after,choices,decide,busy,proofs,scope}){
       const open=React.useRef(null)
       const {large,rows}=React.useMemo(()=>lineChanges(before,after),[before,after])
       const groups=React.useMemo(()=>revisionGroups(rows),[rows])
@@ -3973,13 +4032,28 @@ const SSLComponents = {
       const reviewGroups=revisionGroups(reviewRows)
       const positions=new Map()
       reviewGroups.forEach((group,i)=>group.forEach(r=>positions.set(r.op+r.line,i)))
-      const locate=row=>{
-        if(!proofs||busy||large||!row.text.trim()||!proofs[row.op]||restored)return null
+      const progress=useReview(scope,before,actual,reviewGroups.length)
+      const unread=nextUnread(reviewGroups.length,progress)
+      const identify=row=>{
+        if(restored)return
         const offset=choices?.size&&index>=0&&row.op==='增'?groups.slice(0,index).reduce((n,g,j)=>choices.has(j)?
           g.reduce((sum,r)=>sum+(r.end-r.line+1)*(r.op==='增'?-1:1),n):n,0):0
         const i=positions.get(row.op+(row.line+offset))
-        if(!reviewGroups[i]?.some(r=>r.op===row.op&&r.text===row.text))return null
-        return ()=>open.current?.(i,row.op)
+        if(reviewGroups[i]?.some(r=>r.op===row.op&&r.text===row.text))return i
+      }
+      const canLocate=r=>!large&&r.text.trim()&&proofs?.[r.op]
+      const list=React.useRef(null)
+      const resume=(i,side,page=1)=>{
+        const group=reviewGroups[i]
+        if(!group)return
+        const row=group.find(r=>r.op===side&&canLocate(r))||group.slice().reverse().find(canLocate)
+        if(row)return open.current?.(i,row.op,page)
+        setFocus(null)
+        requestAnimationFrame(()=>{
+          const target=list.current?.querySelector('[data-review="'+i+'"]')
+          target?.scrollIntoView?.({block:'center'})
+          target?.querySelector('input')?.focus()
+        })
       }
       const choose=()=>{
         const next=new Set(choices)
@@ -3997,17 +4071,26 @@ const SSLComponents = {
           current<0?h('button',{className:'orbit-step',onClick:()=>step(1)},'逐处取舍'):
           h('button',{className:'sh-btn',disabled:busy,onClick:choose},restored?'重新采纳此处':'撤销此处修改'),
           choices?.size>0&&h('small',{role:'status'},'已撤销 '+choices.size+' 处'+(restored?' · 此处保留原文':current<0?' · 仅展示保留的修改':''))),
-        proofs&&h(PageProof,{open,proofs,groups:reviewGroups,before,after:actual}),
-        h('div',{className:'sh-diff',key:index},
+        reviewGroups.length>0&&h('div',{className:'revision-nav proof-progress'},
+          h('small',{role:'status'},'已查看 '+progress.seen.size+' / '+reviewGroups.length+(progress.temporary?' · 仅本次有效':'')),
+          progress.last>=0&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>resume(progress.last,progress.side,progress.page)},'继续第 '+(progress.last+1)+' 处'),
+          unread>=0&&progress.last>=0&&unread!==progress.last&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>resume(unread)},'下一处未看')),
+        proofs&&h(PageProof,{key:progress.key,open,proofs,groups:reviewGroups,before,after:actual,progress}),
+        h('div',{className:'sh-diff',key:index,ref:list},
         !visible.length&&h('small',null,'正文一致'),
         large&&h('small',null,'内容较长，按变化区段展示，区段内可能包含相同行。'),
         visible.map((row,i)=>{
-          const {op,line,end,text}=row,click=locate(row)
-          return h('div',{key:i,'data-change':op,...(click?{className:'proof-link',role:'button',tabIndex:0,onClick:click,
+          const {op,line,end,text}=row,n=identify(row)
+          const click=n!=null&&!busy&&canLocate(row)?()=>resume(n,op):null
+          const first=n!=null&&(i===0||identify(visible[i-1])!==n)
+          return h('div',{key:i,'data-change':op,'data-review':n},
+          first&&h('input',{type:'checkbox',className:'proof-seen','aria-label':'第 '+(n+1)+' 处已查看',checked:progress.seen.has(n),
+            disabled:busy,onChange:e=>progress.mark(n,op,1,e.target.checked)}),
+          h('div',{...(click?{className:'proof-link',role:'button',tabIndex:0,onClick:click,
             onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();click()}}}:{})},
           click&&h('span',{'aria-hidden':true},'定位 ↗'),
           h('strong',null,(op==='增'?'新增 · 新稿':'删除 · 原稿')+'第 '+line+(end>line?'–'+end:'')+' 行'),
-          h('pre',null,text||'（空行）'))})))
+          h('pre',null,text||'（空行）')))})))
     }
 
     // 原生对话框处理焦点边界、Esc 与焦点归还。关闭后保留本页输入。
@@ -4065,15 +4148,15 @@ const SSLComponents = {
       for(let i=0;i<data.length;i+=16384)binary+=String.fromCharCode(...data.subarray(i,i+16384))
       return btoa(binary)
     }
-    function PageProof({getFile,label,disabled,open,proofs,groups,before,after}){
+    function PageProof({getFile,label,disabled,open,proofs,groups,before,after,progress}){
       const cache=React.useRef({})
       const [spot,focus]=React.useState(null)
-      const visit=(index,side)=>{
+      const visit=(index,side,resumePage=1)=>{
         const group=groups[index]
         const row=group.find(r=>r.op===side&&proofs[r.op])||group.slice().reverse().find(r=>proofs[r.op])
         if(!row)return
         if(!dialog.current.open){clear();dialog.current.showModal()}
-        const entry={index,row,hits:[]}
+        const entry={index,row,hits:[],resumePage}
         focus(entry);show(null)
         render(1,entry)
       }
@@ -4127,7 +4210,7 @@ const SSLComponents = {
             const hits=proofHits(data.layout,side==='删'?before:after,entry.row,groups[entry.index].find(r=>r.op!==side))
             focus({...entry,hits})
             if(!hits.length)throw Error('无法唯一定位，请按正文核对。')
-            page=hits[0].page
+            page=hits.some(w=>w.page===entry.resumePage)?entry.resumePage:hits[0].page
             pdf.current=data.source.bytes
             if(res?.page!==page)res=await request(data.source)
           }else res=await request(source)
@@ -4175,7 +4258,12 @@ const SSLComponents = {
             busy?h('p',{role:'status'},'正在本机排版…'):
             sheet&&h('div',{className:'proof-canvas'},
               h('img',{src:'data:image/jpeg;base64,'+sheet.image,alt:'第 '+sheet.page+' 页，共 '+sheet.pages+' 页',
-                onLoad:e=>e.currentTarget.parentElement.querySelector('mark')?.scrollIntoView({block:'center',inline:'center'})}),
+                onLoad:e=>{
+                  const mark=e.currentTarget.parentElement.querySelector('mark')
+                  if(!mark||!dialog.current?.open||!spot)return
+                  mark.scrollIntoView?.({block:'center',inline:'center'})
+                  progress.mark(spot.index,spot.row.op,sheet.page)
+                }}),
               spot?.hits.filter(w=>w.page===sheet.page).map(w=>h('mark',{key:w.start,'aria-hidden':true,'data-side':spot.row.op,
                 style:{left:w.x+'%',top:w.y+'%',width:w.width+'%',height:w.height+'%'}})))),
           h('small',null,spot?.hits.length>0&&spot.hits[0].page!==spot.hits.at(-1).page?'修改跨第 '+spot.hits[0].page+'–'+spot.hits.at(-1).page+' 页 · 翻页继续核对':engine?engine+' · 分页以交付文件为准':'仅在本机预览')))
@@ -4273,7 +4361,7 @@ const SSLComponents = {
         h('details',null,h('summary',null,'载入另一份文档对比'),
           h('input',{type:'file',accept:'.docx,.pdf','aria-label':'选择修订文档',disabled:busy,onChange:e=>{compare(e.target.files[0]);e.target.value=''}})),
         h('textarea',{ref:field,className:'sh-input','aria-label':part?'修订段落':'修订正文',rows:part?4:8,value,disabled:busy,onChange:e=>edit(e.target.value)}),
-        h(Difference,{before:base||text,after:decision?.after??draft,choices:decision?.choices,busy,
+        h(Difference,{scope:manuscript.key,before:base||text,after:decision?.after??draft,choices:decision?.choices,busy,
           proofs:{删:(!base||base===text)&&(word||pdf)&&(()=>proofFile({word,pdf})),
             增:draft.trim()&&draft.length<=100000&&(async()=>({format:'docx',bytes:(await prepare('docx')).bytes}))},
           decide:base&&base!==text?null:result=>{
@@ -4412,7 +4500,7 @@ const SSLComponents = {
         folio&&mode==='read'&&h(Reading,{text,
           onParagraph:manuscript.dirty?null:hit=>{locate(hit);toggle(true);switchMode('edit')},
           onQuote:!busy&&!waiting?useDraft:null}),
-        folio&&mode==='compare'&&h(FolioCompare,{folio,text,word,pdf}),
+        folio&&mode==='compare'&&h(FolioCompare,{folio,text,word,pdf,id:origin?.id}),
         editing&&h('div',{hidden:mode!=='edit'},h(Editor,{key:manuscript.key,manuscript,jump,text,word,pdf,submit:folio?.excerpt?null:folio?.submit,base:folio?null:base?.text,useDraft:folio&&!waiting&&!busy?useDraft:null})),
         folio&&mode==='ask'&&source!==text&&h('div',{className:'sh-actions'},
           h('small',null,'正在引用选段或修改稿'),h('button',{className:'orbit-step',disabled:waiting||busy,onClick:()=>useDraft(text)},'恢复原文')),
@@ -4589,7 +4677,7 @@ const SSLComponents = {
           previewType(selected).office&&previewType(selected).readable&&h(PageProof,{key:fileChoice(selected),label:'签收核对 · '+displayName(selected),getFile:()=>chosenBytes(e,selected)})),
         revision&&h('div',{style:{flexBasis:'100%',minWidth:0,overflowWrap:'anywhere'}},
           h('strong',null,(revision.parentRevision?'修订 '+revision.parentRevision:'交付原件')+' → 修订 '+revision.revision+' · 人工核对'),
-          reviewed?h(Difference,{before:check.before,after:check.after,proofs:check.proofs}):
+          reviewed?h(Difference,{scope:reviewScope(e.id,revision,revision.parentHash),before:check.before,after:check.after,proofs:check.proofs}):
             h('small',{role:'status'},check?.picked===picked?'无法核验，请检查文件后重新选择。':'正在核对两份文件…')),
         files.length>1&&h('select',{className:'sh-select','aria-label':'指定定稿',value:picked,disabled:busy,onChange:x=>choose(x.target.value)},
           h('option',{value:''},'签收前指定定稿'),files.map(f=>h('option',{key:fileChoice(f),value:fileChoice(f)},'定稿 · '+displayName(f)+'（第 '+f.seq+' 步）'))),
@@ -4681,7 +4769,7 @@ const SSLComponents = {
         return {error:err.message,file:new File([bytes],f.name)}
       }
     }
-    function FolioCompare({folio,text,word,pdf}){
+    function FolioCompare({folio,text,word,pdf,id}){
       const {choices,index,name}=folio
       const [which,select]=React.useState(0)
       const [result,set]=React.useState(null)
@@ -4701,7 +4789,7 @@ const SSLComponents = {
             choices.map((c,i)=>h('option',{key:i,value:i},c.label))):h('small',null,before.label),
           h('small',null,'→ '+name+' · 第 '+(index+1)+' 轮'),
           before.href&&h('a',{href:before.href,download:before.file?.name||name},'下载原稿')),
-        before.same?h('p',null,'两轮文件内容一致。'):original!==undefined?h(Difference,{before:original,after:text,proofs:{删:!before.snapshot&&(result?.word||result?.pdf)&&(()=>proofFile(result)),增:(word||pdf)&&(()=>proofFile({word,pdf}))}}):
+        before.same?h('p',null,'两轮文件内容一致。'):original!==undefined?h(Difference,{scope:reviewScope(id,folio,before.file?.hash),before:original,after:text,proofs:{删:!before.snapshot&&(result?.word||result?.pdf)&&(()=>proofFile(result)),增:(word||pdf)&&(()=>proofFile({word,pdf}))}}):
           result?h('p',{role:'alert'},result.error||'原稿无法提取正文。'):h('small',null,'正在核对原稿…'))
     }
     function FolioFile({item,step,proof}){
