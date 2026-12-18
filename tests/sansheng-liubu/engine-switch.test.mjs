@@ -1054,3 +1054,31 @@ test('环览按实际路线选择节点，退回后续办不沿用旧裁决',()=
     }
   }
 })
+
+const folio=new Function(source.slice(source.indexOf('    function pageTime('),source.indexOf('    function VolumeRecord('))+';return {pageTime,pageTiming,revisionFor}')()
+
+test('奏册按事件标时，不用任务时间补写旧案或显示倒序回奏',()=>{
+  const e={updatedAt:1797300000000,steps:[{seq:1,status:'done'}]}
+  assert.deepEqual(folio.pageTiming(e,'step1'),['开办 · 未记录','回奏 · 未记录'])
+  for(const t of [null,'未知',0,-1,Number.MAX_SAFE_INTEGER])assert.equal(folio.pageTime(t),'未记录')
+  Object.assign(e.steps[0],{startedAt:e.updatedAt,finishedAt:e.updatedAt-1})
+  assert.equal(folio.pageTiming(e,'step1')[1],'时间待核对')
+  e.steps[0].status='running'
+  assert.equal(folio.pageTiming(e,'step1').length,1)
+})
+
+test('整改意见仅关联明确的退回轮次，区分重新拟制、续办与同轮封驳',()=>{
+  const returned={revision:{source:'decision',comments:['补充入口']}}
+  const e={previousRounds:[returned,{resumed:true}]}
+  assert.equal(folio.revisionFor(e,'decision').round,1)
+  assert.equal(folio.revisionFor(e,'rechecking').rowId,'check')
+  assert.equal(folio.revisionFor(e,'executing'),null)
+  e.previousRounds[1].resumed=false
+  assert.equal(folio.revisionFor(e,'decision'),null)
+  assert.equal(folio.revisionFor({previousRounds:[{note:'旧案'}]},'rechecking'),null)
+  e.review={verdict:'approve'}
+  e.vetoes=[{issues:['缺少入口']},{issues:['补充时间']}]
+  assert.deepEqual(folio.revisionFor(e,'reviewing').comments,['补充时间'])
+  e.review.verdict='reject'
+  assert.equal(folio.revisionFor(e,'reviewing'),null)
+})

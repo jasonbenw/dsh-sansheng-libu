@@ -1720,6 +1720,43 @@ const SSLComponents = {
 }
 
 
+/* 奏册的书脊、纸边与翻页 */
+.sh-jade .orbit-stage [data-book]:before,.sh-jade .orbit-stage [data-book]:after{content:'';position:absolute;pointer-events:none}
+.sh-jade .orbit-stage [data-book]:before{inset:0 -3px 0 auto;width:6px;transform-origin:left;transform:rotateY(52deg);background:repeating-linear-gradient(90deg,#f9edce 0 1px,#b49b6d 1px 2px);border-block:2px solid var(--cloth)}
+.sh-jade .orbit-stage [data-book]:after{left:-3px;top:-2px;bottom:0;width:6px;border-radius:2px;background:linear-gradient(90deg,#18100e55,#fff2 38%,#0003),repeating-linear-gradient(0deg,transparent 0 9%,#e1cb92 9% 11%,transparent 11% 24%),var(--cloth);transform:translateZ(1px)}
+.sh-jade .orbit-stage .orbit-cover{background:linear-gradient(110deg,transparent 18%,#fff2 42%,transparent 70%),repeating-linear-gradient(50deg,#ffffff08 0 1px,#00000006 1px 2px),var(--cloth)}
+.sh-jade .orbit-detail{overflow:hidden;box-shadow:0 2px #cbbd99,0 4px #fff6df,0 6px #d0c09b,0 10px 18px #553d2624;isolation:isolate}
+.sh-jade .orbit-detail:before{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#a0783f08 0 1px,transparent 1px 26px);z-index:-1}
+.sh-jade .orbit-detail[data-turn]:after{content:'';position:absolute;inset:0 0 0 50%;pointer-events:none;transform-origin:left;background:linear-gradient(90deg,#d3c29d,#fff9e8 10%,#f9eed3 88%,#cebe98);box-shadow:0 8px 16px #73553655;animation:folio-next .44s ease-in-out both}
+.sh-jade .orbit-detail[data-turn=prev]:after{inset:0 50% 0 0;transform-origin:right;animation-name:folio-prev}
+@keyframes folio-next{0%{transform:rotateY(0)}85%{opacity:.92}100%{transform:rotateY(-178deg);opacity:0}}
+@keyframes folio-prev{0%{transform:rotateY(0)}85%{opacity:.92}100%{transform:rotateY(178deg);opacity:0}}
+.sh-jade .orbit-detail[data-turn]{animation:none}
+.sh-jade .folio-record{display:flow-root;padding:7px 4px;overflow-wrap:anywhere}
+.sh-jade .folio-record+.folio-record{border-top:1px solid #a48f6240}
+.sh-jade .folio-record .cq-seal{float:right;margin:4px 4px 6px 10px}
+.sh-jade .folio-record small,.sh-jade .folio-instruction small{color:#536459;font:12px/1.5 system-ui}
+.sh-jade .folio-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.sh-jade .folio-pair>div{padding:10px 14px;background:#f0eadc80;border-top:2px solid #a4543f}
+.sh-jade .folio-pair>div+div{border-color:#356760;background:#d8ebe138}
+.sh-jade .folio-pair>div>small{font-weight:600;color:#8b3929}
+.sh-jade .folio-pair>div+div>small{color:#215e53}
+.sh-jade .folio-instruction{margin-top:10px;padding:6px 12px;border-left:2px solid #ad8c53}
+.sh-jade .folio-instruction p{margin-bottom:2px}
+.sh-jade .orbit-back{justify-self:start}
+@container (max-width:550px){
+ .sh-jade .orbit-stage:has(.folio-revision){height:clamp(390px,60dvh,505px)}
+ .sh-jade .orbit-detail:has(.folio-revision){grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);padding:10px 5%;align-items:center}
+ .sh-jade .orbit-detail:has(.folio-revision) .orbit-pages{grid-column:1/-1;align-self:stretch;line-height:1.45}
+ .sh-jade .folio-pair{grid-template-columns:1fr;gap:7px}
+ .sh-jade .folio-pair>div{padding:4px 6px}
+ .sh-jade .folio-pair .folio-record{padding-block:3px}
+ .sh-jade .folio-pair p{margin-bottom:2px}
+ .sh-jade .folio-record .cq-seal:not([data-imperial=true]){height:42px;width:42px;font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){.sh-jade .orbit-detail[data-turn]:after{display:none}}
+
+
 `
 
     async function api(path, body, signal) {
@@ -2938,7 +2975,7 @@ const SSLComponents = {
         add('step'+s.seq,(MINISTRIES[s.ministry]?.[0]||'承办部')+'第'+s.seq+'卷',[s.title,label,s.direction,...(includeLinks?s.handoffs||[]:[]).map(v=>'已核验接收 · '+(MINISTRIES[v.ministry]?.[0]||'前序部门')+'第'+v.seq+'卷 · '+v.file),s.tries>1&&('办理尝试 '+s.tries+' 次'),s.summary,s.status==='done'&&s.deliverable],'blue')
       }
       if(item.recheck||item.stage==='rechecking')add('check','门下复核',item.recheck?opinion(item.recheck):['等待复核意见'],'purple')
-      if(item.decision)add('decision','御批',[item.decision.decision==='accept'?'签收':'退回整改',item.decision.note,item.decision.at&&new Date(item.decision.at).toLocaleString()],'red')
+      if(item.decision)add('decision','御批',[item.decision.decision==='accept'?'签收':'退回整改',item.decision.note,includeLinks&&item.decision.at&&new Date(item.decision.at).toLocaleString()],'red')
       else if(item.status==='awaiting-approval')add('decision','御批',['等待人工裁决',item.note],'red')
       if(['registered','acceptance','done'].includes(item.status)&&item.sourceTaskId){
         add('link','成果登记',['已登记至原工作包'])
@@ -3127,7 +3164,7 @@ const SSLComponents = {
       if(task){
         const nodes=['backlog','planned','working','review','done'].map((id,i)=>({
           id,name:['拟办','派发','承办','验收','办结'][i],
-          rows:(task.history||[]).filter(v=>v.status===id).map((v,j)=>({id:j,name:v.by||'工作包',text:[v.at&&new Date(v.at).toLocaleString(),v.note].filter(Boolean).join(' · ')}))
+          rows:(task.history||[]).filter(v=>v.status===id).map((v,j)=>({id:j,name:v.by||'工作包',seal:v.status==='done'?'验收通过':v.status==='review'?officeSeal(v.by):'',text:[pageTime(v.at),v.note].filter(Boolean).join(' · ')}))
         }))
         return {nodes,current:task.status,label:task.blocked?'办理受阻':STATUS_LABELS[task.status]||'待核对'}
       }
@@ -3135,7 +3172,7 @@ const SSLComponents = {
       const nodes=[]
       const add=(id,name,pattern)=>nodes.push({id,name,rows:rows.filter(r=>pattern.test(r.id))})
       add('queued','下旨',/^prior/)
-      if(item.brief)nodes[0].rows.unshift({id:'origin',name:'原旨',text:item.brief})
+      if(item.brief)nodes[0].rows.unshift({id:'origin',name:'原旨',seal:ROYAL_TEXT,text:item.brief})
       add('drafting',item.mode==='express'?'直派':'拟旨',/^(proposal|draft)/)
       if(item.mode!=='express')add('reviewing','审议',/^(review|veto)/)
       if(item.mode==='grand'||item.stage==='council'||item.status==='council')add('council','会商',/^(council|view|approval)/)
@@ -3149,6 +3186,7 @@ const SSLComponents = {
       const label=item.steps?.some(s=>s.assist?.status==='pending')?'协办待裁决':({failed:'办理失败',interrupted:'已中断',stopped:'已停止',review:'退回整改',queued:'待启动',council:'待裁决',
         'awaiting-approval':item.sourceTaskId?'待登记':'待批阅',registered:'待提交验收',acceptance:'待验收',done:signed(item)?'已入阁':'签收待核对'})[item.status]||
         (item.waiting?'已暂停':item.control==='paused'?'暂停中':({drafting:item.mode==='express'?'尚书直派':'中书拟旨',reviewing:'门下审议',executing:'六部办理',council:'各部会商',rechecking:'门下复核'})[current]||'位置待核对')
+      if(item.mode==='express'&&item.steps?.length)nodes.find(n=>n.id==='drafting').rows.push(...rows.filter(r=>r.id==='dispatch'))
       const now=nodes.find(n=>n.id===current)
       if(now)now.rows.push(...rows.filter(r=>r.id==='halt'))
       if(signed(item))nodes.at(-1).rows.push({id:'receipt',name:'已入阁',text:item.decision?.finalFile?.name||item.result||'已签收'})
@@ -3173,6 +3211,78 @@ const SSLComponents = {
         return [p.x+(q.x-p.x)*f,p.y+(q.y-p.y)*f]
       }
     }
+    function pageTime(at){
+      if(!Number.isSafeInteger(at)||at<=0||!Number.isFinite(new Date(at).getTime()))return '未记录'
+      const d=new Date(at)
+      const pad=n=>String(n).padStart(2,'0')
+      return d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日 '+[d.getHours(),d.getMinutes(),d.getSeconds()].map(pad).join(':')
+    }
+    function pageTiming(item,id){
+      const entry=(name,at)=>name+' · '+pageTime(at)
+      const seq=Number(id.match(/\d+$/)?.[0])
+      const step=item.steps?.find(s=>s.seq===seq)
+      if(id.startsWith('step')&&step){
+        const times=[entry('开办',step.startedAt)]
+        if(['done','failed'].includes(step.status))times.push(step.startedAt&&step.finishedAt<step.startedAt?'时间待核对':
+          entry(step.status==='done'?'回奏':'失败',step.finishedAt))
+        return times
+      }
+      if(id.startsWith('assist'))return [entry('申请',step?.assist?.requestedAt),...(step?.assist?.status==='answered'?[entry('答复',step.assist.answeredAt)]:[])]
+      if(id==='origin')return [entry('下旨',item.createdAt)]
+      if(id==='draft'&&item.plan&&item.stage!=='drafting')return [entry('拟定',item.draftedAt)]
+      if(/^draft\d/.test(id))return [entry('拟定',item.vetoes?.[seq]?.draftedAt)]
+      if(id.startsWith('veto'))return [entry('封驳',item.vetoes?.[seq]?.reviewedAt)]
+      if(id.startsWith('view'))return [entry('会商',item.opinions?.[seq]?.at)]
+      if(id==='approval')return [entry('裁决',item.planApproval?.at)]
+      if(id==='review'&&item.review)return [entry('审议',item.reviewedAt)]
+      if(id==='check'&&item.recheck)return [entry('复核',item.recheckedAt)]
+      if(id==='decision'&&item.decision)return [entry('御批',item.decision.at)]
+      return []
+    }
+    function revisionFor(item,id){
+      if(!item||!['reviewing','rechecking','decision'].includes(id))return null
+      if(id==='reviewing'&&item.review?.verdict==='approve'&&item.vetoes?.length){
+        const v=item.vetoes.at(-1)
+        return {source:'review',at:v.reviewedAt,comments:v.issues?.length?v.issues:[v.reason||v.summary],rowId:'review',vetoId:'veto'+(item.vetoes.length-1)}
+      }
+      const prior=item.previousRounds||[]
+      for(let i=prior.length-1;i>=0;i--){
+        const r=prior[i].revision
+        if(r){
+          if(id==='reviewing'&&r.source!=='review'||id==='decision'&&r.source!=='decision')return null
+          const rowId=id==='decision'?'decision':id==='reviewing'?'review':'check'
+          return {...r,round:i+1,rowId}
+        }
+        // 只跨过明确沿用原方案的续办轮次。
+        if(!prior[i].resumed)break
+      }
+      return null
+    }
+    function VolumeRecord({row,item}){
+      const times=item?pageTiming(item,row.id):[]
+      return h('section',{className:'folio-record'},
+        row.seal&&h(Seal,{mark:row.seal}),
+        h('b',null,row.name),
+        times.map(t=>h('small',{key:t},t)),
+        row.text&&h('p',null,row.text))
+    }
+    function RevisionSpread({item,revision,records}){
+      const r=revision
+      const previous={decision:'御批退回',review:'门下封驳',recheck:'门下复核退回'}[r.source]
+      const record=records.find(x=>x.id===r.rowId)
+      const redo=r.repair?.redo||[]
+      const reason=(Array.isArray(r.comments)?r.comments:[]).filter(Boolean).join('；')||'未记录具体意见'
+      return h('section',{className:'folio-revision','aria-label':'整改前后意见'},
+        h('div',{className:'folio-pair'},
+          h('div',null,h('small',null,r.vetoId?'最近一次封驳':'整改前 · 第 '+r.round+' 轮'),
+            h(VolumeRecord,{row:{name:previous,seal:r.source==='decision'?'御批退回':'门下省',text:reason+'\n'+pageTime(r.at)}})),
+          h('div',null,h('small',null,r.vetoId?'重拟后':'本轮 · 第 '+((item.previousRounds?.length||0)+1)+' 轮'),
+            record?h(VolumeRecord,{row:record,item}):h('p',null,'尚无本轮意见'))),
+        r.repair&&h('div',{className:'folio-instruction'},
+          h('b',null,'整改批示'),h('small',null,pageTime(r.repair.at)),
+          h('p',null,r.repair.note),redo.length>0&&h('small',null,'指定重办 · '+redo.map(n=>'第 '+n+' 步').join('、'))))
+    }
+
     function JointProgress({item,task}){
       const {nodes,current,label}=orbitData(item,task)
       const {active,next,edges,completed,count,tasks}=teamwork(item||{})
@@ -3194,7 +3304,7 @@ const SSLComponents = {
         return ()=>observer.disconnect()
       },[])
       const change=(dir)=>{
-        if(chosen)pick({id:nodes[(index+dir+nodes.length)%nodes.length].id})
+        if(chosen)pick({id:nodes[(index+dir+nodes.length)%nodes.length].id,turn:dir>0?'next':'prev'})
         else rotate(v=>v+dir)
       }
       const open=(id,seq)=>pick({id,seq})
@@ -3213,6 +3323,7 @@ const SSLComponents = {
         pick(null)
         stage.current.querySelector('[data-book="'+chosen.id+'"]')?.focus({preventScroll:true})
       }
+      const revision=revisionFor(item,chosen?.id)
       const records=chosen?.rows.filter(r=>selected?['step'+selected.seq,'assist'+selected.seq].includes(r.id):
         chosen.id!=='executing'||r.id==='halt')||[]
       return h('section',{className:'jg-current team-progress orbit-wrap','aria-label':'办理概况',
@@ -3255,15 +3366,16 @@ const SSLComponents = {
               h('span',{className:'mn-avatar',dangerouslySetInnerHTML:{__html:MINISTER_ART[s.ministry]||''}}),
               h('b',null,dept(s)+' · '+s.seq),h('span',null,s.title)))),
             next.length>0&&h('small',null,officesOf(next)+' 等候移交')),
-          chosen&&h('div',{className:'orbit-detail'},
+          chosen&&h('div',{className:'orbit-detail',key:chosen.id,'data-turn':focus.turn},
             h('button',{type:'button',className:'orbit-back',onClick:close},'← 返回环览'),
             h('strong',null,selected?dept(selected)+' · 第 '+selected.seq+' 步':chosen.name,chosen.id===current?' · '+label:''),
             h('div',{className:'orbit-pages',tabIndex:0},
               chosen.id==='executing'&&!selected&&tasks.length>0&&h(TeamSteps,{item,onStep:seq=>open('executing',seq)}),
               selected&&h('button',{className:'orbit-step',onClick:()=>pick({id:'executing'})},'查看六部全部步骤'),
               selected&&edges(selected).map(x=>h('p',{key:x.seq},x.from+' → '+dept(selected)+' · '+x.state+(x.file?' · '+x.file:''))),
-              !records.length&&!(chosen.id==='executing'&&!selected&&tasks.length)&&h('p',null,selected?selected.title+' · 暂无执行记录':'暂无该环节的执行记录'),
-              records.map(r=>h('div',{key:r.id},h('b',null,r.name),h('p',null,r.text)))))),
+              revision&&h(RevisionSpread,{item,revision,records}),
+              !revision&&!records.length&&!(chosen.id==='executing'&&!selected&&tasks.length)&&h('p',null,selected?selected.title+' · 暂无执行记录':'暂无该环节的执行记录'),
+              records.filter(r=>!revision||revision.rowId!==r.id&&revision.vetoId!==r.id).map(r=>h(VolumeRecord,{key:r.id,row:r,item}))))),
         h('nav',{'aria-label':'查阅流转环节'},
           h('button',{type:'button','aria-label':'上一环节',onClick:()=>change(-1)},'←'),
           h('small',null,chosen?(index+1)+' / '+nodes.length+' · '+chosen.name:'左右拖动 · 点册查阅'),

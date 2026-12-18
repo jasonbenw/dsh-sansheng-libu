@@ -71,6 +71,8 @@ export function restoreSteps(e, next, base, intervention=null) {
   const artifacts = []
   for (const s of steps) {
     if (s.status !== 'done') {
+      delete s.startedAt
+      delete s.finishedAt
       s.handoffs=[]
       s.status = 'pending'
       s.summary = ''
@@ -175,8 +177,13 @@ export function execution({ ctx, store, ledger, root, treasury, catalogForRoles 
       const planApproval=e.status==='council'?{at:Date.now(),note:clean(body.approval,2000)}:body.resume?e.planApproval:null
       const recovered=body.resume===true ? restoreSteps(e,workspace,base,intervention) : null
       e.attempts ??= []
-      if (e.workspace && e.status !== 'queued') e.attempts.push({ interventions:e.interventions, vetoes:e.vetoes, routing:e.routing, plan:e.plan,opinions:e.opinions,planApproval:e.planApproval,workspace:e.workspace,status:e.status,steps:e.steps,note:e.note,decision:e.decision,usage:e.usage,model:e.model,artifacts:e.artifacts,review:e.review,recheck:e.recheck })
-      Object.assign(e, { councilRoles,interventions:[...(body.resume?e.interventions||[]:[]),...(intervention?[intervention]:[])], provider, model: agent.model, routing:used, reviewModel, workspace, revisionNote, planApproval, opinions:body.resume?e.opinions:[], finishedAt:null, startedAt:Date.now(), callLimit, stage:'', plan:null, status: 'running', result: '', steps: [], artifacts: [], review: null, recheck: null, decision: null, note: '', vetoes: [] })
+      if (e.workspace && e.status !== 'queued') e.attempts.push({
+        recheckedAt:e.recheckedAt, reviewedAt:e.reviewedAt,
+        resumed:body.resume===true, repair:repair?intervention:null,
+        interventions:e.interventions, vetoes:e.vetoes, routing:e.routing, plan:e.plan,opinions:e.opinions,planApproval:e.planApproval,workspace:e.workspace,status:e.status,steps:e.steps,note:e.note,decision:e.decision,usage:e.usage,model:e.model,artifacts:e.artifacts,review:e.review,recheck:e.recheck })
+      Object.assign(e, {
+        draftedAt:recovered?e.draftedAt:null, reviewedAt:recovered?e.reviewedAt:null, recheckedAt:null,
+        councilRoles,interventions:[...(body.resume?e.interventions||[]:[]),...(intervention?[intervention]:[])], provider, model: agent.model, routing:used, reviewModel, workspace, revisionNote, planApproval, opinions:body.resume?e.opinions:[], finishedAt:null, startedAt:Date.now(), callLimit, stage:'', plan:null, status: 'running', result: '', steps: [], artifacts: [], review: null, recheck: null, decision: null, note: '', vetoes: [] })
       if(recovered) Object.assign(e,recovered)
       const usage = { calls: 0, input: 0, output: 0, unknown: 0 }
       e.usage = usage

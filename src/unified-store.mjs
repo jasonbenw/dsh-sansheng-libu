@@ -493,7 +493,15 @@ export class UnifiedStore {
       if (state.edicts[edict.id]) {
         Object.assign(state.edicts[edict.id], {
           provider:edict.provider,interventions:edict.interventions||[],councilRoles:edict.councilRoles||[],vetoes:edict.vetoes||[],
+          draftedAt:edict.draftedAt,reviewedAt:edict.reviewedAt,recheckedAt:edict.recheckedAt,
           previousRounds:(edict.attempts||[]).filter(a=>a.status!=='council').map(a=>({
+            resumed:a.resumed,
+            revision:a.decision?.decision==='reject'
+              ?{source:'decision',at:a.decision.at,comments:[a.decision.note].filter(Boolean),repair:a.repair}
+              :a.recheck?.verdict==='reject'
+                ?{source:'recheck',at:a.recheckedAt,comments:a.recheck.issues?.length?a.recheck.issues:[a.recheck.reason||a.recheck.summary||a.recheck.comment].filter(Boolean),repair:a.repair}
+                :a.review?.verdict==='reject'
+                  ?{source:'review',at:a.reviewedAt,comments:a.review.issues?.length?a.review.issues:[a.review.reason||a.review.summary||a.review.comment].filter(Boolean)}:null,
             note:a.decision?.note||a.note||'前次办理',
             reports:[a.plan?.summary,...(a.interventions||[]).map(v=>'第'+v.seq+'步批示 · '+v.note),...(a.vetoes||[]).flatMap(v=>[v.draftSummary,...(v.issues||[])]),...(a.review?.issues||[]),...(a.opinions||[]).map(o=>o.role+' · '+o.content),
               ...(a.steps||[]).map(s=>s.title+' · '+(s.summary||'尚无回奏')),...(a.recheck?.issues||[])].filter(Boolean)
