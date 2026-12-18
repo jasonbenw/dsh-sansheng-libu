@@ -277,3 +277,16 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
   assert.equal(check.status,0)
   for(const flag of ['signed','external','tracked'])await assert.rejects(revise(make(flag)),/无法保留原格式/)
 })
+
+test('同时读取、导出和提交候选稿时不抢占文档服务',async()=>{
+  const src=readFileSync(new URL('../../client.js',import.meta.url),'utf8')
+  const queue=new Function(src.slice(src.indexOf('    let documentReads='),src.indexOf('    async function extractDocument('))+';return queueDocument')()
+  const log=[]
+  const jobs=['读取','导出','提交'].map(name=>queue(async()=>{
+    log.push(name)
+    await new Promise(resolve=>setTimeout(resolve,3))
+    log.push(name+'结束')
+  }))
+  await Promise.all(jobs)
+  assert.deepEqual(log,['读取','读取结束','导出','导出结束','提交','提交结束'])
+})
