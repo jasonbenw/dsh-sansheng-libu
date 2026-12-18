@@ -290,3 +290,52 @@ test('同时读取、导出和提交候选稿时不抢占文档服务',async()=>
   await Promise.all(jobs)
   assert.deepEqual(log,['读取','读取结束','导出','导出结束','提交','提交结束'])
 })
+
+test('Word 普通正文增删、连续改字、删除标题保护',async t=>{
+  const {documentJob}=await import('../../src/documents.mjs')
+  const write={action:'write',format:'docx'}
+  let original
+  try{original=await documentJob({...write,text:'书展标题\n入场须知\n开放时间\n闭馆时间'})}
+  catch(e){if(e.message.includes('缺少 Python'))return t.skip('缺少 Python 3');throw e}
+  const read=async bytes=>(await documentJob({action:'read',format:'docx',bytes})).text
+  const text='书展标题\n入场须知\n新增 <模拟> & 提示\n开放时间\n闭馆时间\n补充'
+  const first=await documentJob({...write,bytes:original.bytes,text})
+  assert.equal(await read(first.bytes),text)
+  const shorter='书展标题\n新增 <模拟> & 提示\n开放时间\n补充'
+  const second=await documentJob({...write,bytes:first.bytes,text:shorter})
+  assert.equal(await read(second.bytes),shorter)
+  assert.equal(await read(original.bytes),'书展标题\n入场须知\n开放时间\n闭馆时间')
+  await assert.rejects(documentJob({...write,bytes:first.bytes,text:text.slice(5)}),/无法保留原格式/)
+})
+
+test('分页拒绝无效页码，中文文字层需核验实际像素',async()=>{
+  const {documentJob,missingInk}=await import('../../src/documents.mjs')
+  for(const page of [0,-1,2.5,5001])await assert.rejects(documentJob({action:'preview',format:'pdf',page}),/预览页码/)
+  const xml='<page width="100" height="100">'+[0,20,40,60].map(x=>'<word xMin="'+x+'" yMin="5" xMax="'+(x+10)+'" yMax="20">样例</word>').join('')+'</page>'
+  const pgm=value=>Buffer.concat([Buffer.from('P5\n100 100\n255\n'),Buffer.alloc(10000,value)])
+  assert.equal(missingInk(xml,pgm(255)),true)
+  assert.equal(missingInk(xml,pgm(40)),false)
+  assert.equal(missingInk('<page width="100" height="100"/>',pgm(255)),false)
+})
+
+test('签收第三稿时核对完整来源，第一稿损坏不能入阁',async()=>{
+  const brief='模拟书展核对版本链'
+  const {plan}=await api('plan',{brief,template})
+  const {edict}=await api('edict',{brief,mode:'express',template,planId:plan.id})
+  const edictId=edict.id
+  answers.push(file('成果.md'),'办妥',ok)
+  const run=await api('run',{edictId,confirm:true,model:'演示'})
+  const versions=[run.edict.artifacts[0]]
+  for(let count=0;count<3;count++){
+    const previous=versions.at(-1)
+    const result=await api('revision',{edictId,index:0,count,seq:previous.seq,parentHash:previous.hash,text:'人工核对稿第'+(count+1)+'版'})
+    assert.ok(result.ok,result.error)
+    versions.push(result.file)
+  }
+  const sign={edictId,decision:'accept',note:'版本核对',finalFile:versions[3],reviewedHash:versions[3].hash,index:0,revisionCount:3}
+  const path=join(run.edict.workspace,versions[1].name)
+  await writeFile(path,'旧稿损坏')
+  assert.equal((await api('decision',sign)).ok,false)
+  await writeFile(path,'人工核对稿第1版')
+  assert.ok((await api('decision',sign)).ok)
+})

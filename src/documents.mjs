@@ -12,8 +12,9 @@ const python=tool('python3'), pdf=tool('pdftotext'), office=tool('soffice',['/Ap
 let active=false
 function run(binary,args,input,dir,timeout=45000){
   return new Promise((resolve,reject)=>{
-    const child=execFile(binary,args,{timeout,killSignal:'SIGKILL',cwd:dir,maxBuffer:args.at(-1)==='patch'?5_000_000:2_000_000,encoding:'buffer',
-      env:{PATH:'/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin',HOME:dir,TMPDIR:dir,LANG:'en_US.UTF-8'}},
+    const child=execFile(binary,args,{timeout,killSignal:'SIGKILL',cwd:dir,maxBuffer:['patch','preview'].includes(args.at(-1))?5_000_000:2_000_000,encoding:'buffer',
+      env:{...(binary===office&&process.platform==='darwin'&&existsSync(join(dir,'fonts.conf'))?
+        {FONTCONFIG_FILE:join(dir,'fonts.conf')} : {}),PATH:'/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin',HOME:dir,TMPDIR:dir,LANG:'en_US.UTF-8'}},
       (err,out)=>err?reject(err):resolve(out))
     child.stdin.on('error',()=>{})
     child.stdin.end(input)
@@ -49,15 +50,75 @@ async function recognize(dir,bytes,format,page,table){
   return {text:table?tableText(text):text}
 }
 
+// PDF 有文字层也可能缺字。对照中文位置和实际灰度像素，排除大面积空白。
+export function missingInk(xml,bitmap){
+  const dims=/<page width="([\d.]+)" height="([\d.]+)"/.exec(xml)
+  const header=/^P5\s+(\d+)\s+(\d+)\s+255\s/.exec(bitmap.subarray(0,64).toString('ascii'))
+  if(!dims||!header)return false
+  const [,w,h]=header.map(Number),offset=header[0].length
+  if(!w||!h||w*h>bitmap.length-offset)return false
+  let total=0,blank=0
+  for(const match of xml.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]+)<\/word>/g)){
+    if(!/[\u3400-\u9fff]/.test(match[5]))continue
+    const x=Math.max(0,Math.floor(match[1]*w/dims[1])),y=Math.max(0,Math.floor(match[2]*h/dims[2]))
+    const x2=Math.min(w,Math.ceil(match[3]*w/dims[1])),y2=Math.min(h,Math.ceil(match[4]*h/dims[2]))
+    if(x2-x<4||y2-y<4)continue
+    let ink=0
+    for(let row=y;row<y2&&ink<3;row++)for(let col=x;col<x2&&ink<3;col++)
+      if(bitmap[offset+row*w+col]<220)ink++
+    if(ink<3)blank++
+    if(++total>=100)break
+  }
+  return total>=4&&blank>total/2
+}
+
+const info=tool('pdfinfo')
+
+// 预览只在本机临时目录生成，浏览器持有 PDF，翻页不重复运行 Office。
+async function previewPage(dir,bytes,format,page){
+  let pdfBytes=bytes
+  if(format==='docx'){
+    const verified=await run(python,['-I','-S',word,'preview'],bytes,dir)
+    if(process.platform==='darwin')await writeFile(join(dir,'fonts.conf'),
+      '<fontconfig><dir>/System/Library/Fonts</dir><dir>/Library/Fonts</dir><cachedir>~/.cache/fonts</cachedir><alias><family>sans-serif</family><prefer><family>Hiragino Sans GB</family><family>Arial Unicode MS</family></prefer></alias></fontconfig>')
+    const source=join(dir,'review.docx')
+    await writeFile(source,verified,{flag:'wx'})
+    await run(office,['-env:UserInstallation='+pathToFileURL(join(dir,'profile')).href,
+      '--headless','--norestore','--nologo','--nodefault','--convert-to','pdf','--outdir',dir,source],null,dir)
+    pdfBytes=await readFile(join(dir,'review.pdf'))
+    if(pdfBytes.length>5000000||!matches(pdfBytes,'pdf'))throw Error()
+  }
+  const summary=await run(info,['-'],pdfBytes,dir)
+  const pages=Number(/^Pages:\s+(\d+)/m.exec(summary.toString())?.[1])
+  if(!Number.isSafeInteger(pages)||page>pages||pages>5000)throw Error()
+  if(pdf){
+    const range=['-f',String(page),'-l',String(page)]
+    const bbox=await run(pdf,['-bbox',...range,'-','-'],pdfBytes,dir)
+    if(/[一-鿿]/.test(bbox.toString())){
+      const bitmap=await run(raster,[...range,'-scale-to','960','-singlefile','-gray','-'],pdfBytes,dir)
+      if(missingInk(bbox.toString(),bitmap))throw Error('预览可能缺少中文字体，请下载原文件核对。')
+    }
+  }
+  const image=await run(raster,['-f',String(page),'-l',String(page),'-scale-to','1500','-singlefile','-jpeg','-'],pdfBytes,dir)
+  if(!matches(image,'jpg'))throw Error()
+  return {pages,page,image:image.toString('base64'),...(format==='docx'?{pdf:pdfBytes.toString('base64')}:{})}
+}
+
 export async function documentJob({action,format,text,bytes,confirm,page=1,table=false}){
+  const preview=action==='preview'
+  if(preview){
+    if(!Number.isSafeInteger(page)||page<1||page>5000)throw Error('请核对预览页码')
+    if(!info||!raster)throw Error('本机缺少 PDF 分页工具，请下载后核对')
+    if(format==='docx'&&(!office||!python))throw Error('本机缺少 LibreOffice 或 Python，请下载后核对')
+  }
   const ocr=action==='ocr'
-  if(!(ocr?['jpg','png','pdf']:['docx','pdf']).includes(format)||!['read','write','ocr'].includes(action))throw Error('文件格式不支持')
+  if(!(ocr?['jpg','png','pdf']:['docx','pdf']).includes(format)||!['read','write','ocr','preview'].includes(action))throw Error('文件格式不支持')
   if(ocr){
     if(confirm!==true||!Number.isSafeInteger(page)||page<1||page>5000||typeof table!=='boolean')throw Error('请确认本机识别和正确页码')
     if(!engine||!existsSync(model)||!existsSync(vision))throw Error('请检查本机 PaddleOCR-VL-1.8 主模型、视觉投影与 llama-mtmd-cli')
     if(format==='pdf'&&!raster)throw Error('缺少 pdftoppm，请改用单页图片')
   }
-  const reading=action==='read'
+  const reading=action==='read'||preview
   const patching=!reading&&!ocr&&format==='docx'&&bytes!==undefined
   if(reading||ocr||patching){
     if(typeof bytes!=='string'||bytes.length>7000000||!/^[A-Za-z0-9+/]+={0,2}$/.test(bytes))throw Error('文档为空或超过 5 MB')
@@ -65,14 +126,15 @@ export async function documentJob({action,format,text,bytes,confirm,page=1,table
     if(bytes.length<5||bytes.length>5_000_000||!matches(bytes,format))throw Error('请核对文件格式和大小')
   }
   if(!reading&&!ocr&&(typeof text!=='string'||!text.trim()||text.length>100000||/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/.test(text)))throw Error('请提供十万字以内的有效正文')
-  if(reading&&format==='pdf'&&!pdf)throw Error('本机缺少 pdftotext，请改用文字摘录')
-  if(!ocr&&!python&&(format==='docx'||!swift))throw Error('本机缺少 Python 3，请改用文字摘录')
+  if(!preview&&reading&&format==='pdf'&&!pdf)throw Error('本机缺少 pdftotext，请改用文字摘录')
+  if(!preview&&!ocr&&!python&&(format==='docx'||!swift))throw Error('本机缺少 Python 3，请改用文字摘录')
   if(!reading&&!ocr&&format==='pdf'&&!office&&!swift)throw Error('本机缺少 LibreOffice，请先导出 Word')
   if(active)throw Error('有文档正在处理，请稍后重试')
   active=true
   let dir
   try{
     dir=await mkdtemp(join(tmpdir(),'court-doc-'))
+    if(preview)return await previewPage(dir,bytes,format,page)
     if(ocr)return await recognize(dir,bytes,format,page,table)
     if(reading){
       const data=format==='pdf'?await run(pdf,['-enc','UTF-8','-nopgbrk','-','-'],bytes,dir):await run(python,['-I','-S',word,'read'],bytes,dir)
@@ -101,8 +163,10 @@ export async function documentJob({action,format,text,bytes,confirm,page=1,table
     const output=await readFile(join(dir,'draft.pdf'))
     if(output.length>5000000||!output.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error()
     return {bytes:output.toString('base64')}
-  }catch{
-    if(patching)throw Error('无法保留原格式。请检查段落、制表符、域、外部链接或修订痕迹，或取消保留格式后生成纯文字稿。')
+  }catch(error){
+    if(preview&&error.message==='预览可能缺少中文字体，请下载原文件核对。')throw error
+    if(preview)throw Error('无法生成该页预览。请检查文件结构和页码，或下载文件核对。')
+    if(patching)throw Error('无法保留原格式。请检查表格、标题、制表符、域或修订痕迹，或取消保留格式后生成纯文字稿。')
     if(ocr)throw Error('本机识别失败，请检查页码、图像、模型兼容性和可用内存。')
     throw Error(reading?'正文无法提取，请检查扫描件、加密、损坏或超长文档。可改用文字摘录。':'生成文档失败，请检查本机工具或缩短正文后重试。')
   }finally{

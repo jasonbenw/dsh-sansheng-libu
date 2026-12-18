@@ -1066,8 +1066,17 @@ export function apply(ctx) {
               // 旧客户端不提交多文件选择时保留未指定状态。
               if(file?.revision){
                 if(body.reviewedHash!==file.hash)throw Error('请先核对修订差异')
-                await deliveryFile(engineDataRoot,edict,file.index,file.hash,file.seq)
-                await deliveryFile(engineDataRoot,edict,file.index,file.parentHash,file.seq)
+                // 回溯到签收所依据的原件，避免中间版本已被替换。
+                let version=file
+                const checked=new Set()
+                while(version?.revision){
+                  if(checked.has(version.hash))throw Error('版本记录存在循环，请核对来源')
+                  checked.add(version.hash)
+                  await deliveryFile(engineDataRoot,edict,file.index,version.hash,file.seq)
+                  version=files.find(f=>f.seq===file.seq&&f.hash===version.parentHash)
+                }
+                if(!version||version.hash!==file.originalHash)throw Error('缺少来源版本，请核对原件')
+                await deliveryFile(engineDataRoot,edict,file.index,version.hash,file.seq)
                 finalFile={...file}
               }else if(file)finalFile={seq:file.seq,name:file.name,hash:file.hash}
             }
