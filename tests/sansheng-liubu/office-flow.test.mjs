@@ -195,3 +195,23 @@ test('退回重办保留旧候选稿，禁止跨轮提交或误签，新轮可�
   assert.equal(accepted.edict.decision.finalFile.hash,next.hash)
   assert.equal(accepted.edict.revisions.length,2)
 })
+
+test('奏册与签收区连续读取文档时依次处理，失败后继续，已取消的排队请求跳过',async()=>{
+  const src=readFileSync(new URL('../../client.js',import.meta.url),'utf8')
+  let calls=0,active=0
+  const read=new Function('api',src.slice(src.indexOf('    let documentReads='),src.indexOf('    function DocumentEditor('))+';return extractDocument')(async()=>{
+    assert.equal(active++,0)
+    calls++
+    await new Promise(resolve=>setTimeout(resolve,3))
+    active--
+    if(calls===1)throw Error('模拟损坏')
+    return {text:'模拟正文'}
+  })
+  const controller=new AbortController()
+  const run=signal=>read(new Uint8Array([1]),'docx',signal)
+  const result=Promise.allSettled([run(),run(controller.signal),run(),run()])
+  controller.abort()
+  const values=await result
+  assert.deepEqual(values.map(x=>x.status),['rejected','rejected','fulfilled','fulfilled'])
+  assert.equal(calls,3)
+})
