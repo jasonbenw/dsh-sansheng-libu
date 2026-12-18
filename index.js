@@ -15,6 +15,7 @@ import { ProjectStore } from './src/store.js'
 import { listAttachments, parseMultipart, readAttachment, removeAttachment, saveAttachment } from './src/attachments.js'
 import { getKnowledgeEntry, loadKnowledgeBase, searchKnowledge } from './src/knowledge.js'
 import { transcribeAudio } from './src/voice.js'
+import { documentJob } from './src/documents.mjs'
 import { checkLink } from './src/model-link.mjs'
 import { probeLocalModels } from './src/local-models.js'
 import { createLocalGate, withLocalGate } from './src/local-gate.js'
@@ -82,12 +83,12 @@ function sendJson(res, status, body) {
   res.end(payload)
 }
 
-async function readJson(req) {
+async function readJson(req,limit=1_000_000) {
   const chunks = []
   let bytes = 0
   for await (const chunk of req) {
     bytes += chunk.length
-    if (bytes > 1_000_000) throw new Error('请求内容过大')
+    if (bytes > limit) throw new Error('请求内容过大')
     chunks.push(chunk)
   }
   if (chunks.length === 0) return {}
@@ -669,6 +670,12 @@ export function apply(ctx) {
     // ===== Engine B：编码编排 =====
     if (routePath.startsWith('/libu/')) {
       const libuPath = routePath.slice('/libu/'.length) || '/'
+      if(method==='GET'&&libuPath==='palace.webp'){
+        const data=readFileSync(new URL('./src/palace.webp',import.meta.url))
+        res.writeHead(200,{'content-type':'image/webp','content-length':data.length,'cache-control':'private,max-age=86400'})
+        res.end(data)
+        return
+      }
       if(method==='GET'&&libuPath==='setup'){
         const manifest=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8'))
         const resources=['./cordis.patch.yml','./client.js','./src/mcp.mjs','./src/demo.mjs','./docs/START.md']
@@ -707,13 +714,17 @@ export function apply(ctx) {
         res.end(data)
         return
       }
-      if (libuPath==='access') {
+      if (libuPath==='access'||libuPath==='document') {
         const headers=req.headers||{}
         const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket?.remoteAddress)
         if(method!=='POST'||!local||headers['x-sansheng-panel']!=='1'||
           !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(headers.origin||'')||
           new URL(headers.origin).host!==headers.host){
-          sendJson(res,403,{ok:false,error:'请在本机同源面板管理接入'})
+          sendJson(res,403,{ok:false,error:libuPath==='document'?'请在本机同源面板处理文档':'请在本机同源面板管理接入'})
+          return
+        }
+        if(libuPath==='document'){
+          sendJson(res,200,{ok:true,...await documentJob(await readJson(req,7_000_000))})
           return
         }
         try {sendJson(res,200,{ok:true,...await manage(dshHome(''),await readJson(req))})}

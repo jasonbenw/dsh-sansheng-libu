@@ -196,11 +196,11 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   const click=async b=>act(async()=>{b.click();await new Promise(r=>setTimeout(r,80))})
   assert.equal(container.querySelector('.sh-engine-switch'),null)
   assert.equal(container.querySelector('.sh-flow,.sh-context,.sh-draft-note'),null)
-  assert.equal(button('临朝议事').closest('details').open,false)
-  assert.equal(container.querySelector('.sh-recent').open,false)
-  await click(container.querySelector('.sh-recent summary'))
-  await click(button('军机处 · 深色'))
-  assert.equal(container.querySelector('[data-theme]').dataset.theme,'edict')
+  assert.equal(button('临朝议事').closest('details'),null)
+  assert.equal(container.querySelector('.sh-recent dialog').open,false)
+  await click(container.querySelector('.sh-recent .sh-launcher'))
+  assert.equal(container.querySelector('.sh-theme'),null)
+  assert.equal(container.querySelector('.sh-brand h1').textContent,'三省六部')
   await click(button('测试任务'))
   assert.equal(container.querySelectorAll('.sh-drawer .mn-roll').length,2)
   assert.match(container.querySelector('.sh-drawer .mn-script').textContent,/模拟办理/)
@@ -220,15 +220,15 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.doesNotMatch(container.querySelector('.sh-titlebar').textContent,/新建项目|拟旨/)
   assert.doesNotMatch(container.querySelector('.sh-tabs').textContent,/变更|PMI|使馆|章程/)
   await click(button('值房'))
-  assert.equal(container.querySelectorAll('.sh-duty details').length,10)
+  assert.equal(container.querySelectorAll('.sh-duty .sh-launcher').length,10)
   assert.match(container.querySelector('.sh-duty').textContent,/在办 1/)
-  assert.equal(container.querySelector('.sh-access').open,false)
-  await click(container.querySelector('.sh-access summary'))
+  assert.equal(container.querySelector('.sh-sections details'),null)
+  assert.equal(container.querySelectorAll('.sh-sections button').length,5)
   await click(button('群臣市场'))
   assert.match(container.textContent,/Claude Code/)
   await click(button('值房'))
   assert.equal(container.querySelectorAll('.sh-sample-card').length,6)
-  await click(container.querySelector('.sh-examples summary'))
+  await click(container.querySelector('.sh-examples .sh-launcher'))
   await click(container.querySelector('.sh-sample-card button'))
   assert.match(container.textContent,/待执行/)
   await click(button('史馆'))
@@ -238,7 +238,7 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.equal(container.querySelector('.sh-tabs [aria-current]').textContent,'史馆')
   await click(button('成效与国库'))
   assert.match(container.textContent,/吏部与国库/)
-  assert.equal(container.querySelector('.sh-analytics').open,false)
+  assert.equal(container.querySelector('.sh-analytics dialog').open,false)
   await click(button('朝堂'))
   assert.match(container.textContent,/奉天承运，皇帝诏曰/)
   assert.match(container.textContent,/钦此/)
@@ -257,7 +257,7 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   await click(button('停止预演'))
   assert.equal(container.querySelector('.sh-scroll-sheet').previousElementSibling.textContent,'御笔拟旨')
   const body=container.querySelector('[aria-label="圣旨正文"]')
-  assert.equal(container.querySelector('.sh-settings').open,false)
+  assert.equal(container.querySelector('.sh-settings dialog').open,false)
   assert.equal(container.querySelectorAll('.sh-compose .sh-epilogue button').length,1)
   assert.equal(container.querySelector('.sh-epilogue button').textContent,'下旨')
   assert.equal(container.querySelector('.sh-decree-options,.sh-template,[aria-label="执行模式"]'),null)
@@ -265,7 +265,7 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.equal(body.value,'')
   deny=true
   await click(button('值房'))
-  await click(container.querySelector('.sh-examples summary'))
+  await click(container.querySelector('.sh-examples .sh-launcher'))
   await click(container.querySelector('.sh-sample-card button'))
   assert.match(container.querySelector('[role="alert"]').textContent,/无权访问/)
   deny=false
@@ -288,9 +288,9 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   const editor=container.querySelector('[aria-label="选择自定义技能"]').closest('details')
   assert.equal(container.querySelectorAll('.sh-role').length,10)
   assert.equal(container.querySelectorAll('.sh-role-detail').length,0)
-  assert.equal(container.querySelector('.sh-roster-section').open,false)
+  assert.equal(container.querySelector('.sh-roster-section dialog').open,false)
   assert.ok(container.querySelector('[aria-label="查找官员"]'))
-  editor.closest('.sh-roster-section').open=true
+  editor.closest('.sh-roster-section dialog').open=true
   editor.open=true
   const inputs=editor.querySelectorAll('input,textarea')
   const input=async(el,value)=>act(async()=>{
@@ -311,6 +311,7 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.ok(officers[0].querySelector('svg'))
   assert.ok(officers[0].querySelector('small').textContent)
   await click(officers[1])
+  await click(button('返回名册'))
   await click(officers[0])
   assert.equal(container.querySelectorAll('.sh-person[aria-expanded=true]').length,1)
   assert.ok(container.querySelector('.sh-role-detail input[type=checkbox]'))
@@ -344,12 +345,12 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.ok((await callApi(harness,'GET','/sansheng-api/state')).body.state.config.roles.chengxiang.skills.includes(skill.name))
   await click(button('值房'))
   await click(button('初入朝堂'))
-  const guide=container.querySelector('.sh-body > [id="sh-panel-host"]')
+  const guide=container.querySelector('.sh-workspace > [id="sh-panel-host"]')
   await click([...guide.querySelectorAll('button')].find(b=>b.textContent==='预演路线'))
   assert.match(guide.textContent,/暂停预演/)
-  assert.equal(guide.querySelector('.sh-guide-tools').open,false)
-  assert.equal(guide.querySelector('.sh-guide-models').open,false)
-  await click(guide.querySelector('.sh-guide-tools summary'))
+  assert.equal(guide.querySelector('.sh-guide-tools dialog').open,false)
+  assert.equal(guide.querySelector('.sh-guide-models dialog').open,false)
+  await click(guide.querySelector('.sh-guide-tools .sh-launcher'))
   await click(button('管理外部接入'))
   for(let n=0;n<50&&guide.textContent.includes("正在核对");n++)await act(async()=>new Promise(done=>setTimeout(done,20)))
   await input(container.querySelector('input[placeholder*="visitor"]'),'sample')
@@ -384,7 +385,7 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
   try{
     await act(async()=>r.render(React.createElement(appPage,{})))
     await act(async()=>{await new Promise(done=>setTimeout(done,130))})
-    await click(el.querySelector('.sh-settings summary'))
+    await click(el.querySelector('.sh-settings .sh-launcher'))
     const select=el.querySelector('[aria-label="办差模型"]')
     assert.equal(select.value,JSON.stringify(['模拟宿主','同名']))
     let prompt=''
@@ -585,9 +586,9 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
       await fill('保留未发草稿')
       await click(el.querySelector('[aria-label="奏折阁"]'))
       await click([...el.querySelectorAll('.sh-slip')].find(b=>b.textContent.includes('测试直接办理')))
-      const follow=el.querySelector('.sh-continue')
+      const follow=el.querySelector('.sh-result-body .sh-continue')
       const field=follow.querySelector('[aria-label="针对成果追问或修改"]')
-      const send=()=>click(follow.querySelector('button'))
+      const send=()=>click(follow.querySelector('div:not(.sh-tools):not([hidden]) > button'))
       await enterText(field,'检查内容')
       const prior=requests.length
       window.confirm=()=>false
@@ -710,7 +711,7 @@ test('奏折阁按项目归并，签收在前，预览按真实轮次请求并�
     assert.match(list.lastElementChild.textContent,/待签稿.*未签收/)
     await click([...list.querySelectorAll('.sh-slip')].find(b=>b.textContent.includes('测试任务')))
     assert.match(list.textContent,/查看原奏折 · 关联稿/)
-    assert.equal(list.querySelector('details').open,false)
+    assert.equal(list.querySelector('dialog').open,false)
     assert.equal(reads.length,0)
     const filter=list.querySelector('[aria-label="筛选本轮文件"]')
     await enterText(filter,'大稿.TXT')
@@ -747,6 +748,8 @@ test('奏折阁按项目归并，签收在前，预览按真实轮次请求并�
     assert.equal(list.querySelector('.sh-reading'),null)
     assert.match(list.textContent,/无法预览/)
     assert.ok(list.querySelector('a[download]'))
+    await click(list.querySelector('.sh-back'))
+    assert.equal(list.querySelector('.sh-result-body'),null)
     await click(list.lastElementChild.querySelector('.sh-slip'))
     assert.equal(list.querySelectorAll('.sh-result-body').length,1)
     await click([...list.querySelectorAll('.sh-slip')].find(b=>b.textContent.includes('测试任务')))
@@ -768,7 +771,7 @@ test('奏折阁按项目归并，签收在前，预览按真实轮次请求并�
     await click(el.querySelector('.sh-finished [role=alert] button'))
     assert.ok(el.querySelector('.sh-finished a[download]'))
     assert.match(el.querySelector('.sh-finished').textContent,/模拟回奏正文/)
-    assert.equal(el.querySelector('.sh-process').open,false)
+    assert.equal(el.querySelector('.sh-process dialog').open,false)
     assert.ok(el.querySelector('.sh-process .mn-original'))
     const accept=el.querySelector('.sh-receipt button')
     assert.ok(accept.disabled)
@@ -835,4 +838,49 @@ test('临朝议事检索已载入消息，保留草稿，切换会话清除查�
     await click(el.querySelector('[title="开启新会话"]'))
     assert.equal(el.querySelector('.sh-find'),null)
   }finally{global.fetch=original;await act(async()=>root.unmount());el.remove()}
+})
+
+test('引用快照区分摘录、原稿与旧记录，差异保留行号且长文限制计算',()=>{
+  const code=readFileSync(new URL('../../client.js',import.meta.url),'utf8')
+  const {lineChanges,referenceOf,revisionDivider}=new Function(code.slice(code.indexOf('    const revisionDivider='),code.indexOf('    function Difference('))+';return {lineChanges,referenceOf,revisionDivider}')()
+  const before='第一行\n二楼\n相同\n三楼'
+  const after='第一行\r\n三楼\n相同\n三楼\n增加'
+  assert.deepEqual(lineChanges(before,after).rows.map(r=>[r.op,r.line,r.text]),[['删',2,'二楼'],['增',2,'三楼'],['增',5,'增加']])
+  assert.deepEqual(lineChanges('甲','甲').rows,[])
+  assert.equal(lineChanges('甲\n'.repeat(1000),'乙\n'.repeat(1000)).large,true)
+  const ref=fields=>referenceOf({id:'edict-current',brief:'修订'+revisionDivider+JSON.stringify({来源:'edict-original · 回奏',原文:before,...fields})})
+  assert.equal(ref({}).id,'edict-original')
+  assert.equal(ref({原奏折:null}).id,null)
+  assert.equal(ref({原奏折:'edict-current'}).id,null)
+  assert.equal(ref({摘录:true}).kind,'引用摘录')
+  assert.equal(referenceOf({brief:'缺失'+revisionDivider+'{'}),null)
+})
+
+test('本机处理文档须同源，拒绝伪格式、过长正文和未确认的扫描',async()=>{
+  const h=createHarness()
+  apply(h.ctx)
+  const path='/sansheng-api/libu/document'
+  const panel={socket:{remoteAddress:'127.0.0.1'},headers:{origin:'http://localhost:8080',host:'localhost:8080','x-sansheng-panel':'1'}}
+  const body={action:'write',format:'docx',text:'模拟中文稿\n三楼与二楼 <测试> & 核验'}
+  assert.equal((await callApi(h,'POST',path,body)).status,403)
+  for(const invalid of [{action:'ocr',format:'png'},{action:'ocr',format:'pdf',page:-1,confirm:true},
+    {action:'read',format:'pdf',bytes:'YWJjZA=='},{...body,format:'exe'},{...body,text:'一'.repeat(100001)}]){
+    assert.equal((await callApi(h,'POST',path,invalid,panel)).status,400)
+  }
+})
+
+test('模拟 Word 正文离线往返，保留中文和特殊字符',async t=>{
+  const {documentJob}=await import('../../src/documents.mjs')
+  const text='模拟中文稿\n三楼与二楼 <测试> & 核验'
+  let bytes
+  try{bytes=(await documentJob({action:'write',format:'docx',text})).bytes}
+  catch(err){if(err.message.includes('缺少 Python'))return t.skip('未安装 Python 3');throw err}
+  assert.equal((await documentJob({action:'read',format:'docx',bytes})).text,text)
+  await assert.rejects(documentJob({action:'read',format:'docx',bytes:'UEsDBAABAgM='}))
+})
+
+test('本机表格识别还原列和空格，不将模型输出当网页执行',async()=>{
+  const {tableText}=await import('../../src/documents.mjs')
+  assert.equal(tableText('<fcel>项目<fcel>数量<nl><fcel>展板<ecel><nl>'),'项目\t数量\n展板\t')
+  assert.equal(tableText('<script>模拟</script>'),'<script>模拟</script>')
 })

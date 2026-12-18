@@ -45,16 +45,11 @@ test('chancellor is the default conversation target', () => {
   assert.match(client, /默认与丞相对话/)
 })
 
-test('宫墙、工作台和暗色模式使用当前主题配色', () => {
-  assert.match(client, /--qc-wall:#1b0f10/)
-  assert.match(client, /--qc-desk:#f4f4f2/)
-  assert.ok(client.includes('--qc-bg:var(--qc-desk)'))
-  assert.match(client, /--qc-gold:#b08a3c/)
-  assert.match(client, /--qc-info:#2e6f9e/)
-  assert.ok(client.includes('--qc-blue:var(--qc-info)'))
-  assert.match(client, /--qc-gold:#7fa6e8/)
-  assert.match(client, /data-theme="edict"/)
-  assert.match(client, /乾清宫/)
+test('统一青绿山水界面，支持减少动效，无主题切换',()=>{
+  assert.match(client,/sh-panorama/)
+  assert.match(client,/prefers-reduced-motion:no-preference/)
+  assert.match(client,/libu\/palace.webp/)
+  assert.doesNotMatch(client,/sh-theme|sansheng\.court\.theme|data-theme=/)
 })
 
 test('chat and PMI surfaces exist in the page', () => {
