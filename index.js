@@ -742,7 +742,7 @@ export function apply(ctx) {
           return
         }
         if(libuPath==='document'){
-          sendJson(res,200,{ok:true,...await documentJob(await readJson(req,7_000_000))})
+          sendJson(res,200,{ok:true,...await documentJob(await readJson(req,7_500_000))})
           return
         }
         try {sendJson(res,200,{ok:true,...await manage(dshHome(''),await readJson(req))})}

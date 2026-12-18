@@ -12,7 +12,7 @@ const python=tool('python3'), pdf=tool('pdftotext'), office=tool('soffice',['/Ap
 let active=false
 function run(binary,args,input,dir,timeout=45000){
   return new Promise((resolve,reject)=>{
-    const child=execFile(binary,args,{timeout,killSignal:'SIGKILL',cwd:dir,maxBuffer:2_000_000,encoding:'buffer',
+    const child=execFile(binary,args,{timeout,killSignal:'SIGKILL',cwd:dir,maxBuffer:args.at(-1)==='patch'?5_000_000:2_000_000,encoding:'buffer',
       env:{PATH:'/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin',HOME:dir,TMPDIR:dir,LANG:'en_US.UTF-8'}},
       (err,out)=>err?reject(err):resolve(out))
     child.stdin.on('error',()=>{})
@@ -58,11 +58,13 @@ export async function documentJob({action,format,text,bytes,confirm,page=1,table
     if(format==='pdf'&&!raster)throw Error('缺少 pdftoppm，请改用单页图片')
   }
   const reading=action==='read'
-  if(reading||ocr){
+  const patching=!reading&&!ocr&&format==='docx'&&bytes!==undefined
+  if(reading||ocr||patching){
     if(typeof bytes!=='string'||bytes.length>7000000||!/^[A-Za-z0-9+/]+={0,2}$/.test(bytes))throw Error('文档为空或超过 5 MB')
     bytes=Buffer.from(bytes,'base64')
     if(bytes.length<5||bytes.length>5_000_000||!matches(bytes,format))throw Error('请核对文件格式和大小')
-  }else if(typeof text!=='string'||!text.trim()||text.length>100000||/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/.test(text))throw Error('请提供十万字以内的有效正文')
+  }
+  if(!reading&&!ocr&&(typeof text!=='string'||!text.trim()||text.length>100000||/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/.test(text)))throw Error('请提供十万字以内的有效正文')
   if(reading&&format==='pdf'&&!pdf)throw Error('本机缺少 pdftotext，请改用文字摘录')
   if(!ocr&&!python&&(format==='docx'||!swift))throw Error('本机缺少 Python 3，请改用文字摘录')
   if(!reading&&!ocr&&format==='pdf'&&!office&&!swift)throw Error('本机缺少 LibreOffice，请先导出 Word')
@@ -77,6 +79,11 @@ export async function documentJob({action,format,text,bytes,confirm,page=1,table
       const content=data.toString('utf8').trim()
       if(!content||content.length>100000)throw Error()
       return {text:content}
+    }
+    if(patching){
+      await writeFile(join(dir,'source.docx'),bytes,{flag:'wx'})
+      const result=await run(python,['-I','-S',word,'patch'],Buffer.from(text),dir)
+      return {bytes:result.toString('base64'),preserved:true}
     }
     if(format==='pdf'&&swift){
       const target=join(dir,'draft.pdf')
@@ -95,6 +102,7 @@ export async function documentJob({action,format,text,bytes,confirm,page=1,table
     if(output.length>5000000||!output.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error()
     return {bytes:output.toString('base64')}
   }catch{
+    if(patching)throw Error('无法保留原格式。请检查段落、制表符、域、外部链接或修订痕迹，或取消保留格式后生成纯文字稿。')
     if(ocr)throw Error('本机识别失败，请检查页码、图像、模型兼容性和可用内存。')
     throw Error(reading?'正文无法提取，请检查扫描件、加密、损坏或超长文档。可改用文字摘录。':'生成文档失败，请检查本机工具或缩短正文后重试。')
   }finally{

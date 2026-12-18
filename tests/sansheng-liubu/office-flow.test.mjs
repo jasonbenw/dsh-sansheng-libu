@@ -215,3 +215,65 @@ test('奏册与签收区连续读取文档时依次处理，失败后继续，�
   assert.deepEqual(values.map(x=>x.status),['rejected','rejected','fulfilled','fulfilled'])
   assert.equal(calls,3)
 })
+
+test('逐处取舍按修订快照处理增删、替换、空行和跨段偏移',()=>{
+  const src=readFileSync(new URL('../../client.js',import.meta.url),'utf8')
+  const {lineChanges,revisionGroups,applyChoices}=new Function(src.slice(src.indexOf('    function lineChanges('),src.indexOf('    function Difference('))+';return {lineChanges,revisionGroups,applyChoices}')()
+  const before='甲\n保留\n删\n中间\n尾\n\n结束'
+  const after='新增\n甲\n保留\n中间\n新尾\n\n结束'
+  const groups=revisionGroups(lineChanges(before,after).rows)
+  assert.equal(groups.length,3)
+  assert.equal(applyChoices(after,groups,new Set([0,2])),'甲\n保留\n中间\n尾\n\n结束')
+  assert.equal(applyChoices(after,groups,new Set([0,1,2])),before)
+  assert.equal(applyChoices(after,groups,new Set([1])),'新增\n甲\n保留\n删\n中间\n新尾\n\n结束')
+  assert.equal(applyChoices(after,groups,new Set()),after)
+})
+
+test('原格式 Word 按文字片段替换并回读，无法对应段落时不静默重排',async t=>{
+  const {documentJob}=await import('../../src/documents.mjs')
+  const write={action:'write',format:'docx'}
+  let bytes
+  try{({bytes}=await documentJob({...write,text:'书展\n时间\t五月\n第二场'}))}
+  catch(err){if(err.message.includes('缺少 Python'))return t.skip('缺少 Python 3');throw err}
+  const text='书展 & 交流\n时间\t六月\n第三场 <模拟>'
+  const saved=await documentJob({...write,text,bytes})
+  assert.equal(saved.preserved,true)
+  assert.equal((await documentJob({action:'read',format:'docx',bytes:saved.bytes})).text,text)
+  for(const change of ['书展\n新增段落\n时间\t五月\n第二场','书展\n时间 五月\n第二场'])
+    await assert.rejects(documentJob({...write,bytes,text:change}),/无法保留原格式/)
+  assert.equal((await documentJob({action:'read',format:'docx',bytes})).text,'书展\n时间\t五月\n第二场')
+  assert.ok((await documentJob({...write,text:'书展\n新增段落'})).bytes)
+})
+
+test('原格式保留样式和附件，外部关系、签名和已有修订不直接套用',async t=>{
+  const {documentJob}=await import('../../src/documents.mjs')
+  const python=spawnSync('python3',['-I','-S','-c','pass'])
+  if(python.status!==0)return t.skip('缺少 Python 3')
+  const make=flag=>spawnSync('python3',['-I','-S','-c',String.raw`
+import sys,io,zipfile
+ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+flag=sys.argv[1]
+head='<w:document xmlns:w="'+ns+'"><w:body><w:tbl><w:tr><w:tc><w:p>'
+tail='</w:p></w:tc></w:tr></w:tbl></w:body></w:document>'
+runs='<w:r><w:t>甲</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>乙</w:t></w:r>'
+if flag=='tracked':runs='<w:ins>'+runs+'</w:ins>'
+out=io.BytesIO()
+with zipfile.ZipFile(out,'w') as z:
+ z.writestr('word/document.xml',head+runs+tail)
+ z.writestr('word/header1.xml','<header/>')
+ z.writestr('word/media/sample.png',b'fixture')
+ if flag=='signed':z.writestr('_xmlsignatures/sig1.xml','<Signature/>')
+ if flag=='external':z.writestr('word/_rels/document.xml.rels','<Relationships><Relationship TargetMode="External" Target="https://example.invalid"/></Relationships>')
+sys.stdout.buffer.write(out.getvalue())`,flag]).stdout.toString('base64')
+  const revise=bytes=>documentJob({action:'write',format:'docx',text:'甲丙',bytes})
+  const result=await revise(make('local'))
+  const check=spawnSync('python3',['-I','-S','-c',String.raw`
+import sys,io,zipfile
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+ assert z.read('word/header1.xml')==b'<header/>'
+ assert z.read('word/media/sample.png')==b'fixture'
+ assert '<w:b/></w:rPr><w:t>丙</w:t>' in z.read('word/document.xml').decode()
+`],{input:Buffer.from(result.bytes,'base64')})
+  assert.equal(check.status,0)
+  for(const flag of ['signed','external','tracked'])await assert.rejects(revise(make(flag)),/无法保留原格式/)
+})

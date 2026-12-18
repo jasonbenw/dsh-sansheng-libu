@@ -1,4 +1,7 @@
-"""离线提取 Word 正文，或从纯文本生成独立、无外部引用的文档。"""
+"""离线读取 Word、保留原格式替换文字，或从纯文本生成独立文档。"""
+import re
+from difflib import SequenceMatcher
+from xml.parsers import expat
 import io
 import sys
 import zipfile
@@ -51,5 +54,125 @@ def create(text):
     return out.getvalue()
 
 
+def update_runs(runs, value):
+    """把局部替换放回原文字片段，不改动字体、绘图及段落节点。"""
+    old = ''.join(r[2] for r in runs)
+    if old == value:
+        return []
+    if not runs:
+        raise ValueError()
+    left = 0
+    while left < min(len(old), len(value)) and old[left] == value[left]:
+        left += 1
+    a, b = len(old), len(value)
+    while a > left and b > left and old[a-1] == value[b-1]:
+        a -= 1
+        b -= 1
+    changes = [(left, a, value[left:b])]
+    if len(runs) > 1:
+        if (a-left) * (b-left) > 2_000_000:
+            raise ValueError()
+        changes = [(left+i, left+j, value[left+k:left+l])
+                   for op, i, j, k, l in SequenceMatcher(None, old[left:a], value[left:b], autojunk=False).get_opcodes()
+                   if op != 'equal']
+    offset = 0
+    result = []
+    for index, (start, end, text, tag) in enumerate(runs):
+        stop = offset + len(text)
+        new = text
+        for lo, hi, insert in reversed(changes):
+            if hi < offset or lo > stop:
+                continue
+            owns = offset <= lo < stop or (lo == len(old) and index == len(runs)-1)
+            if owns or (lo < stop and hi > offset):
+                new = new[:max(0, lo-offset)] + (insert if owns else '') + new[max(0, hi-offset):]
+        if new != text:
+            if new != new.strip(' ') and b'xml:space' not in tag:
+                result.append((start-1, start-1, b' xml:space="preserve"'))
+            result.append((start, end, escape(new).encode('utf-8')))
+        offset = stop
+    return result
+
+
+def patch(data, text):
+    # 只替换正文中的文字字节，其他 XML 及附件内容逐项原样保留。
+    previous = extract(data).decode('utf-8')
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        names = z.namelist()
+        if len(names) != len(set(n.lower() for n in names)) or sum(i.file_size for i in z.infolist()) > 32_000_000:
+            raise ValueError()
+        for name in names:
+            key = name.lower()
+            if ('..' in key.split('/') or key.startswith('/') or '\\' in key or
+                    any(x in key for x in ('vbaproject', 'activex/', 'embeddings/', '_xmlsignatures/', 'afchunk'))):
+                raise ValueError()
+            if key.endswith(('.xml', '.rels')):
+                xml = z.read(name).decode('utf-8-sig')
+                if any(x in xml.lower() for x in ('<!doctype', '<!entity', 'macroenabled', '\x00')):
+                    raise ValueError()
+                if key == 'word/settings.xml' and any(x in xml for x in ('documentProtection', 'trackRevisions')):
+                    raise ValueError()
+                if key.endswith('.rels'):
+                    for rel in ET.fromstring(xml):
+                        if rel.get('TargetMode', '').lower() == 'external' or re.match(r'^[a-zA-Z]+:|^//', rel.get('Target', '')):
+                            raise ValueError()
+        raw = z.read('word/document.xml')
+        parser = expat.ParserCreate(namespace_separator='}')
+        ns = ET.fromstring(raw).tag[1:].split('}')[0] + '}'
+        parts, groups, current = [], [[]], []
+        def begin(tag, attrs):
+            if tag in (ns+x for x in ('ins','del','moveFrom','moveTo','instrText','fldSimple','fldChar','altChunk','sdt','vanish')):
+                raise ValueError()
+            if tag == ns+'t':
+                pos = parser.CurrentByteIndex
+                start = raw.index(b'>', pos)+1
+                current.append((start, raw[pos:start]))
+        def finish(tag):
+            if tag == ns+'t':
+                start, opening = current.pop()
+                if opening.endswith(b'/>'):
+                    return
+                end = parser.CurrentByteIndex
+                value = ET.fromstring(b'<t>'+raw[start:end]+b'</t>').text or ''
+                if '\n' in value or '\t' in value:
+                    raise ValueError()
+                groups[-1].append((start, end, value, opening))
+                parts.append(value)
+            elif tag in (ns+'p', ns+'br', ns+'cr', ns+'tab'):
+                parts.append('\t' if tag == ns+'tab' else '\n')
+                groups.append([])
+        parser.StartElementHandler = begin
+        parser.EndElementHandler = finish
+        parser.Parse(raw, True)
+        content = ''.join(parts)
+        if content.strip() != previous or not previous:
+            raise ValueError()
+        text = text.replace('\r\n','\n').replace('\r','\n')
+        target = content[:len(content)-len(content.lstrip())]+text+content[len(content.rstrip()):]
+        if re.findall(r'[\n\t]', content) != re.findall(r'[\n\t]', target):
+            raise ValueError()
+        edits = []
+        for runs, value in zip(groups, re.split(r'[\n\t]', target)):
+            edits.extend(update_runs(runs, value))
+        chunks, cursor = [], 0
+        for start, end, value in edits:
+            chunks.extend((raw[cursor:start], value))
+            cursor = end
+        chunks.append(raw[cursor:])
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as dest:
+            for name in names:
+                dest.writestr(name, b''.join(chunks) if name == 'word/document.xml' else z.read(name))
+    result = out.getvalue()
+    if len(result) > 5_000_000 or extract(result).decode('utf-8') != text.strip():
+        raise ValueError()
+    return result
+
+
 data = sys.stdin.buffer.read()
-sys.stdout.buffer.write(extract(data) if sys.argv[1] == 'read' else create(data.decode('utf-8')))
+if sys.argv[1] == 'patch':
+    with open('source.docx', 'rb') as source:
+        output = patch(source.read(), data.decode('utf-8'))
+else:
+    output = extract(data) if sys.argv[1] == 'read' else create(data.decode('utf-8'))
+sys.stdout.buffer.write(output)
