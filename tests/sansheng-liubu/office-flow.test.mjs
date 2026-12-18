@@ -363,3 +363,47 @@ test('原稿删除、空白变更和无文字层的处理',()=>{
   assert.deepEqual(proofHits(proofPages('停办'),'停办',row,{text:'停 办'}),[])
   assert.deepEqual(proofHits(proofLayout(''),'停办',row),[])
 })
+
+function progressFixture(fail=false){
+  const storage=new Map()
+  const window={dispatchEvent(){},localStorage:{
+    getItem:k=>storage.get(k),setItem:(k,v)=>{if(fail)throw Error('受限');storage.set(k,v)}
+  }}
+  const source=proofCode.slice(proofCode.indexOf('    const reviewStore='),proofCode.indexOf('    function useReview('))
+  return {storage,...new Function('window',source+';return {reviewScope,saveReview,readReview,nextUnread}')(window)}
+}
+test('核对同处两侧只记一次，跳过已查看并支持取消',()=>{
+  const {saveReview,readReview,nextUnread}=progressFixture()
+  saveReview('a',3,2,'删',4,true)
+  saveReview('a',3,2,'增',5,true)
+  const data=readReview('a',3)
+  assert.deepEqual([...data.seen],[2])
+  assert.deepEqual([data.side,data.page,nextUnread(3,data)],['增',5,0])
+  for(const i of [0,1])saveReview('a',3,i,'增',1,true)
+  assert.equal(nextUnread(3,readReview('a',3)),-1)
+  saveReview('a',3,0,'增',1,false)
+  assert.equal(nextUnread(3,readReview('a',3)),0)
+})
+test('核对按任务、轮次、步骤、文件和对照稿隔离，限制近期记录',()=>{
+  const {reviewScope,saveReview,readReview,storage}=progressFixture()
+  const f={index:0,seq:1,hash:'新版'}
+  const scope=reviewScope('任务',f,'原稿')
+  for(const g of [{index:1},{seq:2},{hash:'修订稿'}])assert.notDeepEqual(scope,reviewScope('任务',{...f,...g},'原稿'))
+  assert.notDeepEqual(scope,reviewScope('其他',f,'原稿'))
+  assert.notDeepEqual(scope,reviewScope('任务',f,'前稿'))
+  for(let i=0;i<42;i++)saveReview(String(i),2,0,'删',1,true)
+  assert.equal(readReview('0',2).seen.size,0)
+  assert.equal(readReview('41',2).seen.size,1)
+  assert.equal(JSON.parse([...storage.values()][0]).length,40)
+})
+test('本地存储损坏或禁用时仍可核对，剔除越界记录',()=>{
+  const {storage,readReview}=progressFixture()
+  storage.set('sansheng.review.1','{')
+  assert.equal(readReview('a',2).last,-1)
+  storage.set('sansheng.review.1',JSON.stringify([{key:'a',seen:[0,-1,2,'1'],last:9}]))
+  assert.deepEqual([...readReview('a',2).seen],[0])
+  const fallback=progressFixture(true)
+  fallback.saveReview('b',1,0,'增',1,true)
+  assert.equal(fallback.readReview('b',1).temporary,true)
+  assert.equal(fallback.readReview('b',1).seen.size,1)
+})
