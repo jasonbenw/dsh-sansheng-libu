@@ -75,7 +75,7 @@ export function missingInk(xml,bitmap){
 const info=tool('pdfinfo')
 
 // 预览只在本机临时目录生成，浏览器持有 PDF，翻页不重复运行 Office。
-async function previewPage(dir,bytes,format,page){
+async function previewPage(dir,bytes,format,page,locate){
   let pdfBytes=bytes
   if(format==='docx'){
     const verified=await run(python,['-I','-S',word,'preview'],bytes,dir)
@@ -101,10 +101,15 @@ async function previewPage(dir,bytes,format,page){
   }
   const image=await run(raster,['-f',String(page),'-l',String(page),'-scale-to','1500','-singlefile','-jpeg','-'],pdfBytes,dir)
   if(!matches(image,'jpg'))throw Error()
-  return {pages,page,image:image.toString('base64'),...(format==='docx'?{pdf:pdfBytes.toString('base64')}:{})}
+  // 文字坐标只用于主动发起的修订定位。超限或无文字层时保留普通预览。
+  let boxes
+  if(locate&&pdf&&pages<=300){
+    try{boxes=(await run(pdf,['-bbox','-','-'],pdfBytes,dir,12000)).toString()}catch{}
+  }
+  return {boxes,pages,page,image:image.toString('base64'),...(format==='docx'?{pdf:pdfBytes.toString('base64')}:{})}
 }
 
-export async function documentJob({action,format,text,bytes,confirm,page=1,table=false}){
+export async function documentJob({action,format,text,bytes,confirm,locate=false,page=1,table=false}){
   const preview=action==='preview'
   if(preview){
     if(!Number.isSafeInteger(page)||page<1||page>5000)throw Error('请核对预览页码')
@@ -134,7 +139,7 @@ export async function documentJob({action,format,text,bytes,confirm,page=1,table
   let dir
   try{
     dir=await mkdtemp(join(tmpdir(),'court-doc-'))
-    if(preview)return await previewPage(dir,bytes,format,page)
+    if(preview)return await previewPage(dir,bytes,format,page,locate===true)
     if(ocr)return await recognize(dir,bytes,format,page,table)
     if(reading){
       const data=format==='pdf'?await run(pdf,['-enc','UTF-8','-nopgbrk','-','-'],bytes,dir):await run(python,['-I','-S',word,'read'],bytes,dir)
