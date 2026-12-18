@@ -3854,22 +3854,55 @@ const SSLComponents = {
       }
       return groups
     }
-    function Difference({before,after}){
+    // 用同一份修订快照计算所有区间，前面撤销新增行也不会偏移后面的修改。
+    function applyChoices(after,groups,undone){
+      const lines=after.replace(/\r\n?/g,'\n').split('\n')
+      const out=[]
+      let delta=0,cursor=0
+      for(const [index,group] of groups.entries()){
+        const del=group.find(r=>r.op==='删'),add=group.find(r=>r.op==='增')
+        const start=add?add.line-1:del.line-1+delta
+        const added=add?add.end-add.line+1:0
+        const removed=del?del.end-del.line+1:0
+        if(undone.has(index)){
+          for(let i=cursor;i<start;i++)out.push(lines[i])
+          if(del)out.push(del.text)
+          cursor=start+added
+        }
+        delta+=added-removed
+      }
+      return out.concat(lines.slice(cursor)).join(after.includes('\r\n')?'\r\n':'\n')
+    }
+    function Difference({before,after,choices,decide,busy}){
       const {large,rows}=React.useMemo(()=>lineChanges(before,after),[before,after])
       const groups=React.useMemo(()=>revisionGroups(rows),[rows])
       const [focus,setFocus]=React.useState(null)
       const index=focus?.rows===rows?focus.index:-1
       const step=dir=>setFocus({rows,index:index<0?(dir>0?0:groups.length-1):(index+dir+groups.length)%groups.length})
+      const current=groups.length===1?0:index
+      const visible=groups[index]||(current<0&&choices?.size?
+        lineChanges(before,applyChoices(after,groups,choices)).rows:rows)
+      const restored=choices?.has(current)
+      const choose=()=>{
+        const next=new Set(choices)
+        if(restored)next.delete(current)
+        else next.add(current)
+        decide({after,choices:next,value:next.size?applyChoices(after,groups,next):after})
+      }
       return h(React.Fragment,null,
         groups.length>1&&h('div',{className:'revision-nav'},
           h('small',{role:'status'},index<0?'共 '+groups.length+' 处修改':'第 '+(index+1)+' / '+groups.length+' 处'),
-          h('button',{className:'orbit-step',onClick:()=>step(-1)},'上一处修改'),
-          h('button',{className:'orbit-step',onClick:()=>step(1)},'下一处修改'),
+          (!decide||large||index>=0)&&h('button',{className:'orbit-step',onClick:()=>step(-1)},'上一处修改'),
+          (!decide||large||index>=0)&&h('button',{className:'orbit-step',onClick:()=>step(1)},'下一处修改'),
           index>=0&&h('button',{className:'orbit-step',onClick:()=>setFocus(null)},'全部修改')),
+        decide&&!large&&groups.length>0&&h('div',{className:'revision-nav'},
+          current<0?h('button',{className:'orbit-step',onClick:()=>step(1)},'逐处取舍'):
+          h('button',{className:'sh-btn',disabled:busy,onClick:choose},restored?'重新采纳此处':'撤销此处修改'),
+          choices?.size>0&&h('small',{role:'status'},'已撤销 '+choices.size+' 处'+(restored?' · 此处保留原文':current<0?' · 仅展示保留的修改':''))),
         h('div',{className:'sh-diff',key:index},
-        !rows.length&&h('small',null,'正文一致'),
+        !visible.length&&h('small',null,'正文一致'),
         large&&h('small',null,'内容较长，按变化区段展示，区段内可能包含相同行。'),
-        (groups[index]||rows).map(({op,line,end,text},i)=>h('div',{key:i,'data-change':op},
+        visible.map(({op,line,end,text},i)=>h('div',{key:i,'data-change':op},
           h('strong',null,(op==='增'?'新增 · 新稿':'删除 · 原稿')+'第 '+line+(end>line?'–'+end:'')+' 行'),
           h('pre',null,text||'（空行）')))))
     }
@@ -3921,12 +3954,21 @@ const SSLComponents = {
       return result.text
     }
 
+    function wordBytes(bytes){
+      let binary=''
+      const data=new Uint8Array(bytes)
+      for(let i=0;i<data.length;i+=16384)binary+=String.fromCharCode(...data.subarray(i,i+16384))
+      return btoa(binary)
+    }
     function DocumentEditor({doc}){
       const manuscript=useManuscript('document:'+doc.label,doc.text)
-      return h(Editor,{key:manuscript.key,text:doc.text,manuscript})
+      return h(Editor,{key:manuscript.key,text:doc.text,word:doc.word,manuscript})
     }
-    function Editor({text,base,useDraft,manuscript,jump,submit}){
+    function Editor({text,base,useDraft,manuscript,jump,submit,word}){
+      const [formatting,keep]=React.useState(true)
+      const [review,track]=React.useState(null)
       const {draft,dirty,local,update}=manuscript
+      const decision=review?.value===draft?review:null
       const [selection,pick]=React.useState(null)
       // 同一文件也可能在另一个视图中修改，旧段落位置不可复用。
       const part=selection?.expected===draft?selection:null
@@ -3944,11 +3986,11 @@ const SSLComponents = {
           next=draft.slice(0,part.start)+next+draft.slice(draft.length-part.tail)
           pick({...part,expected:next})
         }
-        update(next);report('')
+        track(null);update(next);report('')
       }
       const discard=()=>{
         if(!window.confirm('放弃这份文件的暂存修改并恢复原文？已导出的文件不受影响。'))return
-        pick(null);find.clear();update(text);report('已恢复原文')
+        track(null);pick(null);find.clear();update(text);report('已恢复原文')
       }
       const [busy,wait]=React.useState(false)
       const [note,report]=React.useState('')
@@ -3959,7 +4001,7 @@ const SSLComponents = {
         wait(true);report('')
         try{
           const next=await extractDocument(await file.arrayBuffer(),file.name.split('.').pop().toLowerCase())
-          pick(null);find.clear();update(next);report('已载入修订稿 · '+file.name)
+          track(null);pick(null);find.clear();update(next);report('已载入修订稿 · '+file.name)
         }catch(err){report(err.message)}
         finally{wait(false)}
       }
@@ -3967,7 +4009,8 @@ const SSLComponents = {
         if(busy)return
         wait(true);report('')
         try{
-          const res=await api('/libu/document',{action:'write',format,text:draft})
+          const res=await api('/libu/document',{action:'write',format,text:draft,
+            ...(format==='docx'&&word&&formatting?{bytes:wordBytes(word)}:{})})
           const bytes=Uint8Array.from(atob(res.bytes),c=>c.charCodeAt(0))
           const url=URL.createObjectURL(new Blob([bytes],{type:format==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}))
           const a=document.createElement('a')
@@ -3996,8 +4039,13 @@ const SSLComponents = {
         h('details',null,h('summary',null,'载入另一份文档对比'),
           h('input',{type:'file',accept:'.docx,.pdf','aria-label':'选择修订文档',disabled:busy,onChange:e=>{compare(e.target.files[0]);e.target.value=''}})),
         h('textarea',{ref:field,className:'sh-input','aria-label':part?'修订段落':'修订正文',rows:part?4:8,value,disabled:busy,onChange:e=>edit(e.target.value)}),
-        h(Difference,{before:base||text,after:draft}),
+        h(Difference,{before:base||text,after:decision?.after??draft,choices:decision?.choices,busy,
+          decide:base&&base!==text?null:result=>{
+            pick(null);find.clear();track(result);update(result.value);report('')
+          }}),
         draft.length>100000&&h('small',null,'正文超过十万字，请缩短后导出。'),
+        word&&h('label',{className:'revision-nav'},h('input',{type:'checkbox',checked:formatting,disabled:busy,onChange:e=>{keep(e.target.checked);report('')}}),'保留 Word 原格式'),
+        word&&formatting?h('small',null,'适用于原段落内改字。保留原包中的图片、页眉页脚和文档属性，PDF 另行排版。'):
         h('small',null,submit?'候选稿另存完整正文，办公文档转为 Word，不保留图片、表格样式和签章。':'导出完整正文，重新排版，不保留图片、表格样式和签章。'),
         h('div',{className:'sh-actions'},
           submit&&dirty&&h('button',{className:'sh-btn primary',disabled:busy||!draft.trim()||draft.length>100000,
@@ -4005,7 +4053,7 @@ const SSLComponents = {
               const dialog=event.currentTarget.closest('dialog')
               wait(true)
               try{
-                await submit(draft)
+                await submit(draft,!!word&&formatting)
                 update(text)
                 dialog?.close()
               }catch(err){report(err.message)}
@@ -4053,8 +4101,9 @@ const SSLComponents = {
         if(!/[.](docx|pdf)$/i.test(file.name))return
         wait(true)
         try{
-          const text=await extractDocument(await file.arrayBuffer(),file.name.split('.').pop().toLowerCase())
-          set({label:file.name,text})
+          const bytes=await file.arrayBuffer()
+          const text=await extractDocument(bytes,file.name.split('.').pop().toLowerCase())
+          set({label:file.name,text,word:/\.docx$/i.test(file.name)?bytes:null})
         }catch(error){report(error.message)}
         finally{wait(false)}
       }
@@ -4072,7 +4121,7 @@ const SSLComponents = {
         h('small',{role:'status'},busy?'正在提取…':message))
     }
 
-    function ContinueWork({label,text,origin,task,manual=true,folio}){
+    function ContinueWork({label,text,origin,task,manual=true,folio,word}){
       const [mode,switchMode]=React.useState(folio?'read':'ask')
       const [editing,toggle]=React.useState(false)
       const [jump,locate]=React.useState(null)
@@ -4126,7 +4175,7 @@ const SSLComponents = {
           onParagraph:manuscript.dirty?null:hit=>{locate(hit);toggle(true);switchMode('edit')},
           onQuote:!busy&&!waiting?useDraft:null}),
         folio&&mode==='compare'&&h(FolioCompare,{folio,text}),
-        editing&&h('div',{hidden:mode!=='edit'},h(Editor,{key:manuscript.key,manuscript,jump,text,submit:folio?.excerpt?null:folio?.submit,base:folio?null:base?.text,useDraft:folio&&!waiting&&!busy?useDraft:null})),
+        editing&&h('div',{hidden:mode!=='edit'},h(Editor,{key:manuscript.key,manuscript,jump,text,word,submit:folio?.excerpt?null:folio?.submit,base:folio?null:base?.text,useDraft:folio&&!waiting&&!busy?useDraft:null})),
         folio&&mode==='ask'&&source!==text&&h('div',{className:'sh-actions'},
           h('small',null,'正在引用选段或修改稿'),h('button',{className:'orbit-step',disabled:waiting||busy,onClick:()=>useDraft(text)},'恢复原文')),
         folio&&['ask','source'].includes(mode)&&h('button',{className:'orbit-step',onClick:()=>switchMode(mode==='ask'?'source':'ask')},mode==='ask'?'调整引用正文':'返回提问'),
@@ -4383,7 +4432,7 @@ const SSLComponents = {
       try{
         const text=office?await extractDocument(bytes,format,signal):new TextDecoder('utf-8',{fatal:true}).decode(bytes)
         if(text.includes('\0'))throw Error('无法读取正文')
-        return {text}
+        return {text,word:format==='docx'?bytes:null}
       }catch(err){
         if(format!=='pdf')throw err
         return {error:err.message,file:new File([bytes],f.name)}
@@ -4471,7 +4520,7 @@ const SSLComponents = {
           .map(x=>({label:x.revision?'修订 '+x.revision:'交付原件',file:x,href:fileURL(source.id,versions.currentIndex,x)})).reverse()
         tools={index:versions.currentIndex,name:displayName(f),seq:f.seq,hash:f.hash,choices}
       }
-      if(tools&&eligible)tools={...tools,submit:draft=>receipt.submit(f,tools.index,draft)}
+      if(tools&&eligible)tools={...tools,submit:(draft,preserve)=>receipt.submit(f,tools.index,draft,preserve)}
       const title=(source?source.id+' · ':'')+(tools?'第 '+(tools.index+1)+' 轮 · 第 '+f.seq+' 步 · ':'')+(preview?.label||label)
       return h('div',null,
         h('div',{className:'sh-actions'},
@@ -4479,14 +4528,14 @@ const SSLComponents = {
           selectable&&h('button',{className:chosen?'sh-btn primary':'sh-btn',disabled:ctx.busy,
             'aria-pressed':chosen,title:'选择已保存的文件，不包含暂存修改。签收后生效。',
             onClick:()=>receipt.choose(chosen?'':fileChoice(f))},chosen?(f.revision?'已选修订稿 · 待签收':'已选原件 · 待签收'):'选为定稿'),
-          f.revision&&h('small',{style:{overflowWrap:'anywhere'}},(f.parentRevision?'修订 '+f.parentRevision:'第 '+f.seq+' 步原件')+' → 修订 '+f.revision+' · '+new Date(f.at).toLocaleString('zh-CN')),
+          f.revision&&h('small',{style:{overflowWrap:'anywhere'}},(f.parentRevision?'修订 '+f.parentRevision:'第 '+f.seq+' 步原件')+' → 修订 '+f.revision+(f.preserve?' · 保留原格式':'')+' · '+new Date(f.at).toLocaleString('zh-CN')),
           owner&&!folio&&h('small',{className:'team-owner'},dept(owner)+' · 第'+owner.seq+'步'),
           folio&&h('small',null,'第 '+(folio.index+1)+' 轮'),
           attachment?h('span',null,label):h('a',{href,download:f.name},(folio?'下载 · ':'校验并下载 · ')+label),
           !folio&&readable&&h('button',{className:'sh-btn','aria-expanded':expanded,onClick:()=>{set(null);toggle(!expanded)}},expanded?'收起预览':office?'提取正文':'预览')),
         folio&&!readable&&h('small',null,'暂不支持此格式或大小，请下载查看。'),
         expanded&&(preview?.text?h(React.Fragment,null,!tools&&h(Reading,{text:preview.text}),
-          (source||attachment)&&h(ContinueWork,{task,origin:source,label:title,text:preview.text,folio:preview.ocr&&tools?{...tools,excerpt:true,choices:[]}:tools})):
+          (source||attachment)&&h(ContinueWork,{task,origin:source,label:title,text:preview.text,word:preview.word,folio:preview.ocr&&tools?{...tools,excerpt:true,choices:[]}:tools})):
           h('div',null,h('p',{role:'status'},preview?.error||(preview?'空文件':'正在核对…')),
             folio&&preview?.error&&!preview.file&&h('button',{className:'orbit-step',onClick:()=>{set(null);retry(v=>v+1)}},'重试'),
             preview?.file&&h(Scan,{file:preview.file,done:set}))))
@@ -5234,8 +5283,8 @@ const SSLComponents = {
       const receipt=pendingKey?{key:pendingKey,
         note:reason?.key===pendingKey?reason.value:'',
         set:value=>setReason({key:pendingKey,value}),
-        submit:async(f,index,text)=>{
-          const result=await api('/libu/revision',{edictId:item.id,index,seq:f.seq,parentHash:f.hash,count:item.revisions?.length||0,text})
+        submit:async(f,index,text,preserve)=>{
+          const result=await api('/libu/revision',{edictId:item.id,index,seq:f.seq,parentHash:f.hash,count:item.revisions?.length||0,text,preserve})
           setEdicts(list=>list.map(e=>e.id===item.id?{...e,revisions:result.revisions,updatedAt:result.file.at}:e))
           setCandidate({key:pendingKey,count:result.revisions.length,value:fileChoice(result.file)})
         },picked:candidate?.key===pendingKey&&candidate.count===(item.revisions?.length||0)?candidate.value:'',

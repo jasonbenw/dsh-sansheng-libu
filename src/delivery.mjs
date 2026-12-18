@@ -64,13 +64,15 @@ export async function appendRevision(root,e,body){
   const prior=office?(await documentJob({action:'read',format:fmt,bytes:input.data.toString('base64')})).text:new TextDecoder('utf-8',{fatal:true}).decode(input.data)
   if(text.trim()===prior.trim())throw Error('正文尚未修改')
   const ext=office?'docx':fmt==='md'?'md':'txt'
-  const data=office?Buffer.from((await documentJob({action:'write',format:ext,text})).bytes,'base64'):Buffer.from(text)
+  const preserve=fmt==='docx'&&body.preserve!==false
+  const data=office?Buffer.from((await documentJob({action:'write',format:ext,text,
+    ...(preserve?{bytes:input.data.toString('base64')}:{})})).bytes,'base64'):Buffer.from(text)
   if(!office&&data.length>256*1024)throw Error('候选稿超出文本预览上限，请缩短正文')
   const hash=createHash('sha256').update(data).digest('hex')
   if([...e.artifacts,...list].some(f=>f.seq===seq&&f.hash===hash))throw Error('已有相同版本，请直接选择')
   const revision=list.length+1
   const name='修订'+revision+'-'+basename(original.name).replace(/\.[^.]+$/,'').slice(0,50)+'-'+hash.slice(0,8)+'.'+ext
-  const file={name,seq,index,revision,parentHash,parentRevision:parent.revision||0,originalHash:original.hash,hash,size:data.length,at:Date.now()}
+  const file={name,seq,index,revision,preserve,parentHash,parentRevision:parent.revision||0,originalHash:original.hash,hash,size:data.length,at:Date.now()}
   const workspace=await realpath(e.workspace)
   if(!workspace.startsWith(join(await realpath(root),'runs',e.id)+sep))throw Error('办理目录已变化')
   await writeFile(join(workspace,name),data,{flag:'wx',mode:0o600})
