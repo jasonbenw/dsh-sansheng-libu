@@ -1781,6 +1781,9 @@ const SSLComponents = {
 .sh-jade .folio-find,.sh-jade .draft-state{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;margin:6px 0}
 .sh-jade .folio-find input.sh-input{flex:1 1 154px;min-width:0;max-width:100%;height:35px;font-size:14px;padding:5px 9px}
 .sh-jade .folio-find button{background:#f4f5e9;border:1px solid #32645b42;color:#115249;border-radius:7px;min-height:33px;padding:3px 9px;cursor:pointer;font-size:14px}
+.sh-jade .folio-find select.sh-select{width:10em;max-width:100%;min-width:0;text-overflow:ellipsis;height:35px;padding:3px 6px}
+.sh-jade .revision-nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.sh-jade .revision-nav small{margin:0;color:#30554e}
 .sh-jade .folio-find button:hover{border-color:#235e54}
 .sh-jade .folio-find small,.sh-jade .draft-state small{font-size:13px;color:#30554e;margin:0}
 .sh-jade .draft-state{justify-content:space-between;background:#ecf1e7;padding:4px 9px;border-radius:6px;font-size:14px}
@@ -3651,7 +3654,21 @@ const SSLComponents = {
       return hits
     }
 
+    function chapterList(text){
+      const result=[]
+      let line=0
+      for(const raw of text.split(/\r\n?|\n/)){
+        const title=raw.trim()
+        if(!title)continue
+        line++
+        if(title.length>72||/[。！？；]$/.test(title))continue
+        if(/^(?:#{1,6}\s+\S|第[零〇一二三四五六七八九十百千两\d]+(?:部分|[章节篇卷]|部(?!门))|[一二三四五六七八九十百]+、\s*\S)/.test(title))
+          result.push({line,title:title.replace(/^#{1,6}\s+/,'')})
+      }
+      return result.length>1?result:[]
+    }
     function usePassage(text){
+      const chapters=React.useMemo(()=>chapterList(text),[text])
       const [query,type]=React.useState('')
       const [index,move]=React.useState(0)
       const hits=React.useMemo(()=>passages(text,query),[text,query])
@@ -3660,6 +3677,9 @@ const SSLComponents = {
       const step=dir=>{if(hits.length)move((pos+dir+hits.length)%hits.length)}
       const change=q=>{type(q);move(0)}
       const bar=(label,children)=>h('div',{className:'folio-find'},
+        chapters.length>0&&h('select',{className:'sh-select','aria-label':label==='查找正文'?'正文章节':'修订稿章节',
+          value:chapters.some(c=>'#'+c.line===query)?query:'',onChange:e=>change(e.target.value)},
+          h('option',{value:''},'章节'),chapters.map(c=>h('option',{key:c.line,value:'#'+c.line},c.title+' · 第 '+c.line+' 段'))),
         h('input',{type:'search',className:'sh-input','aria-label':label,placeholder:'查找文字或输入 #段号',value:query,
           onChange:e=>change(e.target.value),onKeyDown:e=>{
             if(e.nativeEvent?.isComposing)return
@@ -3669,7 +3689,7 @@ const SSLComponents = {
         query.trim()&&h('small',{role:'status'},hit?(pos+1)+' / '+hits.length+' · 第 '+hit.line+' 段':'未找到'),
         hits.length>1&&[-1,1].map(d=>h('button',{key:d,type:'button','aria-label':d<0?'上一处':'下一处',onClick:()=>step(d)},d<0?'↑':'↓')),
         hit&&children)
-      return {bar,hit,clear:()=>change('')}
+      return {bar,hit,outlined:chapters.length>0,clear:()=>change('')}
     }
     function draftPatch(text,draft){
       let a=0,b=text.length,c=draft.length
@@ -3768,7 +3788,7 @@ const SSLComponents = {
         }
       }
       return h('div',{className:'sh-reading'},
-        (long||text.length>400||hit||onParagraph&&text.includes('\n'))&&find.bar('查找正文',h(React.Fragment,null,
+        (find.outlined||long||text.length>400||hit||onParagraph&&text.includes('\n'))&&find.bar('查找正文',h(React.Fragment,null,
           onParagraph&&h('button',{onClick:()=>onParagraph(hit)},'修改本段'),
           onQuote&&h('button',{onClick:()=>onQuote(text.slice(hit.start,hit.end))},'引用本段'))),
         h('pre',{ref:node,'data-full':full?'yes':undefined,tabIndex:long&&!full?0:undefined},
@@ -3802,10 +3822,12 @@ const SSLComponents = {
       let i=0,j=0,m=a.length,n=b.length
       while(i<m&&j<n&&a[i]===b[j]){i++;j++}
       while(m>i&&n>j&&a[m-1]===b[n-1]){m--;n--}
+      let split=true
       const add=(op,text,line)=>{
         const last=rows.at(-1)
-        if(last?.op===op&&last.end+1===line){last.end=line;last.text+='\n'+text}
-        else rows.push({op,line,end:line,text})
+        if(!split&&last?.op===op&&last.end+1===line){last.end=line;last.text+='\n'+text}
+        else rows.push({op,line,end:line,text,split})
+        split=false
       }
       const w=n-j+1,offset=i
       if((m-i+1)*w>500000){
@@ -3816,21 +3838,40 @@ const SSLComponents = {
       for(let x=m-1;x>=i;x--)for(let y=n-1;y>=j;y--)
         table[at(x,y)]=a[x]===b[y]?1+table[at(x+1,y+1)]:Math.max(table[at(x+1,y)],table[at(x,y+1)])
       while(i<m||j<n){
-        if(i<m&&j<n&&a[i]===b[j]){i++;j++}
+        if(i<m&&j<n&&a[i]===b[j]){i++;j++;split=true}
         else if(i<m&&(j===n||table[at(i+1,j)]>=table[at(i,j+1)])){add('删',a[i],i+1);i++}
         else{add('增',b[j],j+1);j++}
       }
       return {rows}
     }
 
+    function revisionGroups(rows){
+      const groups=[]
+      for(const row of rows){
+        const prev=groups.at(-1)
+        if(!row.split&&row.op==='增'&&prev?.length===1&&prev[0].op==='删')prev.push(row)
+        else groups.push([row])
+      }
+      return groups
+    }
     function Difference({before,after}){
       const {large,rows}=React.useMemo(()=>lineChanges(before,after),[before,after])
-      return h('div',{className:'sh-diff'},
+      const groups=React.useMemo(()=>revisionGroups(rows),[rows])
+      const [focus,setFocus]=React.useState(null)
+      const index=focus?.rows===rows?focus.index:-1
+      const step=dir=>setFocus({rows,index:index<0?(dir>0?0:groups.length-1):(index+dir+groups.length)%groups.length})
+      return h(React.Fragment,null,
+        groups.length>1&&h('div',{className:'revision-nav'},
+          h('small',{role:'status'},index<0?'共 '+groups.length+' 处修改':'第 '+(index+1)+' / '+groups.length+' 处'),
+          h('button',{className:'orbit-step',onClick:()=>step(-1)},'上一处修改'),
+          h('button',{className:'orbit-step',onClick:()=>step(1)},'下一处修改'),
+          index>=0&&h('button',{className:'orbit-step',onClick:()=>setFocus(null)},'全部修改')),
+        h('div',{className:'sh-diff',key:index},
         !rows.length&&h('small',null,'正文一致'),
         large&&h('small',null,'内容较长，按变化区段展示，区段内可能包含相同行。'),
-        rows.map(({op,line,end,text},i)=>h('div',{key:i,'data-change':op},
+        (groups[index]||rows).map(({op,line,end,text},i)=>h('div',{key:i,'data-change':op},
           h('strong',null,(op==='增'?'新增 · 新稿':'删除 · 原稿')+'第 '+line+(end>line?'–'+end:'')+' 行'),
-          h('pre',null,text||'（空行）'))))
+          h('pre',null,text||'（空行）')))))
     }
 
     // 原生对话框处理焦点边界、Esc 与焦点归还。关闭后保留本页输入。
@@ -4139,12 +4180,13 @@ const SSLComponents = {
     function RoundFiles({files,base,input,finalFile,source,compact,task,versions}){
       const matches=(file,q)=>String(file.name||'').toLowerCase().includes(q.trim().toLowerCase())
       const [filter,setFilter]=React.useState(()=>files.some(f=>matches(f,input))?input:'')
+      const confirmed=confirmedFile(files,finalFile)
       const counts=new Map()
       for(const f of files)counts.set(f.name,(counts.get(f.name)||0)+1)
       const shown=files.flatMap((f,index)=>{
         if(!matches(f,filter))return []
         const suffix=counts.get(f.name)>1?'（第 '+(index+1)+' 份'+(Number.isFinite(f.size)?' · '+f.size+' 字节':'')+'）':''
-        return [{file:f,index,label:f.name+suffix,isFinal:!!finalFile&&f.name===finalFile.name&&f.hash===finalFile.hash&&(f.seq==null||finalFile.seq==null||finalFile.seq===f.seq)}]
+        return [{file:f,index,label:f.name+suffix,isFinal:confirmed===f}]
       })
       return h(React.Fragment,null,
         (files.length>(compact?3:1)||filter)&&h('div',{className:'sh-file-filter'},
@@ -4157,16 +4199,30 @@ const SSLComponents = {
               h(DeliveryFile,{key:f.path+index,attachment:true,task,f,label,href:API+'/attachment/download?path='+encodeURIComponent(f.path)}))))
     }
 
+    function confirmedFile(files,final){
+      if(!final?.hash||!final.name)return null
+      const matches=files.filter(f=>f.hash===final.hash&&f.name===final.name)
+      if(final.seq!=null){
+        const exact=matches.filter(f=>f.seq===final.seq)
+        if(exact.length===1)return exact[0]
+        if(matches.some(f=>f.seq!=null))return null
+      }
+      return matches.length===1?matches[0]:null
+    }
+    const fileChoice=f=>JSON.stringify([f.seq,f.name,f.hash])
+    function receiptKey(e){
+      return JSON.stringify([e.id,e.attemptCount,e.status,(e.artifacts||[]).map(fileChoice)])
+    }
     function Receipt({e,action,busy}){
       const [note,set]=React.useState('')
       const files=e.artifacts||[]
-      const [picked,choose]=React.useState('')
-      const finalFile=files.find(f=>JSON.stringify([f.seq,f.name,f.hash])===picked)
+      const {picked,choose}=React.useContext(WorkContext).receipt
+      const finalFile=files.find(f=>fileChoice(f)===picked)
       const decisionButton=(decision,label)=>h('button',{className:'sh-btn'+(decision==='accept'?' primary':''),
         disabled:busy||!note.trim()||(decision==='accept'&&files.length>1&&!finalFile),onClick:()=>action('decision',{edictId:e.id,note:note.trim(),decision,...(decision==='accept'&&finalFile?{finalFile:{seq:finalFile.seq,name:finalFile.name,hash:finalFile.hash}}:{})},'已记录裁决')},label)
       return h('section',{className:'sh-actions sh-receipt'},
         files.length>1&&h('select',{className:'sh-select','aria-label':'指定定稿',value:picked,disabled:busy,onChange:x=>choose(x.target.value)},
-          h('option',{value:''},'签收前指定定稿'),files.map(f=>h('option',{key:f.seq,value:JSON.stringify([f.seq,f.name,f.hash])},'定稿 · '+f.name+'（第 '+f.seq+' 步）'))),
+          h('option',{value:''},'签收前指定定稿'),files.map(f=>h('option',{key:f.seq,value:fileChoice(f)},'定稿 · '+f.name+'（第 '+f.seq+' 步）'))),
         h('input',{className:'sh-input','aria-label':'裁决理由',placeholder:'填写签收或退回理由',value:note,maxLength:2000,disabled:busy,onChange:x=>set(x.target.value)}),
         decisionButton('accept','人工签收'),decisionButton('reject','退回整改'))
     }
@@ -4183,7 +4239,7 @@ const SSLComponents = {
       const finalFile=signed(e)&&e.decision?.decision==='accept'?e.decision.finalFile:null
       const round=v=>h('section',{key:v.index},
         h('strong',null,'第 '+(v.index+1)+' 轮 · '+({approve:'复核通过',reject:'复核退回'}[v.verdict]||'暂无复核结论')),
-        v.index===data.currentIndex&&signed(e)&&v.files.length>1&&!v.files.some(f=>f.name===finalFile?.name&&f.hash===finalFile.hash)&&h('small',null,' · 未指定定稿'),
+        v.index===data.currentIndex&&signed(e)&&v.files.length>1&&!confirmedFile(v.files,finalFile)&&h('small',null,' · 未指定定稿'),
         v.index===data.currentIndex&&h(ResultSummary,{e,files:v.files}),
         h(RoundFiles,{files:v.files,versions:!open&&v.index===data.currentIndex?data:null,compact:!open,finalFile:v.index===data.currentIndex?finalFile:null,source:v.index===data.currentIndex?e:null,base:API+url+'&index='+v.index+'&hash=',input}),
         v.notes.filter(n=>open||v.index!==data.currentIndex||!signed(e)||n!==e.decision?.note).map((n,i)=>h('p',{key:i},n)))
@@ -4291,7 +4347,7 @@ const SSLComponents = {
       if(!data)return h('p',{role:'alert'},'文件与回奏暂未匹配。',h('button',{className:'orbit-step',onClick:()=>{set(null);retry(v=>v+1)}},'重新核对'))
       const {currentIndex:index,file}=data
       const final=signed(item)&&item.decision?.finalFile
-      const isFinal=final&&final.seq===step.seq&&final.name===file.name&&final.hash===file.hash
+      const isFinal=!!final&&!!confirmedFile(item.artifacts||[],final)&&final.seq===step.seq&&final.name===file.name&&final.hash===file.hash
       const folio=fileContext(item,data,isFinal)
       return h('section',{className:'folio-file','aria-label':'本步交付成果'},
         h(DeliveryFile,{href:fileURL(item.id,index,file),f:file,label:file.name,isFinal,source:item,folio}))
@@ -4311,6 +4367,10 @@ const SSLComponents = {
       const [expanded,toggle]=React.useState(!!folio&&readable)
       const [preview,set]=React.useState(null)
       const [attempt,retry]=React.useState(0)
+      const ctx=React.useContext(WorkContext)
+      const receipt=ctx?.receipt
+      const selectable=receipt&&source?.artifacts?.length>1&&receipt.key===receiptKey(source)&&source.artifacts.some(x=>fileChoice(x)===fileChoice(f))
+      const chosen=selectable&&receipt.picked===fileChoice(f)
       const owner=source&&contribution(source,f)
       React.useEffect(()=>{
         if(!expanded)return
@@ -4327,6 +4387,9 @@ const SSLComponents = {
       return h('div',null,
         h('div',{className:'sh-actions'},
           isFinal&&h('strong',{className:'sh-final'},'最终定稿'),
+          selectable&&h('button',{className:chosen?'sh-btn primary':'sh-btn',disabled:ctx.busy,
+            'aria-pressed':chosen,title:'仅选择本轮交付原件，不包含暂存修改。签收后生效。',
+            onClick:()=>receipt.choose(chosen?'':fileChoice(f))},chosen?'已选原件 · 待签收':'选为定稿'),
           owner&&!folio&&h('small',{className:'team-owner'},dept(owner)+' · 第'+owner.seq+'步'),
           folio&&h('small',null,'第 '+(folio.index+1)+' 轮'),
           attachment?h('span',null,label):h('a',{href,download:f.name},(folio?'下载 · ':'校验并下载 · ')+label),
@@ -4796,6 +4859,7 @@ const SSLComponents = {
 
     function OrchestrationView({ lookup,state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
       const [busy, setBusy] = React.useState(false)
+      const [candidate,setCandidate]=React.useState(null)
       const [edicts, setEdicts] = React.useState([])
       const [treasury, setTreasury] = React.useState(null)
       const [catalog, setCatalog] = React.useState([])
@@ -5075,6 +5139,9 @@ const SSLComponents = {
       const visible=groups[filter]
       const recentTasks=projectTasks.filter(t=>!t.blocked&&t.status!=='review'&&!pendingIds.has(t.dispatch?.edictId))
       const item=edicts.find(e=>e.id===selected)
+      const pendingKey=item?.status==='awaiting-approval'&&!item.sourceTaskId?receiptKey(item):null
+      const receipt=pendingKey?{key:pendingKey,picked:candidate?.key===pendingKey?candidate.value:'',
+        choose:value=>setCandidate({key:pendingKey,value})}:null
       const status=e=>({queued:'待执行',running:'在办',council:'待会商裁决',review:'待整改',failed:'失败',interrupted:'中断',stopped:'已停止','awaiting-approval':'待裁决',done:'已签收',registered:'待回奏',acceptance:'待项目验收',superseded:'已替代'})[e.status]||e.status
       const slip=e=>h('button',{key:e.id,className:'sh-slip','aria-pressed':e.id===item?.id,onClick:()=>{select(e.id);document.querySelector('[data-sansheng]')?.scrollTo?.(0,0)}},
         h('b',null,(e.priority===2?'急 · ':'')+workTitle(e)),h('small',null,status(e)+' · '+modeName[e.mode]+' · '+new Date(e.createdAt).toLocaleDateString()))
@@ -5156,7 +5223,7 @@ const SSLComponents = {
 
       const modelBar=h('div',{className:'sh-target'},modelSettings,
         h('small',{role:!model?'status':undefined},host?'可能外发并产生费用':!model||(!item&&!judgeTarget)?'请打开设置检查模型':'仅使用本机算力'))
-      return h(WorkContext.Provider,{value:{judgeTarget,hostWarning,busy,revise,edicts,open,projectTasks,setOpenTask}},
+      return h(WorkContext.Provider,{value:{receipt,judgeTarget,hostWarning,busy,revise,edicts,open,projectTasks,setOpenTask}},
         h('div', { className: 'sh-orchestration' },
         page==='memorials'&&h(DeliveryCenter,{key:projectId,target:shelf?.projectId===projectId?shelf:null,edicts,tasks:projectTasks,open,setOpenTask}),
         page==='pending'&&h(PendingDesk,{go,unavailable:!hosts.length&&!execution.models.length,view:desk,update:setDesk,key:projectId,flow,position:deskPosition,phases,open,setOpenTask,status}),
@@ -5227,7 +5294,7 @@ const SSLComponents = {
                     (item.status==='council'||item.status==='awaiting-approval'&&item.sourceTaskId) && h('button',{className:'sh-btn',disabled:busy,onClick:()=>decide(item,'reject')},'退回整改'),
                     item.status==='awaiting-approval' && item.sourceTaskId && h('button',{className:'sh-btn',disabled:busy||!state.tasks.some(t=>t.projectId===projectId&&t.dispatch?.edictId===item.id&&!t.deliverables?.some(d=>d.edictId===item.id)),onClick:()=>action('to-deliverable',{edictId:item.id,taskId:item.sourceTaskId,kind},'已登记，请回原工作包提交验收')},'登记到原工作包'),
                   ),
-                  item.status==='awaiting-approval'&&!item.sourceTaskId&&h(Receipt,{key:item.id+'-'+item.attemptCount,e:item,action,busy}),
+                  item.status==='awaiting-approval'&&!item.sourceTaskId&&h(Receipt,{key:pendingKey,e:item,action,busy}),
                   !ready&&processView,
                   item.interventions?.length>0&&h(SidePanel,{title:'历次批示 · '+item.interventions.length},
                     item.interventions.map((v,i)=>h('p',{key:i},'第'+v.seq+'步 · '+({repair:'定向整改',consult:'批准协办',decline:'不予协办',guide:'补充批示'})[v.kind]+' · '+v.note+(v.redo?' · 重办步骤 '+v.redo.join('、'):'')))),

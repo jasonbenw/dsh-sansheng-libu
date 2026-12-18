@@ -1140,3 +1140,29 @@ test('禁用暂存时，关闭编辑器仍保护草稿，其他文件及版本�
     assert.equal(leave(),true)
   }finally{await React.act(async()=>view.unmount())}
 })
+
+test('章节按非空段号定位，忽略正文、单一标题和部门描述',()=>{
+  const chapters=new Function(source.slice(source.indexOf('    function chapterList('),source.indexOf('    function usePassage('))+';return chapterList')()
+  assert.deepEqual(chapters('第一章 说明\n第二部门负责。'),[])
+  assert.deepEqual(chapters('# 前言\r\n\r\n第二部门\n第二部分 目标\n一、 范围\n二、说明。').map(c=>c.line),[1,3,4])
+})
+
+test('相邻替换合并核对，中间有未变行的删除与新增分开',()=>{
+  const {lineChanges,revisionGroups}=new Function(source.slice(source.indexOf('    function lineChanges('),source.indexOf('    function Difference('))+';return {lineChanges,revisionGroups}')()
+  const groups=(a,b)=>revisionGroups(lineChanges(a,b).rows).map(g=>g.map(r=>r.text))
+  assert.deepEqual(groups('甲\n中\n乙','丙\n中\n丁'),[['甲','丙'],['乙','丁']])
+  assert.deepEqual(groups('删\n中','中\n增'),[['删'],['增']])
+  assert.deepEqual(groups('同','同'),[])
+})
+
+test('定稿按步骤与轮次区分，旧记录有歧义时不标记',()=>{
+  const {confirmedFile,receiptKey}=new Function(source.slice(source.indexOf('    function confirmedFile('),source.indexOf('    function Receipt('))+';return {confirmedFile,receiptKey}')()
+  const f={name:'样稿',hash:'abc'},files=[{...f,seq:1},{...f,seq:2}]
+  assert.equal(confirmedFile(files,f),null)
+  assert.equal(confirmedFile(files,files[1]),files[1])
+  assert.equal(confirmedFile(files,{...f,seq:3}),null)
+  assert.equal(confirmedFile([files[0]],f),files[0])
+  const e={id:'样例',status:'awaiting-approval',artifacts:files,attemptCount:1}
+  for(const change of [{id:'另一份'},{attemptCount:2},{artifacts:[files[1]]},{status:'done'}])
+    assert.notEqual(receiptKey(e),receiptKey({...e,...change}))
+})
