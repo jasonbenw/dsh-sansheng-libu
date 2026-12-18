@@ -913,3 +913,69 @@ test('办理位置区分候旨、复核、退回和实际入阁，旧裁决不�
     assert.equal(await draw('interrupted'),undefined)
   }finally{await act(async()=>root.unmount())}
 })
+
+const joint=new Function(source.slice(source.indexOf('    const MINISTRIES ='),source.indexOf('    function ministerArt'))+
+  source.slice(source.indexOf('    const dept=s=>'),source.indexOf('    function DispatchSummary('))+
+  ';return {teamwork,repairScope,contribution}')()
+
+test('只把实际同时执行的工单列为并行，暂停、中断和复核不误报',()=>{
+  const steps=[{seq:1,ministry:'works',status:'running'},{seq:2,ministry:'rites',status:'running'},
+    {seq:3,ministry:'justice',status:'pending',after:[1,2]}]
+  const current={status:'running',stage:'executing',steps}
+  const state=joint.teamwork(current)
+  assert.equal(state.running,'工部、礼部 · 2 步并行')
+  assert.deepEqual(state.next.map(s=>s.seq),[3])
+  assert.equal(state.count,'0 / 3 步')
+  for(const change of [{waiting:true},{stage:'rechecking'},{status:'stopped'},{status:'interrupted'}]){
+    assert.equal(joint.teamwork({...current,...change}).active.length,0)
+  }
+  assert.equal(joint.teamwork({...current,steps:steps.map(s=>({...s,status:'pending'}))}).running,'')
+})
+
+test('区分前序未完成、待接收、已接收和不一致的移交记录',()=>{
+  const prior={seq:1,ministry:'works',status:'running',deliverable:'原稿.md'}
+  const target={seq:2,ministry:'rites',status:'pending',after:[1]}
+  const file={seq:1,name:'原稿.md',hash:'x'}
+  const edge=()=>joint.teamwork({steps:[prior,target],artifacts:[file]}).edges(target)[0]
+  assert.equal(edge().state,'等候移交')
+  prior.status='done'
+  assert.equal(edge().state,'待接收')
+  target.status='running'
+  assert.equal(edge().state,'无接收记录')
+  target.handoffs=[{seq:1,ministry:'works',file:file.name,hash:file.hash}]
+  assert.equal(edge().state,'已接收')
+  assert.equal(edge().file,file.name)
+  file.hash='different'
+  assert.equal(edge().state,'待核对')
+  assert.equal(edge().file,'')
+  target.handoffs=[]
+  target.status='blocked'
+  assert.equal(edge().state,'移交受阻')
+  prior.status='failed'
+  assert.equal(edge().state,'前序受阻')
+  target.after=[20]
+  assert.equal(edge().state,'待核对')
+})
+
+test('整改范围与执行端一致，分叉后汇合的步骤只重办一次',async()=>{
+  const {prepareIntervention}=await import('../../src/coordination.mjs')
+  const steps=[[],[1],[1],[],[2,3,4],[5]].map((after,i)=>({after,seq:i+1,status:'done'}))
+  const e={workspace:'mock',status:'review',steps,decision:{decision:'reject',note:'修改第一步'}}
+  for(const {seq} of steps){
+    const change=prepareIntervention(e,{round:'mock',resume:true,intervention:{seq,kind:'repair',note:'测试'}})
+    assert.deepEqual([...joint.repairScope(steps,seq)],change.redo)
+  }
+  assert.deepEqual([...joint.repairScope(steps,1)],[1,2,3,5,6])
+  assert.equal(joint.teamwork({...e,interventions:[{kind:'repair',redo:[1,2]},{kind:'repair',redo:[5,6]},{kind:'guide'}]}).redo.has(1),false)
+})
+
+test('文件来源由本轮名称与校验值唯一匹配，旧版、同名冲突和未办结均不猜测',()=>{
+  const file={seq:2,name:'指引.md',hash:'new'}
+  const step={seq:2,ministry:'rites',status:'done',deliverable:file.name}
+  const e={artifacts:[file],steps:[step]}
+  assert.equal(joint.contribution(e,file),step)
+  assert.equal(joint.contribution(e,{...file,hash:'old'}),null)
+  assert.equal(joint.contribution({...e,artifacts:[file,{...file,seq:3}]},file),null)
+  step.status='pending'
+  assert.ok(!joint.contribution(e,file))
+})
