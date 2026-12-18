@@ -3935,8 +3935,13 @@ const SSLComponents = {
         children.map((child,i)=>link(child,'修订稿 '+(i+1))))
     }
 
-    // 奏册与签收区共享单任务文档服务。已开始的读取等服务释放后再处理下一份。
+    // 奏册、签收、导出和候选提交共享同一本机文档服务。失败也要释放队列。
     let documentReads=Promise.resolve()
+    function queueDocument(request){
+      const job=documentReads.then(request)
+      documentReads=job.then(()=>{},()=>{})
+      return job
+    }
     async function extractDocument(bytes,format,signal,options={}){
       if(!bytes.byteLength||bytes.byteLength>5000000)throw Error('请选择 5 MB 以内的文档')
       const data=new Uint8Array(bytes)
@@ -3946,10 +3951,7 @@ const SSLComponents = {
         signal?.throwIfAborted?.()
         return api('/libu/document',{action:'read',format,bytes:btoa(binary),...options})
       }
-      if(options.action==='ocr')return (await request()).text
-      const read=documentReads.then(request)
-      documentReads=read.then(()=>{},()=>{})
-      const result=await read
+      const result=await queueDocument(request)
       signal?.throwIfAborted?.()
       return result.text
     }
@@ -4009,8 +4011,8 @@ const SSLComponents = {
         if(busy)return
         wait(true);report('')
         try{
-          const res=await api('/libu/document',{action:'write',format,text:draft,
-            ...(format==='docx'&&word&&formatting?{bytes:wordBytes(word)}:{})})
+          const res=await queueDocument(()=>api('/libu/document',{action:'write',format,text:draft,
+            ...(format==='docx'&&word&&formatting?{bytes:wordBytes(word)}:{})}))
           const bytes=Uint8Array.from(atob(res.bytes),c=>c.charCodeAt(0))
           const url=URL.createObjectURL(new Blob([bytes],{type:format==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}))
           const a=document.createElement('a')
@@ -5284,7 +5286,7 @@ const SSLComponents = {
         note:reason?.key===pendingKey?reason.value:'',
         set:value=>setReason({key:pendingKey,value}),
         submit:async(f,index,text,preserve)=>{
-          const result=await api('/libu/revision',{edictId:item.id,index,seq:f.seq,parentHash:f.hash,count:item.revisions?.length||0,text,preserve})
+          const result=await queueDocument(()=>api('/libu/revision',{edictId:item.id,index,seq:f.seq,parentHash:f.hash,count:item.revisions?.length||0,text,preserve}))
           setEdicts(list=>list.map(e=>e.id===item.id?{...e,revisions:result.revisions,updatedAt:result.file.at}:e))
           setCandidate({key:pendingKey,count:result.revisions.length,value:fileChoice(result.file)})
         },picked:candidate?.key===pendingKey&&candidate.count===(item.revisions?.length||0)?candidate.value:'',
