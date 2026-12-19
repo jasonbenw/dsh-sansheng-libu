@@ -180,6 +180,8 @@ if (chatButton !== undefined) {
 
 await act(async()=>container.querySelector('[aria-label="关闭议事"]').click())
 await act(async()=>mainTab('御案').click())
+check(container.querySelector('.court-banner .sh-sections [aria-current]')?.textContent==='流转看板','御案页头标明当前看板')
+check(!container.querySelector('.sh-rail-land'),'移除旧侧栏')
 const board=[...container.querySelectorAll('.sh-sections button')].find(b=>b.textContent==='工作包管理')
 check(!!board,'御案可以进入看板')
 await act(async()=>board.click())
@@ -209,6 +211,8 @@ if (pmiTab !== undefined) {
 }
 
 await act(async()=>mainTab('值房').click())
+check(container.querySelectorAll('.court-duty .court-duty-state').length===10,'十位官员展示办理或技能状态')
+check(container.querySelectorAll('.court-banner .sh-sections button').length===5,'值房五个入口集中在页头')
 const rolesTab = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('官职配置'))
 check(!!rolesTab,'值房可以进入官职配置')
 if (rolesTab !== undefined) {

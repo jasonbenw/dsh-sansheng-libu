@@ -1,7 +1,7 @@
 {
   "type": "module",
   "name": "dsh-sansheng-libu",
-  "version": "2.0.0-alpha.31",
+  "version": "2.0.0-alpha.32",
   "description": "三省六部双引擎插件：项目治理（PMP 章程、WBS、派单、验收、风险、变更、审计）+ 编码编排（丞相府 Router–Worker、跨工具互审、git worktree 隔离、国库成本核算、史馆经验沉淀）",
   "keywords": [
     "deepseek-harness",
