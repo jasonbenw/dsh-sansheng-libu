@@ -1,3 +1,4 @@
+import { crc32 } from 'node:zlib'
 import { documentJob } from "./documents.mjs"
 import { realpath, open, writeFile } from 'node:fs/promises'
 import { join, resolve, sep, basename } from 'node:path'
@@ -78,4 +79,72 @@ export async function appendRevision(root,e,body){
   await writeFile(join(workspace,name),data,{flag:'wx',mode:0o600})
   e.revisions=[...(e.revisions||[]),file]
   return file
+}
+
+// 仅生成普通 UTF-8 ZIP，原样存储文件以保留交付字节。总量有界，不在磁盘留下副本。
+function deliveryZip(entries){
+  const chunks=[],directory=[]
+  let offset=0
+  for(const {path,data} of entries){
+    const name=Buffer.from(path)
+    const local=Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50)
+    local.writeUInt16LE(20,4)
+    local.writeUInt16LE(0x800,6)
+    local.writeUInt16LE(33,12) // 固定 DOS 日期，避免导出本机文件时间。
+    local.writeUInt32LE(crc32(data),14)
+    local.writeUInt32LE(data.length,18)
+    local.writeUInt32LE(data.length,22)
+    local.writeUInt16LE(name.length,26)
+    const header=Buffer.alloc(46)
+    header.writeUInt32LE(0x02014b50)
+    header.writeUInt16LE(20,4)
+    local.copy(header,6,4)
+    header.writeUInt32LE(offset,42)
+    chunks.push(local,name,data)
+    directory.push(header,name)
+    offset+=local.length+name.length+data.length
+  }
+  const end=Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50)
+  end.writeUInt16LE(entries.length,8)
+  end.writeUInt16LE(entries.length,10)
+  end.writeUInt32LE(directory.reduce((n,b)=>n+b.length,0),12)
+  end.writeUInt32LE(offset,16)
+  return Buffer.concat([...chunks,...directory,end])
+}
+
+export async function deliveryBundle(root,e,request){
+  const index=(e.attempts||[]).length,final=e.decision?.finalFile
+  if(e.status!=='done'||e.decision?.decision!=='accept'||!final||e.id!==request.edictId||
+     index!==request.index||final.hash!==request.hash||final.seq!==request.seq||final.name!==request.name)
+    throw Error('定稿未签收或版本已变化，请重新打开成果')
+  const originals=e.artifacts||[],revisions=revisionsAt(e,index),files=[...originals,...revisions]
+  if(files.length>100||files.some(f=>!Number.isSafeInteger(f.size)||f.size<0)||files.reduce((n,f)=>n+f.size,0)>50000000)
+    throw Error('超过 100 份或 50 MB，请分开下载')
+  const matches=files.filter(f=>f.seq===final.seq&&f.hash===final.hash&&f.name===final.name)
+  if(matches.length!==1)throw Error('无法唯一确认定稿，请核对交付记录')
+  const signed=matches[0]
+  const entries=[],lines=['交付清单 · 第 '+(index+1)+' 轮','仅「01-最终定稿」为签收版本。修订记录含历史稿，请勿作为定稿发送。','']
+  const known=new Map()
+  for(const [i,f] of files.entries()){
+    const key=f.seq+':'+f.hash
+    if(known.has(key)||!Number.isSafeInteger(f.seq)||f.seq<1)throw Error('交付记录有误，请核对文件来源')
+    const revision=i>=originals.length
+    const parent=revision&&known.get(f.seq+':'+f.parentHash)
+    if(revision&&(!parent||parent.original!==f.originalHash||!Number.isSafeInteger(f.revision)||f.revision<1))
+      throw Error('修订来源不完整，请核对版本记录')
+    const history=revision||(signed.revision&&f.seq===signed.seq&&f.hash===signed.originalHash)
+    const folder=f===signed?'01-最终定稿':history?'03-修订记录':'02-附件'
+    const {name,data}=await deliveryFile(root,e,index,f.hash,f.seq)
+    const safe=name.replace(/[\x00-\x1f\x7f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/g,'_').replace(/[. ]+$/,'')
+    if(!safe||Buffer.byteLength(safe)>220)throw Error('文件名过长或无效，请单独下载')
+    const path=folder+'/'+String(i+1).padStart(3,'0')+'-'+safe
+    entries.push({path,data})
+    known.set(key,{path,original:revision?parent.original:f.hash})
+    lines.push(path+' · 第 '+f.seq+' 步'+(revision?' · 修订 '+f.revision+'，源自 '+parent.path:' · 原件'))
+  }
+  entries.sort((a,b)=>a.path.localeCompare(b.path))
+  entries.push({path:'交付清单.txt',data:Buffer.from('\ufeff'+lines.join('\r\n'))})
+  return deliveryZip(entries)
 }
