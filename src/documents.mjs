@@ -178,16 +178,134 @@ export function prepareScan(raw){
   return {png:grayPng(out,width,height),angle,enhance}
 }
 
+// 只校正浅色纸张、四边完整、与背景有明显反差的照片。坐标不用于导出。
+export function flattenSheet({pixels,w,h}){
+  if(Math.min(w,h)<200)return null
+  const corners=[0,w-1,w*(h-1),w*h-1].map(i=>pixels[i])
+  const dark=Math.max(...corners)
+  if(dark>170)return null
+  const threshold=Math.max(159,dark+42)
+  const p=Array(4),min=[Infinity,Infinity,Infinity,Infinity]
+  for(let y=2;y<h-2;y+=2){
+    for(let x=2;x<w-2;x+=2){
+      const i=y*w+x
+      if(pixels[i]<threshold||pixels[i+1]<threshold||pixels[i+w]<threshold)continue
+      const scores=[x+y,y-x,-x-y,x-y]
+      for(let j=0;j<4;j++)if(scores[j]<min[j]){
+        min[j]=scores[j];p[j]=[x,y]
+      }
+    }
+  }
+  if(p.filter(Boolean).length!==4)return null
+  const edge=[],d=Math.max(5,Math.round(Math.min(w,h)*.012))
+  for(let i=0;i<4;i++){
+    const [x,y]=p[i],[a,b]=p[(i+1)%4],dx=a-x,dy=b-y
+    const len=Math.hypot(dx,dy)
+    if(x<d||y<d||x>=w-d||y>=h-d||len<.48*(i%2?h:w))return null
+    if(i%2?Math.abs(dy)<.88*len:Math.abs(dx)<.88*len)return null
+    edge.push(len)
+    let hits=0
+    for(let k=1;k<40;k++){
+      const sample=t=>pixels[Math.round(y+dy*k/40+t*dx/len)*w+Math.round(x+dx*k/40-t*dy/len)]
+      if(sample(d)>=threshold&&sample(-d)<threshold)hits++
+    }
+    if(hits<33)return null
+  }
+  const [[x,y],[a,b],[u,v],[j,k]]=p
+  const dx=a-u,dy=b-v,ex=j-u,ey=k-v,sx=x-a+u-j,sy=y-b+v-k
+  const det=dx*ey-ex*dy
+  if(Math.abs(det)<w*h*.24||Math.hypot(sx,sy)<.025*Math.min(w,h))return null
+  const g=(sx*ey-sy*ex)/det,l=(sy*dx-sx*dy)/det
+  if(Math.max(Math.abs(g),Math.abs(l),Math.abs(g+l))>.62)return null
+  const width=Math.min(1600,Math.round(Math.max(edge[0],edge[2])))
+  const height=Math.min(1600,Math.round(Math.max(edge[1],edge[3])))
+  const out=Buffer.alloc(width*height)
+  // 单应变换从输出反查原图并双线性采样，不在原图上绘制。
+  for(let row=0;row<height;row++){
+    const t=row/(height-1)
+    for(let col=0;col<width;col++){
+      const s=col/(width-1),z=1+g*s+l*t
+      const px=(x+(a*(1+g)-x)*s+(j*(1+l)-x)*t)/z
+      const py=(y+(b*(1+g)-y)*s+(k*(1+l)-y)*t)/z
+      const i=Math.floor(px),r=Math.floor(py),f=px-i,q=py-r,n=r*w+i
+      out[row*width+col]=Math.round((1-q)*((1-f)*pixels[n]+f*pixels[n+1])+q*((1-f)*pixels[n+w]+f*pixels[n+w+1]))
+    }
+  }
+  return {pixels:out,w:width,h:height}
+}
+
+export function turnSheet(sheet,turn){
+  if(!turn)return sheet
+  const {pixels,w,h}=sheet,out=Buffer.alloc(w*h)
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=y*w+x
+    out[turn===1?x*h+h-1-y:turn===2?w*h-1-i:(w-1-x)*h+y]=pixels[i]
+  }
+  return {pixels:out,w:turn%2?h:w,h:turn%2?w:h}
+}
+
+const probe=tool('tesseract',['/usr/bin/tesseract'])
+function thumbnail(sheet){
+  const {w,h,pixels}=sheet
+  if(Math.max(w,h)<1350)return sheet
+  const width=w>>1,height=h>>1,out=Buffer.alloc(width*height)
+  for(let row=0;row<height;row++)for(let col=0;col<width;col++){
+    const i=2*(row*w+col)
+    out[row*width+col]=(pixels[i]+pixels[i+1]+pixels[i+w]+pixels[i+w+1]+2)>>2
+  }
+  return {pixels:out,w:width,h:height}
+}
+function pgm({pixels,w,h}){
+  return Buffer.concat([Buffer.from('P5\n'+w+' '+h+'\n255\n'),pixels])
+}
+
+export function bestTurn(scores){
+  const [first,second]=[0,1,2,3].sort((a,b)=>scores[b]-scores[a])
+  return scores[first]>=6&&scores[first]>scores[second]*1.45+2?first:null
+}
+
+// 仅读取本机方向探测的置信度，不记录识别内容。候选差距小则不旋转。
+async function direction(sheet,dir){
+  if(!probe||Math.min(sheet.w,sheet.h)<96)return null
+  const scores=[]
+  try{
+    for(let i=0;i<4;i++){
+      const tsv=await run(probe,['stdin','stdout','-l','eng+chi_sim','--psm','6','tsv'],pgm(turnSheet(sheet,i)),dir,4000)
+      let score=0
+      for(const line of tsv.toString().split('\n')){
+        const fields=line.split('\t')
+        if(fields[0]!=='5'||+fields[10]<65)continue
+        const chars=fields[11]?.match(/[\p{L}\p{N}]/gu)?.length||0
+        score+=Math.min(14,chars)*(+fields[10]/100)**2
+      }
+      scores.push(score)
+    }
+    return bestTurn(scores)
+  }catch{return null}
+}
+
+async function orientScan(raw,dir){
+  const original=scanPixels(raw),flat=flattenSheet(original)
+  const page=flat||original,turn=await direction(thumbnail(page),dir)
+  // 未能确认纸面有可读文字时，保留完整画面，避免裁去外围信息。
+  if(flat&&turn===null)return {uncertain:true}
+  const sheet=turnSheet(page,turn)
+  const fine=prepareScan(pgm(sheet))
+  if(!flat&&!turn&&!fine)return {uncertain:turn===null}
+  return {...fine,png:fine?.png||grayPng(sheet.pixels,sheet.w,sheet.h),flat:!!flat,turn,uncertain:turn===null}
+}
+
+
 async function scanInput(dir,format,bytes,page,image){
   if(format==='pdf'){
     const args=['-f',String(page),'-l',String(page),'-singlefile','-scale-to','1600','-gray','-',join(dir,'scan')]
     await run(raster,args,bytes,dir)
-    return prepareScan(await readFile(join(dir,'scan.pgm')))
+    return orientScan(await readFile(join(dir,'scan.pgm')),dir)
   }
   if(process.platform==='darwin'&&existsSync('/usr/bin/sips')){
     const target=join(dir,'scan.bmp')
     await run('/usr/bin/sips',['-s','format','bmp','-Z','1600',image,'--out',target],null,dir,15000)
-    return prepareScan(await readFile(target))
+    return orientScan(await readFile(target),dir)
   }
   return null
 }
@@ -201,13 +319,14 @@ async function recognize(dir,bytes,format,page,table){
   let input=image,enhancement=''
   try{
     const scan=await scanInput(dir,format,bytes,page,image)
-    if(scan){
+    if(!scan||scan.uncertain)enhancement='方向待核对'
+    if(scan?.png){
       const target=join(dir,'normalized.png')
       await writeFile(target,scan.png,{flag:'wx',mode:0o600})
       input=target
-      enhancement=[scan.angle?'已纠偏 '+Math.abs(scan.angle)+'°':'',scan.enhance?'已增强对比度':''].filter(Boolean).join(' · ')
+      enhancement=[scan.flat&&"已校正透视",scan.turn&&(scan.turn===2?"已纠正倒置":"已纠正侧转"),enhancement,scan.angle?'已纠偏 '+Math.abs(scan.angle)+'°':'',scan.enhance?'已增强对比度':''].filter(Boolean).join(' · ')
     }
-  }catch{ /* 可选预处理不可用时沿用原图 */ }
+  }catch{ enhancement='原图识别，请核对方向' }
   const output=await run(engine,['--jinja','-m',model,'--mmproj',vision,'--image',input,'--no-warmup','--temp','0',
     '-c','4096','-n','1600','-p',table?'Table Recognition:':'OCR:'],null,dir,120000)
   const text=output.toString('utf8').trim()
