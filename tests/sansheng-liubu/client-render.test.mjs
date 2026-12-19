@@ -67,7 +67,7 @@ global.fetch = async (url) => {
   const body = {
     ok: true,
     state: MOCK_STATE,
-    edicts:[],lessons:[],catalog:[],samples:[],phases: [], statuses: [], roles: [], pmi: [],
+    edicts:[{id:'return-demo',brief:'模拟回程核对',status:'done',steps:[],result:'模拟成果',decision:{decision:'accept'}}],lessons:[],catalog:[],samples:[],phases: [], statuses: [], roles: [], pmi: [],
     models: [
       { provider: 'bionic', id: 'qwen/qwen3.5-9b', name: 'Qwen 3.5 9B', local: true },
       { provider: 'bionic', id: 'google/gemma-4-12b', name: 'Gemma 4 12B', local: true },
@@ -182,6 +182,16 @@ await act(async()=>container.querySelector('[aria-label="关闭议事"]').click(
 await act(async()=>mainTab('御案').click())
 check(container.querySelector('.court-banner .sh-sections [aria-current]')?.textContent==='流转看板','御案页头标明当前看板')
 check(!container.querySelector('.sh-rail-land'),'移除旧侧栏')
+const returnCard=container.querySelector('.flow-list [title="return-demo"]')
+check(!!returnCard,'看板可定位模拟奏折')
+if(returnCard){
+  const lane=returnCard.closest('.flow-list')
+  lane.scrollTop=70
+  await act(async()=>returnCard.click())
+  check(!!container.querySelector('.case-back')&&!!container.querySelector('.sh-record [data-view="results"]'),'御案内直接查看成果')
+  await act(async()=>container.querySelector('.case-back').click())
+  check(lane.isConnected&&lane.scrollTop===70,'返回时保留原列位置')
+}
 const board=[...container.querySelectorAll('.sh-sections button')].find(b=>b.textContent==='工作包管理')
 check(!!board,'御案可以进入看板')
 await act(async()=>board.click())
