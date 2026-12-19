@@ -551,3 +551,116 @@ test('不同步骤同名附件分别保留，客户端无法指定额外材料',
   assert.equal(new Set(files.map(([name])=>name)).size,3)
   assert.equal(files.filter(([n,v])=>n.startsWith('02-附件/')&&v==='模拟附件').length,2)
 })
+
+// 模拟书展，横向及纵向合并、重复数字、空单元格、批注和页眉页脚。
+function complexWord(t){
+  const sample=spawnSync('python3',['-I','-S','-c',String.raw`
+import io, zipfile,sys
+w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+def para(s):
+ return '<w:p><w:r><w:t>'+s+'</w:t></w:r></w:p>'
+def cell(s,prop=''):
+ return '<w:tc><w:tcPr>'+prop+'</w:tcPr>'+ (para(s) if s else '<w:p/>')+'</w:tc>'
+def row(s):
+ return '<w:tr>'+s+'</w:tr>'
+table='<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>'+''.join('<w:'+side+' w:val="single" w:sz="6" w:color="54877C"/>' for side in ['top','left','bottom','right','insideH','insideV'])+'</w:tblBorders></w:tblPr><w:tblGrid>'+3*'<w:gridCol w:w="3000"/>'+'</w:tblGrid>'
+table+=row(cell('春季书展排期','<w:gridSpan w:val="3"/><w:shd w:fill="C8E2DA"/>'))
+table+=row(cell('展区')+cell('场次')+cell('人数'))
+table+=row(cell('主会场','<w:vMerge w:val="restart"/>')+cell('上午场')+cell('120'))
+table+=row(cell('','<w:vMerge/>')+cell('下午场')+cell('120'))
+table+=row(cell('阅读区')+cell('全天')+cell(''))+'</w:tbl>'
+body='<w:p><w:r><w:rPr><w:b/><w:sz w:val="36"/></w:rPr><w:t>春季书展执行方案</w:t></w:r></w:p>'
+body+='<w:p><w:commentRangeStart w:id="7"/><w:r><w:t>开幕时间</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>上午九点</w:t></w:r><w:commentRangeEnd w:id="7"/><w:r><w:commentReference w:id="7"/></w:r></w:p>'
+body+=table+para('各展区提前十五分钟开放。')
+body+='<w:sectPr><w:headerReference w:type="default" r:id="rId2"/><w:footerReference w:type="default" r:id="rId3"/></w:sectPr>'
+out=io.BytesIO()
+with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
+ z.writestr('word/document.xml',f'<w:document xmlns:w="{w}" xmlns:r="{r}"><w:body>{body}</w:body></w:document>')
+ z.writestr('word/comments.xml',f'<w:comments xmlns:w="{w}"><w:comment w:id="7" w:author="礼部"><w:p><w:r><w:annotationRef/></w:r><w:r><w:t>请核对开幕时间。</w:t></w:r></w:p></w:comment></w:comments>')
+ z.writestr('word/header1.xml',f'<w:hdr xmlns:w="{w}">'+para('书展筹备组 · 模拟材料')+'</w:hdr>')
+ z.writestr('word/footer1.xml',f'<w:ftr xmlns:w="{w}">'+para('内部核阅')+'</w:ftr>')
+ parts=[('comments','comments'),('header','header1'),('footer','footer1')]
+ def rel(items):
+  return '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+''.join(f'<Relationship Id="rId{i+1}" Type="{r}/{typ}" Target="{path}.xml"/>' for i,(typ,path) in enumerate(items))+'</Relationships>'
+ z.writestr('word/_rels/document.xml.rels',rel(parts))
+ z.writestr('_rels/.rels',rel([('officeDocument','word/document')]))
+ z.writestr('[Content_Types].xml','<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+''.join(f'<Override PartName="/word/{path}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{typ}+xml"/>' for typ,path in parts+[('document.main','document')])+'</Types>')
+sys.stdout.buffer.write(out.getvalue())
+`])
+  if(sample.error?.code==='ENOENT'){t.skip('未安装 Python');return null}
+  assert.equal(sample.status,0)
+  return sample.stdout
+}
+test('复杂 Word 只改指定单元格，保留合并、批注锚点、样式与页眉页脚',async t=>{
+  const original=complexWord(t)
+  if(!original)return
+  const {documentJob}=await import('../../src/documents.mjs')
+  const base={format:'docx',bytes:original.toString('base64')}
+  const meta=await documentJob({...base,action:'layout'})
+  assert.equal(meta.tables[0][0][0].width,3)
+  assert.equal(meta.tables[0][2][0].height,2)
+  assert.equal(meta.tables[0][3][1].start,11)
+  assert.equal(meta.comments[0].line,1)
+  assert.equal(meta.comments[0].editable,true)
+  const {text}=await documentJob({...base,action:'read'})
+  const lines=text.split('\n')
+  lines[11]='160';lines[14]='80'
+  const comments=[{id:'7',text:'已核对，九点开幕。'}]
+  const out=await documentJob({...base,action:'write',text:lines.join('\n'),comments})
+  const check=spawnSync('python3',['-I','-S','-c',String.raw`
+import zipfile,sys,io,base64,json
+a,b=[zipfile.ZipFile(io.BytesIO(base64.b64decode(s))) for s in json.load(sys.stdin)]
+assert a.namelist()==b.namelist()
+for key in a.namelist():
+ if key not in ['word/document.xml','word/comments.xml']:assert a.read(key)==b.read(key)
+xml=b.read('word/document.xml').decode()
+assert xml.count('120')==1 and '160' in xml and '80' in xml
+for tag in ['w:gridSpan','w:vMerge','w:commentRangeStart','w:commentRangeEnd','w:commentReference','w:b/']:
+ assert xml.count(tag)==a.read('word/document.xml').decode().count(tag)
+assert b.read('word/comments.xml').decode()==a.read('word/comments.xml').decode().replace('请核对开幕时间。','已核对，九点开幕。')
+`],{input:JSON.stringify([base.bytes,out.bytes])})
+  assert.equal(check.status,0)
+  assert.equal((await documentJob({...base,action:'read',bytes:out.bytes})).text,lines.join('\n'))
+  for(const changes of [[{id:'8',text:'缺失'}],comments.concat(comments),[{id:'7',text:'不能\n增段'}]]){
+    await assert.rejects(documentJob({...base,action:'write',text,comments:changes}),/无法保留原格式/)
+  }
+  await assert.rejects(documentJob({...base,action:'write',text:text+'\n另起一段'}),/无法保留原格式/)
+})
+test('原格式候选稿支持只修批注、继承后再修正文，过期轮次拒绝提交',async t=>{
+  const data=complexWord(t)
+  if(!data)return
+  const {appendRevision}=await import('../../src/delivery.mjs')
+  const {documentJob}=await import('../../src/documents.mjs')
+  const workspace=join(tempHome,'runs','word-demo','run-1')
+  await mkdir(workspace,{recursive:true})
+  const hash=createHash('sha256').update(data).digest('hex'),name='书展.docx'
+  await writeFile(join(workspace,name),data)
+  const e={id:'word-demo',workspace,artifacts:[{name,hash,seq:1,size:data.length}],steps:[{seq:1,deliverable:name}]}
+  const {text}=await documentJob({action:'read',format:'docx',bytes:data.toString('base64')})
+  const body={index:0,count:0,seq:1,parentHash:hash,text,comments:[{id:'7',text:'时间待确认'}]}
+  const rev=await appendRevision(tempHome,e,body)
+  assert.equal(rev.commentCount,1)
+  await assert.rejects(appendRevision(tempHome,e,body),/版本已更新/)
+  const next=await appendRevision(tempHome,e,{...body,count:1,parentHash:rev.hash,text:text.replace('九点','十点'),comments:[]})
+  assert.equal(next.originalHash,hash)
+  assert.equal(next.parentRevision,1)
+  const final=await deliveryFile(tempHome,e,0,next.hash,1)
+  assert.equal((await documentJob({action:'layout',format:'docx',bytes:final.data.toString('base64')})).comments[0].text,'时间待确认')
+  const request={edictId:e.id,index:0,seq:next.seq,name:next.name,hash:next.hash}
+  await assert.rejects(deliveryBundle(tempHome,e,request),/未签收/)
+  e.status='done'
+  e.decision={decision:'accept',finalFile:next}
+  for(const mode of ['external','archive']){
+    const bytes=await deliveryBundle(tempHome,e,{...request,mode})
+    const result=spawnSync('python3',['-I','-c',`
+import io,sys,json,hashlib,zipfile
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+ assert z.testzip() is None
+ print(json.dumps([hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.endswith('.docx')]))
+`],{input:bytes})
+    assert.equal(result.status,0)
+    assert.deepEqual(JSON.parse(result.stdout).sort(),mode==='external'?[next.hash]:[hash,rev.hash,next.hash].sort())
+  }
+  assert.deepEqual(readFileSync(join(workspace,name)),data)
+})
