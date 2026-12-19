@@ -700,6 +700,7 @@ const SSLComponents = {
   border:1px solid var(--qc-paper-line-2);border-left:3px solid var(--qc-ok);
   padding:10px 13px;border-radius:9px;box-shadow:var(--qc-shadow-lg);max-width:380px;color:var(--qc-ink);
 }
+[data-sansheng]:has(.dispatch-review) .sh-toast:not(.error){display:none}
 [data-sansheng] .sh-toast.error{border-left-color:var(--qc-seal);color:var(--qc-seal)}
 [data-sansheng] .sh-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
