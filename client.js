@@ -5086,7 +5086,7 @@ const SSLComponents = {
       const format=file.name.split('.').pop().toLowerCase().replace('jpeg','jpg')
       const start=async()=>{
         if(busy||!Number.isInteger(+page)||+page<1||+page>5000)return
-        if(!window.confirm('使用本机 PaddleOCR-VL-1.8 识别「'+file.name+'」'+(format==='pdf'?'第 '+page+' 页':'')+'，仅在本机运行，不上传、不付费，短时占用算力。确认继续？'))return
+        if(!window.confirm('本机校正方向并用 PaddleOCR-VL-1.8 识别「'+file.name+'」'+(format==='pdf'?'第 '+page+' 页':'')+'，仅在本机运行，不上传、不付费，短时占用算力。确认继续？'))return
         wait(true);report('')
         try{
           const {text,enhancement}=await extractDocument(await file.arrayBuffer(),format,undefined,{action:'ocr',confirm:true,page:+page,table})
@@ -5662,7 +5662,7 @@ const SSLComponents = {
             h('button',{className:'sh-btn primary',disabled:loading,onClick:load},loading?'读取中…':error?'重试定位':'查看第 '+item.page+' 页'),
           h('small',{role:'status'},item.boxes.length?'黄色为命中位置，黑色为脱敏范围':enabled&&sheet?(scanStatus||'本机识别中…'):'请核对图像和文字')),
         sheet&&h('div',{className:'mask-tools'},
-          !item.boxes.length&&!enabled&&h('button',{className:'orbit-step',disabled:blocked,onClick:enable,title:'本次核阅中，自动识别此文件随后打开的扫描页。仅用本机 PaddleOCR，不上传。'},'本机自动识别'),
+          !item.boxes.length&&!enabled&&h('button',{className:'orbit-step',disabled:blocked,onClick:enable,title:'本次核阅中，自动识别此文件随后打开的扫描页。本机校正方向并识别，请按原页框选，不上传。'},'本机自动识别'),
           !!item.boxes.length&&!boxes.length&&h('button',{className:'orbit-step',disabled:blocked,onClick:()=>update(item.boxes)},'遮盖高亮处'),
           h('button',{className:'orbit-step',disabled:blocked||boxes.length>=50,'aria-pressed':drawing,onClick:()=>{fail('');draw(!drawing)}},drawing?'取消框选':'框选脱敏'),
           !!boxes.length&&h('button',{className:'orbit-step',disabled:blocked,onClick:()=>update(boxes.slice(0,-1))},'撤销上一区域'),

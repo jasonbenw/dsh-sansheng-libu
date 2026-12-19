@@ -1324,3 +1324,45 @@ test('低清小字增强保留不同灰阶，输入和原始像素坐标不变',
   assert.ok(at(32,35)<at(32,60))
   assert.deepEqual(prepareScan(input).png,png)
 })
+
+test('四向探测拒绝空白、低分和方向冲突',async()=>{
+  const {bestTurn}=await import('../../src/documents.mjs')
+  assert.equal(bestTurn([0,0,0,0]),null)
+  assert.equal(bestTurn([0,5,0,1]),null)
+  assert.equal(bestTurn([2,26,28,1]),null)
+  for(let i=0;i<4;i++)assert.equal(bestTurn([0,1,2,3].map(j=>j===i?30:4)),i)
+})
+
+test('横竖互转与倒置逐像素可逆，不写入原始缓冲',async()=>{
+  const {turnSheet}=await import('../../src/documents.mjs')
+  const a={w:3,h:2,pixels:Buffer.from([1,2,3,4,5,6])}
+  assert.deepEqual([...turnSheet(a,1).pixels],[4,1,5,2,6,3])
+  assert.deepEqual([...turnSheet(a,2).pixels],[6,5,4,3,2,1])
+  for(const t of [1,2,3])assert.deepEqual(turnSheet(turnSheet(a,t),4-t),a)
+  assert.deepEqual([...a.pixels],[1,2,3,4,5,6])
+})
+
+test('梯形纸面拉正，四角标记位置保持，缺边、背景和普通页面不裁切',async()=>{
+  const {flattenSheet}=await import('../../src/documents.mjs')
+  const w=600,h=420,pixels=Buffer.alloc(w*h,48)
+  const sheet={w,h,pixels}
+  assert.equal(flattenSheet(sheet),null)
+  for(let y=40;y<=380;y++){
+    const x=Math.round(100-60*(y-40)/340)
+    pixels.fill(234,y*w+x,y*w+w-x)
+  }
+  for(const [x,y] of [[143,84],[457,84],[106,318],[494,318]]){
+    for(let j=-20;j<20;j++)pixels.fill(25,(y+j)*w+x-20,(y+j)*w+x+20)
+  }
+  const saved=Buffer.from(pixels)
+  const out=flattenSheet(sheet)
+  assert.ok(out.w>=510&&out.h>=340)
+  for(const fx of [.125,.875])for(const fy of [.15,.85]){
+    assert.ok(out.pixels[Math.round(fy*out.h)*out.w+Math.round(fx*out.w)]<60)
+  }
+  assert.deepEqual(pixels,saved)
+  pixels.fill(234,0,100*w)
+  assert.equal(flattenSheet(sheet),null)
+  pixels.fill(255)
+  assert.equal(flattenSheet(sheet),null)
+})
