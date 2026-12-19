@@ -1783,6 +1783,22 @@ const SSLComponents = {
 .sh-jade .folio-find button{background:#f4f5e9;border:1px solid #32645b42;color:#115249;border-radius:7px;min-height:33px;padding:3px 9px;cursor:pointer;font-size:14px}
 .sh-jade .folio-find select.sh-select{width:10em;max-width:100%;min-width:0;text-overflow:ellipsis;height:35px;padding:3px 6px}
 .sh-jade .revision-nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.sh-jade .signed-delivery{min-width:0;overflow-wrap:anywhere;margin:10px 0}
+.sh-jade .signed-main{padding:12px 14px;background:#e9f1e9;border-left:3px solid #26705f;border-radius:8px}
+.sh-jade .signed-main a{font-size:16px;font-weight:bold;color:#125548}
+.sh-jade .signed-others a{color:#30554e;text-decoration-color:#9bb7a9;text-underline-offset:3px}
+.sh-jade .signed-others>.revision-nav{gap:14px}
+.sh-jade .signed-others>div:not(.revision-nav){padding:6px 0;border-bottom:1px solid #30554e1a}
+.sh-jade .signed-others .sh-actions a::before{content:'↓ ';color:#48786d}
+.sh-jade .signed-main .sh-actions small{order:3}
+.sh-jade .signed-main [role=alert]{display:block;color:#982e22}
+.sh-jade .signed-title{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;color:#174e43}
+.sh-jade .signed-delivery .signed-title button{width:auto;padding:7px 12px}
+.sh-jade .signed-delivery .sh-actions>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.sh-jade .signed-others{padding:5px 0}
+.sh-jade .signed-others button[aria-pressed=true]{font-weight:bold;border-bottom:2px solid #26705f}
+.sh-jade .signed-others .revision-nav input{width:150px;margin-left:auto}
+.sh-jade .signed-delivery button.sh-btn:not(.primary){background:#fffdf6;color:#174844;border-color:#76938a}
 .sh-jade .revision-nav small{margin:0;color:#30554e}
 .sh-jade dialog.sheet-dialog{padding:0;border:1px solid #d7cbb4;border-radius:13px;background:#fbf9f0;color:#173f40;width:min(830px,96vw);max-width:96vw;max-height:94dvh;margin:auto;position:fixed;inset:0;box-shadow:0 18px 70px #132c3038}
 .sh-jade dialog.sheet-dialog[open]{display:flex;flex-direction:column;height:90dvh;overflow:hidden}
@@ -4587,7 +4603,7 @@ const SSLComponents = {
       }
       const rows=[...grouped.values()].filter(r=>r.done||r.docs.length||r.records.length)
         .filter(r=>[r.title,r.t?.id,...r.docs.flatMap(d=>[d.title,...(d.files||[]).map(f=>f.name)]),
-          ...r.records.flatMap(e=>[e.id,e.brief,...(e.artifacts||[]).map(a=>a.name)])]
+          ...r.records.flatMap(e=>[e.id,e.brief,...receiptFiles(e).map(a=>a.name)])]
           .some(v=>String(v||'').toLowerCase().includes(input)))
         .sort((a,b)=>Number(b.id===target?.row)-Number(a.id===target?.row)||Number(b.done)-Number(a.done)||receiptTime(b)-receiptTime(a))
       function receiptTime(r){return r.t?.updatedAt||r.records[0]?.decision?.at||r.records[0]?.updatedAt||0}
@@ -4741,6 +4757,72 @@ const SSLComponents = {
         decisionButton('accept','人工签收'),decisionButton('reject','退回整改'))
     }
 
+    function packageGroups(files,final){
+      const history=[],attachments=[]
+      for(const f of files){
+        if(f===final)continue
+        if(f.revision||final.revision&&f.seq===final.seq&&f.hash===final.originalHash)history.push(f)
+        else attachments.push(f)
+      }
+      history.sort((a,b)=>(b.revision||0)-(a.revision||0))
+      return {attachments,history}
+    }
+    function SignedDelivery({source,versions,files,final,input}){
+      const {attachments,history}=packageGroups(files,final)
+      const [query,search]=React.useState(()=>files.some(f=>f!==final&&f.name.toLowerCase().includes(input))?input:'')
+      const matches=f=>!query||f.name.toLowerCase().includes(query.trim().toLowerCase())
+      const [tab,select]=React.useState(()=>attachments.some(matches)?'attachments':'history')
+      const [busy,wait]=React.useState(false)
+      const [error,fail]=React.useState('')
+      const downloading=React.useRef(false)
+      const pack=async()=>{
+        if(downloading.current)return
+        downloading.current=true
+        wait(true);fail('')
+        try{
+          const res=await fetch(API+'/libu/bundle',{method:'POST',redirect:'error',cache:'no-store',
+            headers:{'content-type':'application/json','x-sansheng-panel':'1'},
+            body:JSON.stringify({edictId:source.id,index:versions.currentIndex,seq:final.seq,name:final.name,hash:final.hash})})
+          if(!res.ok||res.headers.get('content-type')!=='application/zip'){
+            const detail=await res.json().catch(()=>({}))
+            throw Error(detail.error||'未生成交付包，请重试或单独下载。')
+          }
+          const blob=await res.blob()
+          if(!blob.size||blob.size!==Number(res.headers.get('content-length')))throw Error('交付包下载不完整，请重试。')
+          const url=URL.createObjectURL(blob)
+          try{
+            const link=document.createElement('a')
+            link.href=url
+            link.download='交付包-'+source.id+'-第'+(versions.currentIndex+1)+'轮'+(history.length?'-含历史稿':'')+'.zip'
+            link.click()
+          }finally{window.setTimeout(()=>URL.revokeObjectURL(url),30000)}
+        }catch(err){fail(err instanceof TypeError?'连接中断，请重试或单独下载。':err.message)}
+        finally{wait(false);downloading.current=false}
+      }
+      const file=f=>h(DeliveryFile,{key:fileChoice(f),source,versions,f,isFinal:f===final,featured:f===final,packaged:true,
+        href:fileURL(source.id,versions.currentIndex,f),label:displayName(f)})
+      const list=tab==='history'?history:attachments
+      const visible=list.filter(matches)
+      const switcher=(id,label,items)=>items.length>0&&h('button',{className:'orbit-step','aria-pressed':tab===id,
+        onClick:()=>select(id)},label+' '+items.filter(matches).length)
+      return h('section',{className:'signed-delivery','aria-label':'本轮交付成果'},
+        h('div',{className:'signed-main'},
+          h('div',{className:'signed-title'},h('strong',null,'最终定稿'),
+            h('button',{className:'sh-btn primary',disabled:busy,onClick:pack},
+              busy?'正在核验文件…':'打包下载'+(history.length?' · 含历史稿':''))),
+          file(final),
+          error&&h('small',{role:'alert'},error)),
+        files.length>1&&h('div',{className:'signed-others'},
+          h('div',{className:'revision-nav'},switcher('attachments','附件',attachments),switcher('history','修订记录',history),
+            (files.length>4||query)&&h('input',{type:'search',className:'sh-input','aria-label':'筛选附件与历史稿',placeholder:'按文件名查找',value:query,
+              onChange:e=>{const q=e.target.value;search(q)
+                const hit=f=>f.name.toLowerCase().includes(q.trim().toLowerCase())
+                if(!list.some(hit))select(attachments.some(hit)?'attachments':'history')
+              }})),
+          visible.length?visible.map(file):h('small',{role:'status'},'未找到匹配的文件')))
+    }
+
+
     function DeliveryRounds({e,open,input,children}){
       const [data,show]=React.useState(null)
       const [attempt,retry]=React.useState(0)
@@ -4751,12 +4833,18 @@ const SSLComponents = {
         return ()=>controller.abort()
       },[url,attempt])
       const finalFile=signed(e)&&e.decision?.decision==='accept'?e.decision.finalFile:null
-      const round=v=>h('section',{key:v.index},
+      const round=v=>{
+        const final=v.index===data.currentIndex&&confirmedFile(v.files,finalFile)
+        if(final&&Number.isSafeInteger(final.seq))return h('section',{key:v.index},
+          h(SignedDelivery,{source:e,versions:data,files:v.files,final,input:input||''}),
+          v.notes.filter(n=>open||n!==e.decision?.note).map((n,i)=>h('p',{key:i},n)))
+        return h('section',{key:v.index},
         h('strong',null,'第 '+(v.index+1)+' 轮 · '+({approve:'复核通过',reject:'复核退回'}[v.verdict]||'暂无复核结论')),
         v.index===data.currentIndex&&signed(e)&&v.files.length>1&&!confirmedFile(v.files,finalFile)&&h('small',null,' · 未指定定稿'),
         v.index===data.currentIndex&&h(ResultSummary,{e,files:v.files}),
         h(RoundFiles,{files:v.files,versions:v.index===data.currentIndex?data:null,compact:!open,finalFile:v.index===data.currentIndex?finalFile:null,source:v.index===data.currentIndex?e:null,base:API+url+'&index='+v.index+'&hash=',input}),
         v.notes.filter(n=>open||v.index!==data.currentIndex||!signed(e)||n!==e.decision?.note).map((n,i)=>h('p',{key:i},n)))
+      }
       const history=data&&data.editions.filter(v=>v.index!==data.currentIndex).reverse()
       const latest=data&&data.editions.find(v=>v.index===data.currentIndex)
       const text=typeof e.result==='string'?e.result.trim():''
@@ -4880,7 +4968,7 @@ const SSLComponents = {
       }
       return {index,name:file.name,seq:file.seq,hash:file.hash,choices}
     }
-    function DeliveryFile({href,f,label,isFinal,source,attachment,task,folio,versions}){
+    function DeliveryFile({href,f,label,isFinal,source,attachment,task,folio,versions,featured,packaged}){
       const {office,readable}=previewType(f)
       const [expanded,toggle]=React.useState(!!folio&&readable)
       const [preview,set]=React.useState(null)
@@ -4911,7 +4999,7 @@ const SSLComponents = {
       const title=(source?source.id+' · ':'')+(tools?'第 '+(tools.index+1)+' 轮 · 第 '+f.seq+' 步 · ':'')+(preview?.label||label)
       return h('div',null,
         h('div',{className:'sh-actions'},
-          isFinal&&h('strong',{className:'sh-final'},'最终定稿'),
+          isFinal&&!featured&&h('strong',{className:'sh-final'},'最终定稿'),
           selectable&&h('button',{className:chosen?'sh-btn primary':'sh-btn',disabled:ctx.busy,
             'aria-pressed':chosen,title:'选择已保存的文件，不包含暂存修改。签收后生效。',
             onClick:()=>receipt.choose(chosen?'':fileChoice(f))},chosen?(f.revision?'已选修订稿 · 待签收':'已选原件 · 待签收'):'选为定稿'),
@@ -4920,7 +5008,7 @@ const SSLComponents = {
           folio&&h('small',null,'第 '+(folio.index+1)+' 轮'),
           !attachment&&source&&office&&readable&&source.status==='done'&&(folio||versions)&&
             h(PageProof,{label:displayName(f),getFile:()=>chosenBytes(source,f)}),
-          attachment?h('span',null,label):h('a',{href,download:f.name},(folio?'下载 · ':'校验并下载 · ')+label),
+          attachment?h('span',null,label):h('a',{href,download:f.name,...(packaged?{title:'校验并下载 · '+label}:{})},(featured?'下载定稿 · ':packaged?'':folio?'下载 · ':'校验并下载 · ')+label),
           !folio&&readable&&h('button',{className:'sh-btn','aria-expanded':expanded,onClick:()=>{set(null);toggle(!expanded)}},expanded?'收起预览':office?'提取正文':'预览')),
         folio&&!readable&&h('small',null,'暂不支持此格式或大小，请下载查看。'),
         expanded&&(preview?.text?h(React.Fragment,null,!tools&&h(Reading,{text:preview.text}),

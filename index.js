@@ -261,7 +261,7 @@ function toolDefinition(name, description, properties, required, execute) {
   }
 }
 
-import { editions, deliveryFile, appendRevision, revisionsAt } from './src/delivery.mjs'
+import { editions, deliveryFile, deliveryBundle, appendRevision, revisionsAt } from './src/delivery.mjs'
 import { manage } from './src/access.mjs'
 import { readerTools } from './src/reader.mjs'
 
@@ -665,6 +665,7 @@ export function apply(ctx) {
     return planFor(brief,criteria,store.snapshot().config,await catalogForRoles(),await jobs.models(),rows)
   }
 
+  let packing=false
   const route = async (method, req, res, url) => {
     const routePath = url.pathname.replace(/^\/sansheng-api/, '') || '/'
 
@@ -717,13 +718,28 @@ export function apply(ctx) {
         res.end(data)
         return
       }
-      if (['access','document','revision'].includes(libuPath)) {
+      if (['access','document','revision','bundle'].includes(libuPath)) {
         const headers=req.headers||{}
         const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket?.remoteAddress)
         if(method!=='POST'||!local||headers['x-sansheng-panel']!=='1'||
           !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(headers.origin||'')||
           new URL(headers.origin).host!==headers.host){
           sendJson(res,403,{ok:false,error:libuPath!=='access'?'请在本机同源面板处理文档':'请在本机同源面板管理接入'})
+          return
+        }
+        if(libuPath==='bundle'){
+          const body=await readJson(req,4096)
+          if(typeof body.edictId!=='string'||!/^[a-zA-Z0-9-]{1,64}$/.test(body.edictId))throw Error('请选择有效奏折')
+          if(packing)throw Error('正在整理交付包，请稍后重试')
+          packing=true
+          try{
+            const e=await unifiedStore.getEdict(body.edictId)
+            if(!e)throw Error('奏折不存在')
+            const data=await deliveryBundle(engineDataRoot,e,body)
+            res.writeHead(200,{'content-type':'application/zip','cache-control':'no-store',
+              'content-length':data.length,'content-disposition':'attachment; filename="delivery.zip"'})
+            res.end(data)
+          }finally{packing=false}
           return
         }
         if(libuPath==='revision'){

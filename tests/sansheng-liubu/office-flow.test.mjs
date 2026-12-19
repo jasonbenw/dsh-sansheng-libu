@@ -2,7 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
-import {deliveryFile} from '../../src/delivery.mjs'
+import {createHash} from 'node:crypto'
+import {mkdir} from 'node:fs/promises'
+import {deliveryBundle,deliveryFile} from '../../src/delivery.mjs'
 import {readFileSync} from 'node:fs'
 import {writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
@@ -160,6 +162,7 @@ test('原件连续修订、历史校验、拒绝过期版本和核对后签收',
   assert.equal(accepted.edict.decision.finalFile.hash,b.file.hash)
   assert.equal(accepted.edict.artifacts.length,1)
   assert.equal(accepted.edict.revisions.length,2)
+  await verifyBundleResponse(edictId,0,b.file)
   assert.equal((await api('revision',{...input,count:2})).ok,false)
   assert.equal((await api('delivery?verify=1&id='+edictId)).verified,3)
 })
@@ -194,6 +197,7 @@ test('退回重办保留旧候选稿，禁止跨轮提交或误签，新轮可�
   assert.ok(accepted.ok,accepted.error)
   assert.equal(accepted.edict.decision.finalFile.hash,next.hash)
   assert.equal(accepted.edict.revisions.length,2)
+  await verifyBundleResponse(edictId,1,next)
 })
 
 test('奏册与签收区连续读取文档时依次处理，失败后继续，已取消的排队请求跳过',async()=>{
@@ -449,3 +453,64 @@ test('页眉页脚隔开跨页修改时仅标记正文',()=>{
   assert.deepEqual(hits.map(w=>w.page),[1,1,2,2])
   assert(hits.every(w=>w.y===10))
 })
+
+async function bundleSample(id){
+  const workspace=join(tempHome,'runs',id,'run-2')
+  await mkdir(workspace,{recursive:true})
+  async function make(seq,name,content){
+    const data=Buffer.from(content)
+    await writeFile(join(workspace,name),data)
+    return {seq,name,hash:createHash('sha256').update(data).digest('hex'),size:data.length}
+  }
+  const a=await make(1,'通知.md','初稿')
+  const b=await make(2,'活动表.csv','模拟附件')
+  const draft={...await make(1,'第一次修订.md','签收版本'),index:1,revision:1,parentHash:a.hash,originalHash:a.hash}
+  const later={...await make(1,'第二次修订.md','未采用'),index:1,revision:2,parentHash:draft.hash,originalHash:a.hash}
+  const e={id,status:'done',workspace,artifacts:[a,b],attempts:[{artifacts:[{name:'旧轮次.txt'}]}],
+    revisions:[{index:0,name:'旧轮修订.txt'},draft,later],decision:{decision:'accept',finalFile:draft}}
+  return {e,request:{edictId:id,index:1,seq:1,name:draft.name,hash:draft.hash}}
+}
+test('完整交付包以签收文件为准，保留原件及其他修订，排除旧轮次',async()=>{
+  const {e,request}=await bundleSample('demo-archive')
+  const bytes=await deliveryBundle(tempHome,e,request)
+  const result=spawnSync('python3',['-I','-c',`
+import io,sys,zipfile
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+ assert z.testzip() is None
+ assert len(z.namelist())==5
+ assert z.read('01-最终定稿/003-第一次修订.md').decode()=='签收版本'
+ assert z.read('02-附件/002-活动表.csv').decode()=='模拟附件'
+ assert z.read('03-修订记录/001-通知.md').decode()=='初稿'
+ assert z.read('03-修订记录/004-第二次修订.md').decode()=='未采用'
+ assert '源自' in z.read('交付清单.txt').decode()
+`],{input:bytes})
+  assert.equal(result.status,0,result.stderr?.toString())
+})
+test('不接受未签收、错轮、过期定稿、断链和内容被替换的交付包',async()=>{
+  const {e,request}=await bundleSample('demo-changed')
+  for(const extra of [{index:0},{edictId:'other'},{seq:2},{hash:e.artifacts[0].hash},{name:'任意文件'}])
+    await assert.rejects(deliveryBundle(tempHome,e,{...request,...extra}))
+  for(const extra of [{status:'review'},{decision:{decision:'reject'}},{artifacts:[]},{artifacts:Array(101).fill(e.artifacts[0])}])
+    await assert.rejects(deliveryBundle(tempHome,{...e,...extra},request))
+  await writeFile(join(e.workspace,'活动表.csv'),'附件变动')
+  await assert.rejects(deliveryBundle(tempHome,e,request),/缺失|变动/)
+})
+test('分组保留同名不同步骤附件，不把未采用修订当成定稿',()=>{
+  const group=new Function(proofCode.slice(proofCode.indexOf('    function packageGroups('),proofCode.indexOf('    function SignedDelivery('))+';return packageGroups')()
+  const a={seq:1,name:'通知',hash:'a'},b={...a,seq:2},c={...a,revision:1,originalHash:'a',hash:'c'}
+  const d={...c,revision:2,hash:'d'}
+  assert.deepEqual(group([a,b,c,d],c),{attachments:[b],history:[d,a]})
+  assert.deepEqual(group([a,b,c,d],a),{attachments:[b],history:[d,c]})
+})
+
+async function verifyBundleResponse(edictId,index,file){
+  const pack={edictId,index,seq:file.seq,name:file.name,hash:file.hash}
+  assert.equal((await callApi(h,'POST','/sansheng-api/libu/bundle',pack)).status,403)
+  assert.equal((await api('bundle',{...pack,index:index+1})).ok,false)
+  const res={writeHead(status,headers){this.status=status;this.headers=headers},end(data){this.data=data}}
+  await h.routes.find(r=>r.kind==='prefix').handler({...panel,method:'POST',url:'/sansheng-api/libu/bundle',
+    async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify(pack))}},res)
+  assert.equal(res.headers['content-type'],'application/zip',String(res.data).slice(0,80))
+  assert.equal(res.headers['content-length'],res.data.length)
+  assert.equal(res.data.readUInt32LE(0),0x04034b50)
+}
