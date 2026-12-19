@@ -1902,6 +1902,174 @@ const SSLComponents = {
  .sh-jade .folio-find input.sh-input{flex-basis:100%}
 }
 
+/* 各栏目共享主导航、卷首、操作区与内容区。宽度以宿主面板为准。 */
+.sh-jade[data-page]{--court-line:#d7ded4;--court-paper:#fffef9;--court-ink:#163f3c;--court-sub:#4a6862}
+.sh-jade[data-page] .sh-body.sh-split,.sh-jade[data-page=memorials] .sh-body{display:block;width:100%;max-width:1260px;margin:auto;padding:24px 32px 48px;box-sizing:border-box}
+.sh-jade[data-page]:not([data-page=朝堂]) .sh-panorama{display:none}
+.sh-jade[data-page] .sh-head .sh-tabs{gap:8px}
+.sh-jade[data-page] .sh-tab[aria-current]{font-weight:700}
+.sh-jade[data-page] .sh-titlebar>.sh-actions{border-radius:24px;padding:0 4px;background:#17544708}
+.sh-jade .court-banner{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;background:linear-gradient(115deg,#103b3c,#245950 67%,#54776a);margin-bottom:20px;color:#fffdf2;box-shadow:0 4px 12px #1a474012}
+.sh-jade .court-banner>.dispatch-scene{width:38%;height:132%;top:-12%;mask-image:linear-gradient(90deg,transparent 14%,#000 66%)}
+.sh-jade .court-intro{display:flex;align-items:center;gap:20px;padding:22px 28px 12px;min-height:40px;flex-wrap:wrap}
+.sh-jade .court-banner .court-intro>h2{font:600 30px/1.25 var(--qc-serif);color:#fffdf2;letter-spacing:.12em;margin:0}
+.sh-jade .court-scope{display:flex;align-items:center;color:#f6e5be;font:14px/1.5 system-ui;min-width:0;max-width:55%;border-left:1px solid #e5d7b762;padding-left:16px}
+.sh-jade .court-scope span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.sh-jade .court-scope select{background:#15443f;border:1px solid #a9ccbc80;color:#ffefd0;min-width:0;max-width:100%;padding:6px 12px;border-radius:8px}
+.sh-jade .court-banner .court-caption{display:block;margin:0 28px 24px;color:#e6f1e6;font-size:15px;letter-spacing:.08em}
+.sh-jade .sh-body .court-banner .sh-sections{position:relative;top:auto;display:flex;align-items:center;gap:4px;max-height:none;padding:0 24px 16px;flex-wrap:nowrap;margin:0;background:none;box-shadow:none;border:0;backdrop-filter:none;overflow:auto;scrollbar-width:thin;scrollbar-color:#b7ccbc66 transparent}
+.sh-jade .sh-body .court-banner .sh-sections button.sh-btn{background:#123e39a8;color:#eef6ec;padding:8px 16px;white-space:nowrap;min-height:40px;border:0;border-radius:10px;flex:none;text-align:center}
+.sh-jade .sh-body .court-banner .sh-sections button.sh-btn:hover{background:#336a61}
+.sh-jade .sh-body .court-banner .sh-sections button.sh-btn[aria-current]{color:#143b37;background:#f3dfb6;box-shadow:none;font-weight:600}
+.sh-jade .sh-body .court-banner .sh-sections button.sh-btn:after,.sh-jade .sh-duty .sh-launcher:after{content:none}
+.sh-jade .court-banner button:focus-visible{outline:2px solid #ffdd85;outline-offset:2px}
+.sh-jade .sh-body .court-intro button.sh-create{margin:0;background:#ffebbe;color:#183d38;border:0;min-height:36px}
+.sh-jade[data-page] .sh-body :is(.sh-panel,.sh-role,.sh-card):not(.sh-compose,.sh-record){border-radius:16px;box-shadow:0 2px 8px #153d3708;border-color:var(--court-line)}
+.sh-jade[data-page] .sh-workspace :is(.sh-btn,.sh-select,.sh-input){font-size:14px}
+.sh-jade[data-page] .sh-workspace button.sh-btn:not(.primary,.danger):not(:disabled):not(.dispatch-tools *){color:#1a4d47;border-color:#adbfaf;background:#fffef8}
+.sh-jade[data-page] .sh-workspace button.sh-btn:not(.primary,.danger):hover:not(:disabled):not(.dispatch-tools *){background:#e6f0e8}
+.sh-jade[data-page] .sh-workspace .sh-btn.primary:not(.danger){background:#175a50;border-color:#175a50;color:white;box-shadow:0 2px 5px #15403816}
+.sh-jade .sh-body .sh-compose .sh-epilogue button{padding:12px 8px;letter-spacing:.2em}
+.sh-jade .sh-body .sh-compose .sh-target{display:flex;align-items:center;padding:4px 16px;gap:8px;border:1px solid #26594f1c;background:#fffef6bd;border-radius:12px}
+.sh-jade .sh-compose .sh-target .sh-launcher{border:0}
+.sh-jade .court-compose-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;border-radius:16px;background:#fffdf5c9;border:1px solid #26594f22;padding:4px 12px;flex-wrap:wrap}
+.sh-jade .sh-body .sh-compose .court-compose-tools .sh-target{margin:0;padding:0;flex:1 1 280px;min-width:0;border:0;background:none;justify-content:flex-start;gap:4px 16px}
+.sh-jade .sh-compose .court-compose-tools .sh-target>.sh-settings{min-width:0}
+.sh-jade .court-compose-tools .sh-settings>.sh-launcher{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:4px 8px}
+.sh-jade .court-compose-tools .sh-settings>.sh-launcher span{font:13px system-ui;overflow-wrap:anywhere}
+.sh-jade .court-compose-tools .sh-target>small{color:#84512d}
+.sh-jade .sh-bench .sh-recent>.sh-launcher{width:fit-content;margin:auto;padding:8px 16px;border-radius:24px}
+.sh-jade .sh-progress-head{padding:12px 16px;border-radius:12px;background:#e9efe6}
+.sh-jade .sh-body .sh-register[aria-label="御案待办"]{padding:20px;gap:12px}
+.sh-jade .sh-body .flow-head h2{font:600 22px/1.4 var(--qc-serif);margin:0}
+.sh-jade .sh-register>.team-filter{gap:8px;margin:0;display:flex;flex-wrap:wrap}
+.sh-jade .sh-register>.team-filter .team-focus{background:#edf1ea;border:0;color:#245749;border-radius:20px;padding:6px 14px;min-height:36px;font-size:14px}
+.sh-jade .sh-register>.team-filter .team-focus:first-child{background:#f8e8db;color:#893b26}
+.sh-jade .sh-register>.team-filter .team-focus[aria-pressed=true]{background:#165449;color:white}
+.sh-jade .flow-board>section[data-lane]{padding:12px;box-shadow:none;border-radius:12px;border-top-width:3px}
+.sh-jade .flow-board>section[data-lane] h3 small{border-radius:16px;background:#ffffffcc;padding:2px 10px;font:600 13px system-ui;color:var(--tone)}
+.sh-jade .flow-board .flow-list{max-height:min(50dvh,560px)}
+.sh-jade .flow-board .sh-slip span{font-size:13px;line-height:1.5}
+.sh-jade .sh-body .sh-register .flow-board .sh-item .sh-slip b{font:600 16px/1.5 system-ui;color:#153f3a}
+.sh-jade .sh-body .sh-register .flow-board article.sh-item:not(.sh-compose){background:#fffefa;padding:14px;border:1px solid #294c421a;border-radius:12px}
+.sh-jade .sh-body .sh-register:is(.sh-results,[aria-label="史馆检索"]),.sh-jade .sh-body .sh-panel.court-duty{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;min-width:0;background:none;box-shadow:none;border:0;padding:0}
+.sh-jade .sh-body .sh-register:is(.sh-results,[aria-label="史馆检索"])>:not(article),.sh-jade .court-duty>*{grid-column:1/-1}
+.sh-jade .sh-body .sh-register.sh-results[data-reading=false]{grid-template-columns:repeat(6,minmax(0,1fr))}
+.sh-jade .sh-body .sh-register.sh-results[data-reading=false]>article{grid-column:span 2}
+.sh-jade .sh-body .sh-register.sh-results[data-reading=false]>.sh-documents{grid-column:5/-1;grid-row:1;padding:0}
+.sh-jade .sh-body .sh-register.sh-results[data-reading=false]>input{grid-column:1/5;grid-row:1}
+.sh-jade .sh-body .sh-results .sh-documents>.sh-launcher{padding:10px 16px;border-radius:12px;background:#e3eee6;border:1px solid #a0c1af;color:#164940;font-size:14px}
+.sh-jade .sh-body .sh-results[data-reading=true]>article{grid-column:1/-1}
+.sh-jade .sh-body .sh-register.sh-results[data-reading=false]>article.sh-item,.sh-jade .sh-body .sh-register>article.sh-item[data-archive]{padding:0;margin:0;border:1px solid var(--court-line);background:var(--court-paper);border-radius:16px;box-shadow:0 2px 6px #173b3108;min-width:0;overflow:hidden}
+.sh-jade .sh-body .sh-register:is(.sh-results,[aria-label="史馆检索"])>article.sh-item>.sh-slip{padding:20px;min-height:148px;height:100%;width:100%;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;text-align:left;border:0;border-radius:0;background:linear-gradient(125deg,#eff4ea66,transparent 65%)}
+.sh-jade .sh-body .sh-register:is(.sh-results,[aria-label="史馆检索"])>article.sh-item>.sh-slip:hover{background:#edf3e9}
+.sh-jade .sh-body .sh-register:is(.sh-results,[aria-label="史馆检索"])>article.sh-item>.sh-slip b{font:600 20px/1.45 var(--qc-serif);color:#193d39;overflow-wrap:anywhere}
+.sh-jade .court-file-mark,.sh-jade .court-file-time{display:flex;align-items:center;gap:8px;font:13px/1.5 system-ui;color:#276451}
+.sh-jade .court-file-mark{order:-1}
+.sh-jade .court-file-mark small{font:inherit;color:inherit;margin:0}
+.sh-jade .court-file-mark svg{background:#dceee3;border-radius:8px;padding:7px;width:32px;height:32px;box-sizing:border-box}
+.sh-jade [data-complete=false] .court-file-mark{color:#8b472a}
+.sh-jade [data-complete=false] .court-file-mark svg{background:#f7e6d5}
+.sh-jade .court-file-time{justify-content:space-between;margin-top:auto;color:#65756e}
+.sh-jade .court-file-time span{font-size:20px;color:#215948}
+.sh-jade .court-file-note{font:14px/1.5 system-ui;color:#4e6860;overflow-wrap:anywhere}
+.sh-jade .sh-body .sh-register[aria-label="史馆检索"]>h2.sh-live,.sh-jade .sh-body .court-duty .sh-duty-title{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.sh-jade .sh-body .sh-register>article.sh-item[data-archive] .sh-history-row{padding:20px;border:0}
+.sh-jade .sh-body .sh-register>article[data-archive]:not([data-archive="奏折"]){grid-column:1/-1}
+.sh-jade .sh-body .sh-register>article[data-archive]>.sh-slip small{margin-top:auto;color:var(--court-sub)}
+.sh-jade .court-duty .sh-duty{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin:0}
+.sh-jade .court-duty .sh-duty .sh-launcher{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px 8px;border:1px solid var(--court-line);border-radius:16px;background:linear-gradient(180deg,#e9f0e6 0%,#fffdf6 72%);gap:4px;height:100%}
+.sh-jade .court-duty .sh-duty .sh-launcher:hover{border-color:#568a76;box-shadow:0 4px 12px #204e4210}
+.sh-jade .court-duty .sh-duty .cq-portrait{width:76px;height:auto}
+.sh-jade .court-duty .sh-duty .sh-launcher b{font-size:20px}
+.sh-jade .court-duty .sh-duty .sh-launcher small{margin:0;text-align:center;font:14px/1.5 system-ui;color:#4d635d}
+.sh-jade .court-duty-state{font:12px/1.5 system-ui;color:#4c6e64;background:#e9efe6;padding:2px 10px;border-radius:14px}
+.sh-jade .court-duty-state[data-active=true]{background:#19584e;color:#fff}
+.sh-jade :is(.court-resources,.court-stats,.court-guide-start){display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.sh-jade .court-resources>.sh-launch,.sh-jade .court-stats>.sh-launch{flex:1 1 240px}
+.sh-jade .court-resources .sh-launcher,.sh-jade .court-stats .sh-launcher,.sh-jade .sh-guide-tools .sh-launcher,.sh-jade .sh-guide-models .sh-launcher{background:#fffdf6;border:1px solid var(--court-line);padding:16px;border-radius:12px}
+.sh-jade .court-stats>h2,.sh-jade .court-stats>.sh-muted{flex-basis:100%}
+.sh-jade .court-risks>.sh-panel{display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px}
+.sh-jade .court-risks .sh-list{grid-column:1/-1}
+.sh-jade .court-risks .sh-list>.sh-muted{background:#eef2ea;border-radius:12px;padding:32px;text-align:center}
+.sh-jade .court-risks>.sh-panel>h2{margin:0}
+.sh-jade .court-board-tools{background:var(--court-paper);padding:20px;border:1px solid var(--court-line);border-radius:16px;margin-bottom:16px}
+.sh-jade .court-board-tools .sh-board-progress{margin:0 0 16px}
+.sh-jade .court-board-tools .sh-filters,.sh-jade .jg-knowledge .sh-filters{margin:0;gap:12px}
+.sh-jade .court-board-tools .sh-filters>div{min-width:min(100%,220px)!important}
+.sh-jade .jg-knowledge .sh-filters select{width:auto;max-width:100%}
+.sh-jade .jg-knowledge .sh-kb-layout .sh-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.sh-jade .jg-knowledge .sh-kb-layout .sh-kb-item{border-radius:14px;padding:20px;background:var(--court-paper);border:1px solid var(--court-line)}
+.sh-jade .sh-body .sh-register.sh-results[data-reading=true] .sh-result-body{padding:0}
+.sh-jade .sh-body:has(.sh-results[data-reading=true]) .court-banner{display:none}
+.sh-jade .sh-body .sh-register.sh-results[data-reading=true]{display:block}
+.sh-jade .sh-body .sh-results[data-reading=true]>.sh-back{margin-bottom:12px}
+.sh-jade .sh-body .sh-register.sh-results[data-reading=true]>article.sh-item{padding:0;background:none}
+.sh-jade .sh-body .sh-register .sh-slip .court-file-mark{font-weight:500}
+.sh-jade .court-guide .sh-demo-actions{margin:16px 0;flex-wrap:wrap}
+.sh-jade .court-banner .dispatch-scene{pointer-events:none}
+.sh-jade .court-envoys>.sh-panel:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px}
+.sh-jade .court-envoys>.sh-panel:first-child>:is(h2,p){margin:0}
+.sh-jade .court-envoys>.sh-panel:first-child>.sh-actions{margin-left:auto!important}
+.sh-jade .sh-body .court-duty .sh-launcher:focus-visible,.sh-jade .sh-body .sh-register .sh-slip:focus-visible{outline:2px solid #236b5e;outline-offset:-3px}
+.sh-jade .sh-body .sh-register .sh-slip{overflow-wrap:anywhere}
+.sh-jade .sh-body .court-resources{margin-top:4px}
+.sh-jade .sh-body .court-resources .sh-launcher{justify-content:space-between}
+.sh-jade .sh-body .sh-register .sh-search{align-items:center}
+.sh-jade .sh-body .sh-register .sh-search .sh-select{width:auto;max-width:100%}
+.sh-jade .court-projects .sh-actions{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--court-line);padding-top:16px}
+.sh-jade .court-market>.sh-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
+.sh-jade .sh-roster .sh-role-grid[data-full=true]>.sh-role:first-child:not([data-editing=true]){grid-column:auto}
+.sh-jade .sh-roster .sh-role-grid:not(:has([data-editing=true])){grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.sh-jade .court-envoys>.sh-grid>div:first-child{display:grid;gap:12px;min-width:0}
+.sh-jade .court-envoys .sh-list>label{padding:8px;background:#f0f3eb;border-radius:8px}
+@container (max-width:920px){
+ .sh-jade[data-page] .sh-body.sh-split,.sh-jade[data-page=memorials] .sh-body{padding:16px}
+ .sh-jade .court-duty .sh-duty{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+ .sh-jade .sh-body .sh-register.sh-results[data-reading=false]>article{grid-column:span 3}
+ .sh-jade .sh-body .sh-register[aria-label="史馆检索"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sh-jade .court-banner>.dispatch-scene{opacity:.58;mask-image:linear-gradient(90deg,transparent,#000)}
+ .sh-jade .sh-body .court-banner .sh-sections button.sh-btn{font-size:13px;padding:8px 12px}
+}
+@container (max-width:600px){
+ .sh-jade[data-page] .sh-head .sh-tabs{gap:0}
+ .sh-jade[data-page] .sh-body.sh-split,.sh-jade[data-page=memorials] .sh-body{padding:12px}
+ .sh-jade .court-banner{margin-bottom:12px;border-radius:14px}
+ .sh-jade .court-intro{padding:16px 16px 8px;gap:12px}
+ .sh-jade .court-intro h2{font-size:24px}
+ .sh-jade .court-banner .court-caption{margin:0 16px 16px}
+ .sh-jade .sh-body .court-banner .sh-sections{padding:0 12px 12px;flex-wrap:wrap}
+ .sh-jade .sh-body .court-banner .sh-sections button.sh-btn{padding:6px 8px;background-color:#113e39e0}
+ .sh-jade .sh-body .court-banner .sh-sections button.sh-btn[aria-current]{background:#f3dfb6}
+ .sh-jade .court-intro .sh-create{flex:none}
+ .sh-jade .court-compose-tools{gap:4px;justify-content:center;padding:8px}
+ .sh-jade .sh-body .sh-compose .court-compose-tools .sh-target{justify-content:center;text-align:center}
+ .sh-jade .court-compose-tools .sh-settings>.sh-launcher{justify-content:center}
+ .sh-jade .court-banner>.dispatch-scene{width:52%;height:100%;top:0}
+ .sh-jade .sh-body .court-intro>h2{font-size:24px}
+ .sh-jade .sh-body .sh-register.sh-results[data-reading=false]>article,.sh-jade .sh-body .sh-register.sh-results[data-reading=false]>.sh-documents,.sh-jade .sh-body .sh-register.sh-results[data-reading=false]>input{grid-column:1/-1;grid-row:auto}
+ .sh-jade .sh-body .sh-register.sh-results[data-reading=false]>.sh-documents{grid-row:2}
+ .sh-jade .sh-body .sh-register[aria-label="史馆检索"]{grid-template-columns:minmax(0,1fr)}
+ .sh-jade .court-duty .sh-duty{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sh-jade .court-duty .sh-duty .cq-portrait{width:60px;height:auto}
+ .sh-jade .sh-body .sh-register[aria-label="御案待办"]{padding:12px}
+ .sh-jade .sh-register>.team-filter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .sh-jade .sh-register>.team-filter .team-focus{justify-content:center}
+ .sh-jade .court-board-tools{padding:12px}
+ .sh-jade .court-board-tools .sh-filters>div{min-width:0!important;flex-basis:50%!important}
+ .sh-jade .jg-knowledge .sh-filters select{width:100%}
+ .sh-jade .court-envoys>.sh-panel:first-child>.sh-actions{margin-right:auto}
+ .sh-jade .sh-body .sh-register[aria-label="史馆检索"] .sh-search{display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .sh-jade .sh-register .sh-search input{min-width:0}
+ .sh-jade .sh-body .court-banner .sh-sections:has(button:nth-child(4)):not(:has(button:nth-child(5))){display:grid;grid-template-columns:1fr 1fr}
+ .sh-jade .sh-body .court-banner .sh-sections:has(button:nth-child(5)){display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+ .sh-jade .sh-body .court-banner .sh-sections:has(button:nth-child(5)) button{grid-column:span 2}
+ .sh-jade .sh-body .court-banner .sh-sections:has(button:nth-child(5)) button:nth-child(n+4){grid-column:span 3}
+ .sh-jade .sh-body .court-banner .sh-sections:has(button:nth-child(5)) button:nth-child(4){font-size:12px;padding-inline:2px}
+ .sh-jade .sh-register>.team-filter .team-focus{font-size:13px;padding:6px 10px;flex:none}
+ .sh-jade .sh-body .sh-register:is(.sh-results,[aria-label="史馆检索"])>article.sh-item>.sh-slip{min-height:120px;padding:16px}
+}
+
 
 `
 
@@ -2378,16 +2546,16 @@ const SSLComponents = {
       return h('div', {className:'jg-knowledge'},
         h('div', { className: 'sh-panel', style: { marginBottom: '14px' } },
           h('h2', null, 'PMI 知识库'),
-          h('div', { className: 'sh-muted', style: { marginBottom: '10px' } }, '检索十大知识领域、五大过程组、门禁清单、模板与公式速查；点标题查看原文。'),
-          h('div', { className: 'sh-filters' },
-            h('div', { style: { flex: 1, minWidth: '220px' } }, h(Text, { value: query, onChange: setQuery, placeholder: '搜索关键词，如：挣值分析 / 风险应对 / 关键路径' })),
-            h('button', { className: 'sh-btn primary', disabled: busy, onClick: () => void search() }, '检索'),
-          ),
-        ),
-        h('div', { className: 'sh-kb-layout' },
+          h('div', { className: 'sh-muted', style: { marginBottom: '10px' } }, '查找十大知识领域、五大过程组、门禁清单、模板和公式。'),
+          h('form', { className: 'sh-filters',onSubmit:event=>{event.preventDefault();if(!busy)void search()} },
           categories.length>0&&h('select',{className:'sh-select','aria-label':'知识分类',value:category,disabled:busy,
             onChange:event=>{setCategory(event.target.value);void search(query,event.target.value)}},
             h('option',{value:''},'全部分类'),categories.map(cat=>h('option',{key:cat.dir,value:cat.dir},cat.name||cat.label||cat.dir))),
+            h('div', { style: { flex: 1, minWidth: '220px' } }, h(Text, { value: query, onChange: setQuery, placeholder: '搜索关键词，如：挣值分析 / 风险应对 / 关键路径' })),
+            h('button', { className: 'sh-btn primary', type:'submit', disabled: busy }, '检索'),
+          ),
+        ),
+        h('div', { className: 'sh-kb-layout' },
           h('div', null,
             detail ? h('div', { className: 'sh-panel', style: { marginBottom: '12px' } },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' } },
@@ -3604,7 +3772,7 @@ const SSLComponents = {
         active==='ledger'&&ledger)
     }
 
-    function Messenger({guide=false,mapped=false,item,target,mode,phase,children,ministries,onShelf,brief}){
+    function Messenger({guide=false,enter,mapped=false,item,target,mode,phase,children,ministries,onShelf,brief}){
       const [demo,setDemo]=React.useState(null)
       const [walk,setWalk]=React.useState(false)
       const [paused,pause]=React.useState(false)
@@ -3687,7 +3855,7 @@ const SSLComponents = {
             !item&&h('button',{type:'button',className:guide?'sh-btn':undefined,onClick:()=>{pause(false);setDemo(playing?null:0)}},!playing?'预演路线':last?'结束预演':'停止预演'))
       const atDesk=focus>=0&&(playing||item?.status==='running'&&actual==='六部')
       return h(React.Fragment,null,
-        guide&&h('div',{className:'sh-actions sh-demo-actions'},controls),
+        guide&&h('div',{className:'sh-actions sh-demo-actions'},enter&&!playing&&h('button',{className:'sh-btn primary',onClick:enter},'进入朝堂'),controls),
         (playing||item&&!mapped)&&h(DispatchSummary,{item,playing,frame,phase,last,frozen,step:activeStep,station:actual}),
         h(Scrolls,{rows,preview:playing},playing?h(OriginalSheet,{text:brief||'模拟圣旨'}):children),
         !item&&h(Ceremony,{item,preview:playing&&last&&service,onShelf}),
@@ -4663,11 +4831,15 @@ const SSLComponents = {
       }
       return h('section',{className:'sh-panel sh-register sh-results','data-reading':!!current},
         current&&h('button',{style:{justifySelf:'start'},className:'sh-btn sh-back',onClick:back},'← 返回成果列表'),
-        h('h2',null,current?current.title:'办差成果中心'),h(DocumentPanel,{key:'documents'}),
+        current&&h('h2',null,current.title),h(DocumentPanel,{key:'documents'}),
         (rows.length>0||query)&&h('input',{className:'sh-input','aria-label':'搜索成果',value:query,placeholder:'搜索奏折、工作包或文件名',onChange:e=>{search(e.target.value);select(null)}}),
         target&&!input&&!rows.some(r=>r.id===target.row)&&h('p',{role:'status'},'当前项目未找到这份归档，请核对项目或原奏折。'),
         !rows.length&&(!target||input)&&h('p',{role:'status'},input?'没有匹配的成果，请更换关键词。':'暂无成果。签收的独立奏折和当前项目的交付记录会显示在这里。'),
-        rows.map(({id,title,t,done,records,docs})=>h('article',{className:'sh-item',key:id,hidden:!!current&&selected!==id},
+        rows.map(row=>{
+          const {id,title,t,done,records,docs}=row
+          const final=records.find(r=>signed(r)&&r.decision?.finalFile?.name)?.decision.finalFile
+          const time=receiptTime(row)
+          return h('article',{className:'sh-item',key:id,hidden:!!current&&selected!==id,'data-complete':done},
           h('button',{className:'sh-slip','aria-expanded':selected===id,onClick:event=>{
             lastRow.current=event.currentTarget
             select(id)
@@ -4675,14 +4847,18 @@ const SSLComponents = {
             if(desk)desk.scrollTop=0
             window.requestAnimationFrame?.(()=>desk?.querySelector('.sh-back')?.focus())
           }},
-            h('b',null,title),h('small',null,t?'工作包 · '+(done?'已验收':'未验收'):'独立办差 · '+(done?'已签收':'未签收'))),
+            h('b',null,title),
+            h('span',{className:'court-file-mark'},h(DeliveryIcon,{type:final?'check':'file'}),
+              h('small',null,t?'工作包 · '+(done?'已验收':'未验收'):'独立办差 · '+(done?'已签收':'未签收'))),
+            h('span',{className:'court-file-note'},final?'定稿 · '+displayName(final):docs.length?docs.length+' 份交付记录':done?'查看回奏':'查看进展'),
+            h('span',{className:'court-file-time'},time?new Date(time).toLocaleDateString('zh-CN'):'',h('span',{'aria-hidden':true},'↗'))),
           selected===id&&h('div',{className:'sh-result-body'},
             t?.result&&h(Reading,{text:t.result}),
             t?.result&&h(ContinueWork,{task:t,label:t.title,text:t.result}),
             docs.map(d=>h(DeliveryDocument,{key:d.id,doc:d,input,task:t})),
             t&&h(Versions,{task:t}),
             [...records].sort((a,b)=>Number(b.id===target?.edict)-Number(a.id===target?.edict)).map(e=>h(DeliveryRounds,{key:[e.id,e.updatedAt,e.attemptCount,e.status].join('-'),e,open,input})),
-            t&&h('button',{className:'sh-btn',onClick:()=>setOpenTask(t)},'查看工作包')))))
+            t&&h('button',{className:'sh-btn',onClick:()=>setOpenTask(t)},'查看工作包'))) }))
     }
 
     function DeliveryDocument({doc,input,task}){
@@ -4826,14 +5002,14 @@ const SSLComponents = {
       }
       return h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:paths[type]}))
     }
-    function DeliveryLandscape(){
+    function DeliveryLandscape({wide=false}){
       const path=(d,fill,props)=>h('path',{d,fill,...props})
       const roof=(y,w)=>h('g',{transform:'translate(337 '+y+') scale('+w+' 1)'},
         path('M-50 0 Q-22 4 0 -17 Q22 4 50 0 Q44 6 21 7 H-21 Q-44 6-50 0','#122f30'),
         path('M-50 0 Q-22 4 0 -17 Q22 4 50 0','none',{stroke:'#dfbd78',strokeWidth:1.25}),
         path('M-22 6H22V22H-22Z','#143636'),
         [-16,-8,0,8,16].map(x=>h('rect',{key:x,x:x-2,y:9,width:4,height:7,fill:'#ecc886'})))
-      return h('svg',{className:'dispatch-scene',viewBox:'0 0 520 248',preserveAspectRatio:'xMaxYMax slice','aria-hidden':true},
+      return h('svg',{className:'dispatch-scene',viewBox:'0 0 520 248',preserveAspectRatio:wide?'xMaxYMid meet':'xMaxYMax slice','aria-hidden':true},
         h('circle',{cx:349,cy:91,r:62,fill:'#f5d598'}),
         h('circle',{cx:349,cy:91,r:69,stroke:'#e1c289',strokeOpacity:.4,fill:'none'}),
         path('M0 140 50 82 66 96 93 85 136 117 159 103 175 110 245 69 253 73 259 69 307 107 358 132 450 66 462 72 520 29V248H0Z','#658c7d'),
@@ -5430,7 +5606,7 @@ const SSLComponents = {
         filter==='需恢复'&&h('div',null,h('h3',null,'异常恢复中心'),
           h('p',null,'协办待裁决满 60 分钟提示跟进。点击奏折查看续办或整改选项，核验文件不会启动模型。')),
         rows.length>0&&h('div',{className:'team-filter'},
-          ['新进展','待批阅','已办结'].map(k=>h('button',{key:k,className:'team-focus','aria-pressed':filter===k,onClick:()=>change({filter:filter===k?'全部':k})},k+' · '+select(k).length)),
+          ['待批阅','新进展','已办结'].map(k=>h('button',{key:k,className:'team-focus','aria-pressed':filter===k,onClick:()=>change({filter:filter===k?'全部':k})},k+' · '+select(k).length)),
           filter==='全部'&&select('待处理').length>0&&h('button',{className:'team-focus',onClick:()=>change({filter:'待处理'})},'只看待处理 · '+select('待处理').length),
           filter==='待处理'&&h('button',{className:'team-focus',onClick:()=>change({filter:'全部'})},'返回全部')),
         !shown.length?h('small',{role:'status'},!rows.length?'当前项目与独立办差暂无待办。':filter==='新进展'?'暂无未读进展。':'暂无匹配的任务。'):
@@ -5470,8 +5646,8 @@ const SSLComponents = {
           !!query.trim()&&h('button',{className:'sh-btn',onClick:()=>lookup(query.trim())},'转查 PMI 知识库'),
           (query||kind!=='全部')&&h('button',{className:'sh-btn',onClick:()=>update({})},'重置筛选')),
         h('small',{role:'status'},rows.length?'找到 '+rows.length+' 条':query||kind!=='全部'?'暂无匹配记录。':'暂无记录。签收后可在奏折中复盘。'),
-        rows.slice(0,limit).map(({type,row:r})=>h('article',{key:type+r.id,className:'sh-item'},
-          type==='奏折'?h('button',{className:'sh-slip',onClick:()=>open(r.id)},h('b',null,'奏折 · '+(r.title||workTitle(r))),h('small',null,query.trim()&&r.id.toLowerCase().includes(query.trim().toLowerCase())?r.id:
+        rows.slice(0,limit).map(({type,row:r})=>h('article',{key:type+r.id,className:'sh-item','data-archive':type},
+          type==='奏折'?h('button',{className:'sh-slip',onClick:()=>open(r.id)},h('span',{className:'court-file-mark'},h(DeliveryIcon,{type:'file'}),'奏折'),h('b',null,r.title||workTitle(r)),h('small',null,query.trim()&&r.id.toLowerCase().includes(query.trim().toLowerCase())?r.id:
             r.decision?.at?new Date(r.decision.at).toLocaleDateString():r.sourceTaskId?'已验收':'已签收')):
           h('section',{className:'sh-history-row'},
             h('strong',null,type+' · '+(r.title||r.brief||r.content?.slice(0,42)||r.id)),
@@ -5972,6 +6148,14 @@ const SSLComponents = {
             )),
             h('small',null,'调用前确认，复核后人工裁决。不运行命令，不自动切换服务。'))
 
+      const recentPanel=(recent.length>0||recentTasks.length>0||state.projects.length>1)&&h(SidePanel,{className:'sh-recent',title:'最近奏折与工作包',key:'recent-'+(item?.id||'draft')},
+            recent.length>0&&h('h2',null,'丞相府 · 奏折'),
+            recent.length>0&&h('div',{className:'sh-filters'},Object.entries(groups).map(([k,rows])=>h('button',{key:k,className:'sh-btn'+(filter===k?' primary':''),onClick:()=>{setFilter(k);setHistoryLimit(5)}},k+' '+rows.length))),
+            visible.length?visible.slice(0,historyLimit).map(slip):recent.length>0&&h('p',null,'当前分类暂无奏折'),
+            visible.length>historyLimit&&h('button',{className:'sh-btn',onClick:()=>setHistoryLimit(historyLimit+10)},'再显示十份'),
+            (recentTasks.length>0||state.projects.length>1)&&h('h2',null,state.projects.length===1?state.projects[0].title+' · 工作包':'项目工作包'),
+            state.projects.length>1&&h('select',{'aria-label':'值守项目',value:projectId||'',onChange:e=>setProjectId(e.target.value)},state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title))),
+            recentTasks.map(t=>h('button',{className:'sh-slip',key:t.id,onClick:()=>setOpenTask(t)},h('b',null,t.title),ROLE_NAMES[t.department]||'待分派')))
       const modelBar=h('div',{className:'sh-target'},modelSettings,
         h('small',{role:!model?'status':undefined},host?'可能外发并产生费用':!model||(!item&&!judgeTarget)?'请打开设置检查模型':'仅使用本机算力'))
       return h(WorkContext.Provider,{value:{receipt,judgeTarget,hostWarning,busy,revise,edicts,open,projectTasks,setOpenTask}},
@@ -6082,19 +6266,12 @@ const SSLComponents = {
             decision.route==='项目治理'&&h('div',{className:'sh-actions'},
               projectId&&h('select',{'aria-label':'归属项目',value:projectId,onChange:e=>setProjectId(e.target.value)},state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title))),
               h('button',{className:'sh-btn primary',onClick:()=>setModal(projectId?{type:'task',draft:{title:(decision.draft||brief).trim().split('\n')[0].slice(0,160),description:decision.draft||brief,priority:'normal'}}:{type:'project'})},projectId?'核对工作包':'先建项目'))),
-          modelBar),
+          h('div',{className:'court-compose-tools'},modelBar,recentPanel)),
 
             )),
-          (recent.length>0||recentTasks.length>0||state.projects.length>1)&&h(SidePanel,{className:'sh-recent',title:'最近奏折与工作包',key:'recent-'+(item?.id||'draft')},
-            recent.length>0&&h('h2',null,'丞相府 · 奏折'),
-            recent.length>0&&h('div',{className:'sh-filters'},Object.entries(groups).map(([k,rows])=>h('button',{key:k,className:'sh-btn'+(filter===k?' primary':''),onClick:()=>{setFilter(k);setHistoryLimit(5)}},k+' '+rows.length))),
-            visible.length?visible.slice(0,historyLimit).map(slip):recent.length>0&&h('p',null,'当前分类暂无奏折'),
-            visible.length>historyLimit&&h('button',{className:'sh-btn',onClick:()=>setHistoryLimit(historyLimit+10)},'再显示十份'),
-            (recentTasks.length>0||state.projects.length>1)&&h('h2',null,state.projects.length===1?state.projects[0].title+' · 工作包':'项目工作包'),
-            state.projects.length>1&&h('select',{'aria-label':'值守项目',value:projectId||'',onChange:e=>setProjectId(e.target.value)},state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title))),
-            recentTasks.map(t=>h('button',{className:'sh-slip',key:t.id,onClick:()=>setOpenTask(t)},h('b',null,t.title),ROLE_NAMES[t.department]||'待分派'))),
+          item&&recentPanel,
         ),
-        page==='成效与国库'&&        h('section',{className:'sh-panel'},h('h2',null,'吏部与国库 · 模型记录'),
+        page==='成效与国库'&&h('section',{className:'sh-panel court-stats'},h('h2',null,'吏部与国库 · 模型记录'),
           h(SidePanel,{className:'sh-analytics',title:'官员履职统计'},
           h('p',{className:'sh-muted'},'统计当前可见任务的最后一次执行。多个模型参与时分别计入样本。返工按是否重新执行统计。样本难度不同，不直接排名。金额缺失不作为零费用。'),
           h('h3',null,'官员能力记录 · 按模型和模式区分'),
@@ -6109,7 +6286,7 @@ const SSLComponents = {
           quote:l=>{open('');setPrior(null);advise(null);setBrief(v=>v+'\n参考经验（'+l.edictId+'）'+l.content)},
           withdraw:l=>{if(window.confirm('撤回后不再展示，原记录仍保留。确认撤回？'))action('withdraw',{id:l.id,confirm:true},'已撤回')}}),
 
-        page==='值房'&&h('section',{className:'sh-panel'},
+        page==='值房'&&h('section',{className:'sh-panel court-duty'},
           h('h2',{className:'sh-duty-title'},'当值名册'),
           h('div',{className:'sh-duty'},Object.entries(state.config.roles)
             .sort(([a],[b])=>(dutyWork.get(b)?.length||0)-(dutyWork.get(a)?.length||0)).map(([id,r])=>{
@@ -6117,12 +6294,13 @@ const SSLComponents = {
             const work=dutyWork.get(id)||[]
             const duty=COURT[id]?.[1]||Object.values(MINISTRIES).find(row=>row[0]===ROLE_NAMES[id])?.[3]
             return h(SidePanel,{key:id,title:ROLE_NAMES[id],trigger:h(React.Fragment,null,h(OfficialPortrait,{id}),h('b',null,ROLE_NAMES[id]),
-                h('small',null,!r.enabled?'已停用':duty,work.length?' · 在办 '+work.length:''))},
+                h('small',null,!r.enabled?'已停用':duty),
+                h('span',{className:'court-duty-state','data-active':!!work.length},work.length?'在办 '+work.length:(r.skills?.length||0)+' 项技能'))},
               work.map(t=>h('button',{className:'sh-slip',key:t.id,onClick:()=>setOpenTask(t)},t.title)),
               h('p',null,(r.skills?.length||0)+' 项技能 · ',id==='shangshu'?'统筹派单':host?'宿主 · '+host.id:execution.models.includes(m)?'本机 · '+m:'暂无可用本机模型'))
           }))),
-        page==='值房'&&h('div',{className:'sh-panel'},h(TemplateLibrary,{roles:state.config.roles,busy})),
-        page==='值房'&& (samples.length > 0 ? h(SidePanel,{className:'sh-examples',title:'试用样例 · '+samples.length+' 份'},
+        page==='值房'&&h('div',{className:'court-resources'},h(TemplateLibrary,{roles:state.config.roles,busy}),
+        samples.length > 0 ? h(SidePanel,{className:'sh-examples',title:'试用样例 · '+samples.length+' 份'},
           h('div', { className: 'sh-card-h' },
             h('h2', null, '起手式 · 测试样例'),
             h('div', { className: 'sh-muted' }, '样例展示预期流程。仅创建待办，不会修改原仓库或自动合并。'),
@@ -6130,9 +6308,9 @@ const SSLComponents = {
           h('div', { className: 'sh-sample-grid' },
             samples.map(sample => h(SampleCard, { key: sample.id, sample })),
           ),
-        ) : h('p',null,'暂无样例')) ,
+        ) : null),
 
-        page==='群臣市场'&&          h('div', { className: 'sh-panel' },
+        page==='群臣市场'&&h('div', { className: 'sh-panel court-market' },
             h('h2', null, '群臣市场'),
             h('div', { className: 'sh-muted', style: { marginBottom: '10px' } }, '以下为工具目录，未验证安装情况。办差使用确认时选定的模型。'),
             catalog.length === 0
@@ -6181,7 +6359,7 @@ const SSLComponents = {
         if(action==='accept')return importDraft(result.brief)
         await load()
       })
-      return h('section',{className:'sh-list',style:{overflowWrap:'anywhere'}},
+      return h('section',{className:'sh-list court-envoys',style:{overflowWrap:'anywhere'}},
         h('div',{className:'sh-panel'},
           h('h2',null,'使馆 · 智能体接入'),
           h('p',null,'外部智能体只能查询获准的进度。代拟须单独授权，采纳后仍由你决定是否下旨。'),
@@ -6222,11 +6400,10 @@ const SSLComponents = {
 
     function Guide({models,skills,go}){
       return h('section',{className:'sh-list'},
-        h('div',{className:'sh-panel'},h('h2',null,'初入朝堂'),
+        h('div',{className:'sh-panel court-guide'},h('h2',null,'初入朝堂'),
           h('p',null,'在朝堂写下问题或要办的事，点「下旨」即可。丞相会答复、分派或请你补充。'),
-          h('button',{className:'sh-btn primary',onClick:()=>go('朝堂')},'进入朝堂'),
-          h('p',null,'也可以先预演传旨，不调用模型，不写入台账。'),
-          h(Messenger,{guide:true,target:'独立办差',mode:'standard',brief:'模拟书展，请六部会同拟定通知。'},h(OriginalSheet,{text:'模拟书展，请六部会同拟定通知。'}))),
+          h('small',null,'预演不调用模型，不写入台账。'),
+          h(Messenger,{guide:true,enter:()=>go('朝堂'),target:'独立办差',mode:'standard',brief:'模拟书展，请六部会同拟定通知。'},h(OriginalSheet,{text:'模拟书展，请六部会同拟定通知。'}))),
         h(SidePanel,{className:'sh-guide-tools',title:'安装向导与接入'},
           h(SetupCheck),
           h('button',{className:'sh-btn',onClick:()=>go('envoys')},'管理外部接入')),
@@ -6265,9 +6442,16 @@ const SSLComponents = {
       const [models, setModels] = React.useState([])
       const [skills, setSkills] = React.useState([])
       const [pmiQuery,setPmiQuery]=React.useState('')
-      const [tab,setTab]=React.useState('朝堂')
-      React.useEffect(()=>{if(tab!=='pmi')setPmiQuery('')},[tab])
       const desk=React.useRef(null)
+      const [tab,setTab]=React.useState('朝堂')
+      React.useLayoutEffect(()=>{
+        const root=desk.current
+        if(!root)return
+        const nav=root.querySelector('.sh-sections')
+        const active=nav?.querySelector('[aria-current]')
+        if(active&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=active.offsetLeft-(nav.clientWidth-active.offsetWidth)/2
+      },[tab])
+      React.useEffect(()=>{if(tab!=='pmi')setPmiQuery('')},[tab])
       const [decree,setDecree]=React.useState(null)
       React.useLayoutEffect(()=>{if(desk.current)desk.current.scrollTop=0},[tab,decree])
       const enter=()=>{setTab('朝堂');setDecree({id:''})}
@@ -6303,6 +6487,7 @@ const SSLComponents = {
       const health = project?.health || { healthy: 0, warning: 0, attention: 0, overdue: 0, blocked: 0, highRisks: 0, progress: 0, total: 0, done: 0 }
       const alerts=[['逾期',health.overdue],['阻塞',health.blocked],['高风险',health.highRisks]].filter(([,n])=>n>0)
       const Board = tab==='board'&&project&&h('div',{className:'sh-tracker'},
+        h('section',{className:'court-board-tools'},
         h('div',{className:'sh-actions sh-board-progress'},
           h('b',null,'总体进度 '+(health.progress||0)+'%'),
           h('progress',{'aria-label':'总体进度',value:health.progress,max:100}),
@@ -6313,8 +6498,8 @@ const SSLComponents = {
           h(Select, { label:'看板项目', value: project.id, onChange: setProjectId }, state.projects.map(item => h('option', { key: item.id, value: item.id }, item.title))),
           h(Select, { label:'全部省部', value: department, onChange: setDepartment }, h('option', { value: '' }, '全部省部'), Object.entries(ROLE_NAMES).map(([value, label]) => h('option', { key: value, value }, label))),
           h('div', { style: { minWidth: '220px', flex: 1 } }, h(Text, { value: search, onChange: setSearch, placeholder: '搜索任务、负责人…' })),
-          h('button', { className: 'sh-btn', disabled: !project || busy, onClick: () => setModal({ type: 'task' }) }, '＋ 工作包'),
-        ),
+          h('button', { className: 'sh-btn primary', disabled: !project || busy, onClick: () => setModal({ type: 'task' }) }, '＋ 工作包'),
+        )),
         h('div',{className:'sh-board'},tasks.length===0?
           h('div',{className:'sh-empty',style:{gridColumn:'1/-1'}},department||search?
             h('button',{className:'sh-btn',onClick:()=>{setDepartment('');setSearch('')}},'没有匹配的工作包 · 清除筛选'):'尚无工作包。'):
@@ -6327,12 +6512,12 @@ const SSLComponents = {
               task.blocked&&h('span',{className:'sh-chip error'},'阻塞'),
               task.status!=='done'&&task.dueDate&&new Date(task.dueDate+'T23:59:59')<Date.now()&&h('span',{className:'sh-chip error'},'逾期'))))))
 
-      const Projects = h('div', { className: 'sh-grid' }, state.projects.map(item => {
+      const Projects = h('div', { className: 'sh-grid court-projects' }, state.projects.map(item => {
         const gate = item.readiness || { ready: false, checks: [] }
-        return h('div', { className: 'sh-panel', key: item.id }, h('div', { style: { display: 'flex', justifyContent: 'space-between' } }, h('h2', null, item.title), h('span', { className: 'sh-chip', style: { color: HEALTH[item.health?.health]?.color } }, HEALTH[item.health?.health]?.label || '—')), h('div', { className: 'sh-muted' }, `${item.code} · ${item.manager || '未指定责任人'} · ${item.startDate || '—'} → ${item.endDate || '—'}`), h('div', { className: 'sh-progress', style: { margin: '12px 0' } }, h('span', { style: { width: `${item.health?.progress || 0}%` } })), h('div', { className: 'sh-check-list' }, gate.checks.map(check => h('div', { className: 'sh-check', key: check.id }, h('span', null, check.label), h('span', { className: check.pass ? 'sh-chip success' : 'sh-chip warn' }, check.pass ? '已齐备' : '待补齐')))), h('div', { className: 'sh-actions', style: { marginTop: '12px' } }, h('button', { className: 'sh-btn', onClick: () => { setProjectId(item.id); setTab('board') } }, '查看看板'), h('button', { className: 'sh-btn', onClick: () => setModal({ type: 'project-edit', project: item }) }, '编辑'), h('button', { className: 'sh-btn', onClick: () => setModal({ type: 'review', project: item }) }, '门下审议')))
+        return h('div', { className: 'sh-panel', key: item.id }, h('div', { style: { display: 'flex', justifyContent: 'space-between' } }, h('h2', null, item.title), h('span', { className: 'sh-chip', style: { color: HEALTH[item.health?.health]?.color } }, HEALTH[item.health?.health]?.label || '—')), h('div', { className: 'sh-muted' }, `${item.code} · ${item.manager || '未指定责任人'} · ${item.startDate || '—'} → ${item.endDate || '—'}`), h('div', { className: 'sh-progress', style: { margin: '12px 0' } }, h('span', { style: { width: `${item.health?.progress || 0}%` } })), h('div', { className: 'sh-check-list' }, gate.checks.map(check => h('div', { className: 'sh-check', key: check.id }, h('span', null, check.label), h('span', { className: check.pass ? 'sh-chip success' : 'sh-chip warn' }, check.pass ? '已齐备' : '待补齐')))), h('div', { className: 'sh-actions', style: { marginTop: '12px' } }, h('button', { className: 'sh-btn primary', onClick: () => { setProjectId(item.id); setTab('board') } }, '查看看板'), h('button', { className: 'sh-btn', onClick: () => setModal({ type: 'project-edit', project: item }) }, '编辑'), h('button', { className: 'sh-btn', onClick: () => setModal({ type: 'review', project: item }) }, '门下审议')))
       }))
 
-      const RiskChanges = h('div', { className: 'sh-grid' },
+      const RiskChanges = h('div', { className: 'sh-grid court-risks' },
         h('div', { className: 'sh-panel' }, h('h2', null, '风险登记册'), h('button', { className: 'sh-btn', disabled: !project, onClick: () => setModal({ type: 'risk' }) }, '＋ 登记风险'), h('div', { className: 'sh-list', style: { marginTop: '10px' } }, (project?.risks || []).length === 0 ? h('div', { className: 'sh-muted' }, '暂无风险') : project.risks.map(risk => h('div', { className: 'sh-item', key: risk.id }, h('h3', null, risk.title), h('div', { className: 'sh-muted' }, `评分 ${risk.score} · ${risk.status}`), h('div', null, risk.response || '尚无应对'))))),
         h('div', { className: 'sh-panel' }, h('h2', null, '变更请求'), h('button', { className: 'sh-btn', disabled: !project, onClick: () => setModal({ type: 'change' }) }, '＋ 登记变更'), h('div', { className: 'sh-list', style: { marginTop: '10px' } }, (project?.changes || []).length === 0 ? h('div', { className: 'sh-muted' }, '暂无变更') : project.changes.map(change => h('div', { className: 'sh-item', key: change.id }, h('h3', null, change.title), h('div', { className: 'sh-muted' }, `${change.type} · ${change.status}`), h('div', null, change.reason))))),
       )
@@ -6371,7 +6556,7 @@ const SSLComponents = {
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade' },
+      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-page':tab },
         h('style', null, CSS),
         h('header', { className: 'sh-head' },
           h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, '三省六部'))), h('div', { className: 'sh-actions' }, h(QuickJump,{items:shortcuts,visit:jump}),h('button',{className:'sh-btn',onClick:()=>setChatOpen(true)},'临朝议事'),
@@ -6382,16 +6567,19 @@ const SSLComponents = {
         ),
         h(Palace),
         h('main', { className: 'sh-body'+(sections[parent]?' sh-split':'') },
-          sections[parent]&&h('nav',{className:'sh-sections','aria-label':'栏目导航'},
-            h('div',{className:'sh-rail-title','aria-hidden':true},tabItems.find(([id])=>id===parent)?.[1]),
-            [...sections[parent],...(parent==='值房'?access:[])].map(navButton),
-            h('img',{className:'sh-rail-land',key:parent,src:API+'/libu/palace.webp',alt:'',style:{objectPosition:parent==='史馆'?'right':parent==='值房'?'center':'left'}})),
+          tab!=='朝堂'&&h('section',{className:'court-banner','aria-label':'栏目概览'},
+            h(DeliveryLandscape,{wide:true}),
+            h('div',{className:'court-intro'},
+              h('h2',null,tabItems.find(([id])=>id===parent)?.[1]),
+              project&&['pending','memorials','risk','值房','史馆','成效与国库'].includes(tab)&&
+                h('div',{className:'court-scope'},state.projects.length===1?h('span',null,project.title):
+                  h('select',{'aria-label':'切换当前项目',value:project.id,onChange:e=>setProjectId(e.target.value)},
+                    state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title)))),
+              tab==='projects'&&state.projects.length>0&&h('button',{className:'sh-btn sh-create',onClick:()=>setModal({type:'project'})},'＋ 新建项目')),
+            sections[parent]?h('nav',{className:'sh-sections','aria-label':'栏目导航'},
+              [...sections[parent],...(parent==='值房'?access:[])].map(navButton)):
+              h('span',{className:'court-caption'},'办差成果中心')),
           h('div',{className:'sh-workspace'},
-          tab==='projects'&&state.projects.length>0&&h('button',{className:'sh-btn sh-create',onClick:()=>setModal({type:'project'})},'＋ 新建项目'),
-          ['pending','memorials','值房','risk','史馆','成效与国库'].includes(tab)&&project&&
-            h('div',{className:'sh-scope'},state.projects.length===1?h('small',null,'当前项目 · '+project.title):
-              h('select',{'aria-label':'切换当前项目',className:'sh-select',value:project.id,onChange:e=>setProjectId(e.target.value)},
-                state.projects.map(p=>h('option',{key:p.id,value:p.id},p.title)))),
           h('div',{hidden:!court},h(OrchestrationView,{lookup:q=>{setPmiQuery(q);setTab('pmi')},projectId:project?.id,state,notify,onReload:reload,page:tab,go:setTab,decree,setChatOpen,setProjectId,setModal,setOpenTask})),
           tab==='board'&&!project&&h(Empty,{text:'请先建立项目章程。',action:'新建项目',onAction:()=>setModal({type:'project'})}),
           h('div', { id: 'sh-panel-host' },
