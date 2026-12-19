@@ -407,3 +407,45 @@ test('本地存储损坏或禁用时仍可核对，剔除越界记录',()=>{
   assert.equal(fallback.readReview('b',1).temporary,true)
   assert.equal(fallback.readReview('b',1).seen.size,1)
 })
+
+test('逐页记录只计算高亮页，跳读、重复翻页和重打开不会漏算',()=>{
+  const {saveReview,readReview,nextUnread}=progressFixture()
+  const view=n=>saveReview('a',3,1,'增',n,true,[1,3,4])
+  view(1);view(4);view(4);view(2)
+  const state=readReview('a',3)
+  assert.equal(state.seen.size,0)
+  assert.equal(nextUnread(3,state),1)
+  assert.deepEqual(state.pending[1].done,[1,4])
+  view(3)
+  const done=readReview('a',3)
+  assert.equal(done.seen.size,1)
+  assert.equal(done.pending[1],undefined)
+  assert.equal(nextUnread(3,done),2)
+})
+test('手工完成或撤销清除相应页进度，不影响另一处',()=>{
+  const {saveReview,readReview}=progressFixture()
+  for(const i of [0,1])saveReview('a',2,i,'删',3,true,[3,4])
+  saveReview('a',2,0,'删',1,true)
+  assert.equal(readReview('a',2).seen.size,1)
+  saveReview('a',2,0,'删',1,false)
+  const state=readReview('a',2)
+  assert.equal(state.seen.size,0)
+  assert.deepEqual(Object.keys(state.pending),['1'])
+})
+test('分页变化不合并不同布局，受限存储也支持逐页核对',()=>{
+  const {saveReview,readReview}=progressFixture(true)
+  saveReview('a',1,0,'增',1,true,[1,2])
+  saveReview('a',1,0,'增',3,true,[1,3])
+  assert.deepEqual(readReview('a',1).pending[0].done,[3])
+  saveReview('a',1,0,'增',1,true,[1,3])
+  assert.equal(readReview('a',1).seen.size,1)
+})
+test('页眉页脚隔开跨页修改时仅标记正文',()=>{
+  const layout=proofPages('甲乙尾','头丙丁')
+  layout.words[2].y=94
+  layout.words[3].y=1
+  layout.words[3].height=4
+  const hits=proofHits(layout,'甲乙丙丁',{text:'甲乙丙丁',line:1,end:1})
+  assert.deepEqual(hits.map(w=>w.page),[1,1,2,2])
+  assert(hits.every(w=>w.y===10))
+})
