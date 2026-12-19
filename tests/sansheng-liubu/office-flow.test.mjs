@@ -512,7 +512,7 @@ async function verifyBundleResponse(edictId,index,file){
     async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify(pack))}},res)
   assert.equal(res.headers['content-type'],'application/zip',String(res.data).slice(0,80))
   assert.equal(res.headers['x-sansheng-bundle'],'external')
-  assert.equal(res.headers['x-sansheng-word'],'review-v2')
+  assert.equal(res.headers['x-sansheng-word'],'review-v3')
   assert.equal(res.headers['content-length'],res.data.length)
   assert.equal(res.data.readUInt32LE(0),0x04034b50)
 }
@@ -851,4 +851,100 @@ test('对外文件名和正文分开改，复查后不带原标识，已签收�
   assert.ok(files.some(([n,s])=>n==='02-附件/公告.txt'&&s==='\n演示'))
   assert.deepEqual(readFileSync(join(e.workspace,name)),data)
   await assert.rejects(deliveryBundle(tempHome,e,{...request,choices:{...choices,[issues[0].id]:'a/b'}}),/文件名无效/)
+})
+
+function mixedExhibit(t){
+  if(['pdftoppm','pdftotext','pdfinfo','pdfimages','python3'].some(tool=>spawnSync(tool,['--version'],{input:''}).error?.code==='ENOENT')){
+    t.skip('缺少本地 PDF 工具或 Python')
+    return
+  }
+  const result=spawnSync('python3',['-I','-S','-c',String.raw`
+import sys,subprocess,zlib
+def stream(data,opts=b''):
+ return b'<< '+opts+b' /Length '+str(len(data)).encode()+b' >>\nstream\n'+data+b'\nendstream'
+def build(blocks,image=None):
+ objs=[b'<< /Type /Catalog /Pages 2 0 R >>',b'<< /Type /Pages /Count %d /Kids ['%len(blocks)+b' '.join(b'%d 0 R'%(5+2*i) for i in range(len(blocks)))+b'] >>',b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',image or b'null']
+ for block in blocks:
+  objs.extend([b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 480 300] /Resources << /Font << /F1 3 0 R >> '+(b'/XObject << /Img 4 0 R >>' if image else b'')+b' >> /Contents %d 0 R >>'%(len(objs)+2),stream(block)])
+ doc=b'%PDF-1.5\n'
+ refs=[]
+ for i,obj in enumerate(objs):
+  refs.append(len(doc))
+  doc+=b'%d 0 obj\n'%(i+1)+obj+b'\nendobj\n'
+ offset=len(doc)
+ doc+=b'xref\n0 %d\n0000000000 65535 f \n'%(1+len(objs))+b''.join(b'%010d 00000 n \n'%r for r in refs)
+ return doc+b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n'%(len(objs)+1,offset)
+title=b'0.09 0.28 0.26 rg 30 217 420 52 re f 1 1 1 rg BT /F1 18 Tf 48 237 Td (Spring Book Fair    /    Exhibit A) Tj ET 0.14 0.22 0.19 rg '
+text=title+b'BT /F1 14 Tf 48 174 Td (Contact:) Tj 100 0 Td (review@example.invalid) Tj ET'
+scan=build([title+b'BT /F1 20 Tf 48 174 Td (Scanned exhibit) Tj ET'])
+bitmap=subprocess.run(['pdftoppm','-scale-to','480','-singlefile','-'],input=scan,stdout=subprocess.PIPE,check=True).stdout.split(b'\n',3)[3]
+assert len(bitmap)==480*300*3
+image=stream(zlib.compress(bitmap),b'/Type /XObject /Subtype /Image /Width 480 /Height 300 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode')
+draw=b'q 480 0 0 300 0 0 cm /Img Do Q '
+sys.stdout.buffer.write(build([title,text,draw,draw+b'BT /F1 12 Tf 430 22 Td (4) Tj ET'],image))
+`])
+  assert.equal(result.status,0,result.stderr.toString())
+  return result.stdout
+}
+
+test('PDF 分页区分普通文字、命中、整页扫描和带页码图片，不回显原文',async t=>{
+  const bytes=mixedExhibit(t)
+  if(!bytes)return
+  const {inspectPdf}=await import('../../src/documents.mjs')
+  const issues=await inspectPdf(bytes)
+  assert.deepEqual(issues.map(x=>x.page),[2,3,4])
+  assert.equal(issues[0].kind,'电子邮箱')
+  assert.ok(!JSON.stringify(issues).includes('example.invalid'))
+  const [x,y,w,h]=issues[0].boxes.at(-1)
+  assert.ok(x>29&&x<32&&y>35&&y<42&&w>27&&h>3)
+  assert.match(issues[1].kind,/扫描/)
+  assert.match(issues[2].kind,/图片/)
+  assert.equal(await inspectPdf(Buffer.from('%PDF-损坏')),null)
+})
+
+test('PDF 原页仅限签收轮次，逐页确认后对外与内部文件一致，过期选择不能复用',async t=>{
+  const bytes=mixedExhibit(t)
+  if(!bytes)return
+  const {reviewDeliveryPage}=await import('../../src/delivery.mjs')
+  const {e,request}=await bundleSample('pdf-proof')
+  const workspace=join(tempHome,'runs',e.id,'run-1')
+  await mkdir(workspace,{recursive:true})
+  const old=Buffer.from('第一轮示例')
+  const first={seq:1,name:'初稿.txt',size:old.length,hash:createHash('sha256').update(old).digest('hex')}
+  await writeFile(join(workspace,first.name),old)
+  e.attempts[0]={workspace,artifacts:[first]}
+  const edit=Buffer.from('第一轮修订')
+  await writeFile(join(workspace,'第一稿.txt'),edit)
+  e.revisions[0]={index:0,seq:1,revision:1,name:'第一稿.txt',parentHash:first.hash,originalHash:first.hash,
+    hash:createHash('sha256').update(edit).digest('hex'),size:edit.length}
+  const exhibit={seq:3,name:'展位.pdf',size:bytes.length,hash:createHash('sha256').update(bytes).digest('hex')}
+  e.artifacts.push(exhibit)
+  await writeFile(join(e.workspace,exhibit.name),bytes)
+  const {issues}=await deliveryBundle(tempHome,e,request)
+  assert.equal(issues.length,3)
+  assert.ok(issues.every(x=>x.locked&&x.hash===exhibit.hash&&x.seq===3))
+  const proof={edictId:e.id,index:1,seq:exhibit.seq,hash:exhibit.hash,finalHash:request.hash,page:3}
+  const sheet=await reviewDeliveryPage(tempHome,e,proof)
+  assert.equal(sheet.page,3)
+  assert.equal(sheet.pages,4)
+  assert.ok(sheet.image.length>1000)
+  for(const extra of [{index:0},{seq:2},{page:0},{page:5},{hash:request.hash},{finalHash:exhibit.hash}])
+    await assert.rejects(reviewDeliveryPage(tempHome,e,{...proof,...extra}))
+  await assert.rejects(reviewDeliveryPage(tempHome,{...e,status:'running'},proof))
+  const choices={[issues[0].id]:null}
+  assert.equal((await deliveryBundle(tempHome,e,{...request,choices})).issues.length,2)
+  for(const issue of issues)choices[issue.id]=null
+  for(const mode of ['external','records']){
+    const zip=await deliveryBundle(tempHome,e,{...request,mode,choices:mode==='external'?choices:{}})
+    const read=spawnSync('python3',['-I','-S','-c',`
+import sys,io,zipfile
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+ (name,)=[n for n in z.namelist() if n.endswith('.pdf')]
+ sys.stdout.buffer.write(z.read(name))
+`],{input:zip})
+    assert.deepEqual(read.stdout,bytes)
+  }
+  await writeFile(join(e.workspace,exhibit.name),'已变更')
+  await assert.rejects(reviewDeliveryPage(tempHome,e,proof),/变动/)
+  await assert.rejects(deliveryBundle(tempHome,e,{...request,choices}),/变动/)
 })

@@ -104,6 +104,27 @@ export function missingInk(xml,bitmap){
 
 const info=tool('pdfinfo')
 
+// 图片与文字分开判定，避免把带页码的扫描页误作纯文字页。
+const pdfImages=tool('pdfimages')
+export async function inspectPdf(bytes){
+  if(!python||!pdf||!info||!raster||!pdfImages||!matches(bytes,'pdf'))return null
+  const dir=await mkdtemp(join(tmpdir(),'court-pdf-'))
+  try{
+    const summary=(await run(info,['-'],bytes,dir,12000)).toString()
+    const pages=Number(/^Pages:\s+(\d+)/m.exec(summary)?.[1])
+    if(!Number.isSafeInteger(pages)||pages<1||pages>200||/^Encrypted:\s+yes/m.test(summary))return null
+    const layout=(await run(pdf,['-bbox-layout','-enc','UTF-8','-','-'],bytes,dir,15000)).toString()
+    const list=(await run(pdfImages,['-list','-'],bytes,dir,15000)).toString()
+    if(!/^\s*page\s+num\s+type/im.test(list))return null
+    const images=[...new Set([...list.matchAll(/^\s*(\d+)\s+\d+\s+\S+/gm)].map(m=>Number(m[1])))]
+    const payload=Buffer.from(JSON.stringify({pages,images,layout}))
+    const found=JSON.parse((await run(python,['-I','-S',word,'pdf-review'],payload,dir,15000)).toString())
+    return Array.isArray(found)?found:null
+  }catch{return null}
+  finally{await rm(dir,{recursive:true,force:true})}
+}
+
+
 // 预览只在本机临时目录生成，浏览器持有 PDF，翻页不重复运行 Office。
 async function previewPage(dir,bytes,format,page,locate){
   let pdfBytes=bytes
@@ -137,6 +158,20 @@ async function previewPage(dir,bytes,format,page,locate){
     try{boxes=(await run(pdf,['-bbox','-','-'],pdfBytes,dir,12000)).toString()}catch{}
   }
   return {boxes,pages,page,image:image.toString('base64'),...(format==='docx'?{pdf:pdfBytes.toString('base64')}:{})}
+}
+
+// 仅接收后台已经按签收版本核验的文件，不扩大浏览器上传限制。
+export async function registeredPdfPage(bytes,page){
+  if(!info||!raster||!pdf||!matches(bytes,'pdf')||bytes.length>10000000||
+     !Number.isSafeInteger(page)||page<1||page>200)throw Error('无法预览此页，请核对原件。')
+  if(active)throw Error('当前正在处理另一份文档，请稍后重试。')
+  active=true
+  let dir
+  try{
+    dir=await mkdtemp(join(tmpdir(),'court-page-'))
+    return await previewPage(dir,bytes,'pdf',page,false)
+  }catch{throw Error('原页预览失败，请核对原件。')}
+  finally{active=false;if(dir)await rm(dir,{recursive:true,force:true})}
 }
 
 export async function documentJob({action,format,text,bytes,comments=[],confirm,locate=false,page=1,table=false}){

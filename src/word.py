@@ -703,8 +703,64 @@ def review_copy(data, opts):
     return header+b'\n'+(result if len(used)==len(issues) else b'')
 
 
+
+def pdf_findings(request):
+    # Poppler 的坐标是按整页计算的点。只返回百分比和分类，不回传摘录。
+    import math
+    raw=request['layout']
+    if '<!ENTITY' in raw or '<html' not in raw:
+        raise ValueError()
+    root=ET.fromstring(raw[raw.index('<html'):])
+    pages=root.findall('.//{*}page')
+    if not pages or len(pages)!=request['pages']:
+        raise ValueError()
+    issues=[]
+    for number,page in enumerate(pages,1):
+        width,height=float(page.attrib['width']),float(page.attrib['height'])
+        if not all(math.isfinite(n) and n>0 for n in (width,height)):
+            raise ValueError()
+        has_text=False
+        unclear=False
+        def report(kind,boxes):
+            issues.append(dict(page=number,pages=len(pages),kind=kind,boxes=boxes))
+            if len(issues)>200:
+                raise ValueError()
+        for line in page.findall('.//{*}line'):
+            parts,spans=[],[]
+            offset=0
+            for word in line.findall('.//{*}word'):
+                text=''.join(word.itertext()).strip()
+                if not text:
+                    continue
+                if '\ufffd' in text:
+                    unclear=True
+                has_text=True
+                coords=[float(word.attrib[k]) for k in ('xMin','yMin','xMax','yMax')]
+                if not all(math.isfinite(v) for v in coords):
+                    raise ValueError()
+                x,y,right,bottom=coords
+                box=[round(100*v,4) for v in (x/width,y/height,(right-x)/width,(bottom-y)/height)]
+                if min(box)<0 or right>width+1 or bottom>height+1 or min(box[2:])<=0:
+                    unclear=True
+                    box=None
+                spans.append((offset,offset+len(text),box))
+                parts.append(text)
+                offset+=len(text)
+            for start,end,kind in findings(''.join(parts)):
+                boxes=[box for lo,hi,box in spans if lo<end and hi>start and box]
+                report(kind,boxes[:50])
+        if not has_text:
+            report('扫描页或无文字层',[])
+        elif unclear:
+            report('文字层不完整',[])
+        elif number in request['images']:
+            report('含图片，需核对图中文字',[])
+    return issues
+
 data = sys.stdin.buffer.read()
-if sys.argv[1] == 'review':
+if sys.argv[1] == 'pdf-review':
+    output=json.dumps(pdf_findings(json.loads(data)),ensure_ascii=False).encode('utf-8')
+elif sys.argv[1] == 'review':
     with open('choices.json',encoding='utf-8') as options:
         output=review_copy(data,json.load(options))
 elif sys.argv[1] == 'external':
