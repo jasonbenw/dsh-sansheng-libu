@@ -12,7 +12,7 @@ const python=tool('python3'), pdf=tool('pdftotext'), office=tool('soffice',['/Ap
 let active=false
 function run(binary,args,input,dir,timeout=45000){
   return new Promise((resolve,reject)=>{
-    const child=execFile(binary,args,{timeout,killSignal:'SIGKILL',cwd:dir,maxBuffer:['external','review'].includes(args.at(-1))?10_500_000:['patch','preview'].includes(args.at(-1))?5_000_000:2_000_000,encoding:'buffer',
+    const child=execFile(binary,args,{timeout,killSignal:'SIGKILL',cwd:dir,maxBuffer:args.at(-1)==='redact'?30_100_000:['external','review'].includes(args.at(-1))?10_500_000:['patch','preview'].includes(args.at(-1))?5_000_000:2_000_000,encoding:'buffer',
       env:{...(binary===office&&process.platform==='darwin'&&existsSync(join(dir,'fonts.conf'))?
         {FONTCONFIG_FILE:join(dir,'fonts.conf')} : {}),PATH:'/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin',HOME:dir,TMPDIR:dir,LANG:'en_US.UTF-8'}},
       (err,out)=>err?reject(err):resolve(out))
@@ -103,6 +103,39 @@ export function missingInk(xml,bitmap){
 }
 
 const info=tool('pdfinfo')
+export async function maskPdf(bytes,pages,masks){
+  if(!python||!info||!pdf||!raster||!matches(bytes,'pdf'))throw Error('缺少 PDF 脱敏工具，未生成副本。')
+  const dir=await mkdtemp(join(tmpdir(),'court-mask-'))
+  try{
+    await writeFile(join(dir,'source.pdf'),bytes,{flag:'wx',mode:0o600})
+    const result=await run(python,['-I','-S',word,'redact'],Buffer.from(JSON.stringify({pages,masks,raster,info})),dir,150000)
+    if(!matches(result,'pdf'))throw Error()
+    const summary=(await run(info,['-'],result,dir)).toString()
+    if(Number(/^Pages:\s+(\d+)/m.exec(summary)?.[1])!==pages)throw Error()
+    const text=await run(pdf,['-','-'],result,dir)
+    if(text.toString().trim())throw Error()
+    return result
+  }catch{throw Error('脱敏或复核失败，未下载原件。请检查页面尺寸或拆分大文件。')}
+  finally{await rm(dir,{recursive:true,force:true})}
+}
+
+// OCR 原文仅在本地进程内分析，不写入响应或台账。
+export async function inspectScan(bytes,page){
+  if(!engine||!raster||!python||!existsSync(model)||!existsSync(vision))
+    throw Error('本机 OCR 不可用，请人工核对。')
+  if(!matches(bytes,'pdf')||!Number.isSafeInteger(page)||page<1||page>200)throw Error('请核对页码')
+  if(active)throw Error('文档处理中，请稍后重试。')
+  active=true
+  let dir
+  try{
+    dir=await mkdtemp(join(tmpdir(),'court-scan-'))
+    const {text}=await recognize(dir,bytes,'pdf',page,false)
+    const risks=await run(python,['-I','-S',word,'scan-risks'],Buffer.from(text),dir)
+    return {page,kinds:JSON.parse(risks.toString())}
+  }catch{throw Error('本机识别未完成，请人工核对。')}
+  finally{active=false;if(dir)await rm(dir,{recursive:true,force:true})}
+}
+
 
 // 图片与文字分开判定，避免把带页码的扫描页误作纯文字页。
 const pdfImages=tool('pdfimages')

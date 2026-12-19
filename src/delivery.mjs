@@ -1,5 +1,5 @@
 import { crc32 } from 'node:zlib'
-import { documentJob, externalWord, reviewCopy, inspectPdf, registeredPdfPage } from "./documents.mjs"
+import { documentJob, externalWord, reviewCopy, inspectPdf, registeredPdfPage, maskPdf, inspectScan } from "./documents.mjs"
 import { realpath, open, writeFile } from 'node:fs/promises'
 import { join, resolve, sep, basename } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -116,7 +116,7 @@ function deliveryZip(entries){
   return Buffer.concat([...chunks,...directory,end])
 }
 
-export async function reviewDeliveryPage(root,e,{edictId,index,seq,hash,page,finalHash}){
+export async function reviewDeliveryPage(root,e,{edictId,index,seq,hash,page,finalHash,action,confirm}){
   const signed=e?.decision?.finalFile
   if(!signed||e.status!=='done'||e.decision.decision!=='accept'||e.id!==edictId||
      finalHash!==signed.hash||index!==(e.attempts||[]).length||!Number.isSafeInteger(seq)||seq<1)
@@ -128,6 +128,10 @@ export async function reviewDeliveryPage(root,e,{edictId,index,seq,hash,page,fin
     (file!==selected&&(file.revision||seq===selected.seq&&hash===selected.originalHash)))
     throw Error('仅可核对当前定稿或附件。')
   const {data}=await deliveryFile(root,e,index,hash,seq)
+  if(action==='review-scan'){
+    if(confirm!==true)throw Error('请先确认使用本机 OCR。')
+    return inspectScan(data,page)
+  }
   return registeredPdfPage(data,page)
 }
 
@@ -147,6 +151,17 @@ export async function deliveryBundle(root,e,request){
   const origin=originals.filter(f=>f.seq===signed.seq&&f.hash===(signed.originalHash||signed.hash))
   if(origin.length!==1||originals.some(f=>f.revision)||revisions.some(f=>!f.revision))
     throw Error('无法确认定稿来源，请核对原件')
+  const masks=request.masks??{}
+  const maskKeys=Object.keys(masks)
+  const applied=new Set()
+  if(typeof masks!=='object'||Array.isArray(masks)||maskKeys.length>200||request.renderCopy===true&&!maskKeys.length||
+      maskKeys.length&&(mode!=='external'||request.renderCopy!==true)||
+      maskKeys.some(id=>!(/^[a-f0-9]{64}$/.test(id))||!Array.isArray(masks[id])||
+        !masks[id].length||masks[id].length>50||masks[id].some(box=>{
+          if(!Array.isArray(box)||box.length!==4||!box.every(Number.isFinite))return true
+          const [x,y,w,h]=box
+          return x<0||y<0||w<=0||h<=0||x+w>100.0001||y+h>100.0001
+        })))throw Error('脱敏范围无效，请重新框选。')
   const choices=request.choices??{}
   const issues=[],used=new Set()
   if(typeof choices!=='object'||Array.isArray(choices)||Object.keys(choices).length>200||
@@ -209,13 +224,26 @@ export async function deliveryBundle(root,e,request){
         issues.push(...result.issues.map(item=>({...item,file})))
         copy=result.data
       }else if(format==='pdf'){
+        const pageMasks={}
         const found=await inspectPdf(copy)
         const list=found??[{kind:'未自动检查此格式 · PDF 无法解析或超限'}]
         for(const [i,entry] of list.entries()){
           const id=createHash('sha256').update(JSON.stringify([scope,i,entry])).digest('hex')
+          if(masks[id]){
+            if(!entry.page||choices[id]!==null)throw Error('脱敏页尚未确认，未生成副本。')
+            ;(pageMasks[entry.page]??=[]).push(...masks[id])
+            applied.add(id)
+          }
           if(choices[id]===null)used.add(id)
           else issues.push({...entry,id,file,seq:f.seq,hash:f.hash,locked:true,
             where:entry.page?'第 '+entry.page+' / '+entry.pages+' 页':'请先核对内部原件'})
+        }
+        if(Object.keys(pageMasks).length){
+          copy=await maskPdf(copy,found[0].pages,pageMasks)
+          const revised=(f===signed?'定稿':'附件-'+f.seq)+'-脱敏副本.pdf'
+          path=dir+revised
+          while(entries.some(item=>item.path.normalize().toLowerCase()===path.normalize().toLowerCase()))
+            path=dir+(++n)+'-'+revised
         }
       }else if(choices[scope]===null)used.add(scope)
       else issues.push({id:scope,file,where:'请先核对内部原件',kind:'未自动检查此格式',locked:true})
@@ -229,6 +257,8 @@ export async function deliveryBundle(root,e,request){
     known.set(key,{path,original:revision?parent.original:f.hash})
     lines.push(path+' · 第 '+f.seq+' 步'+(revision?' · 修订 '+f.revision+'，源自 '+parent.path:' · 原件'))
   }
+  if(applied.size!==maskKeys.length||maskKeys.length&&issues.length)
+    throw Error('脱敏范围或版本已变化，请重新检查。')
   if(used.size!==Object.keys(choices).length)throw Error('版本或检查范围已变化，请关闭后重新检查。')
   if(issues.length)return {issues}
   if(mode==='final'){
