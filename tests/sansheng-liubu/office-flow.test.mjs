@@ -512,6 +512,7 @@ async function verifyBundleResponse(edictId,index,file){
     async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify(pack))}},res)
   assert.equal(res.headers['content-type'],'application/zip',String(res.data).slice(0,80))
   assert.equal(res.headers['x-sansheng-bundle'],'external')
+  assert.equal(res.headers['x-sansheng-word'],'clean-v1')
   assert.equal(res.headers['content-length'],res.data.length)
   assert.equal(res.data.readUInt32LE(0),0x04034b50)
 }
@@ -651,7 +652,13 @@ test('原格式候选稿支持只修批注、继承后再修正文，过期轮�
   await assert.rejects(deliveryBundle(tempHome,e,request),/未签收/)
   e.status='done'
   e.decision={decision:'accept',finalFile:next}
-  for(const mode of ['external','archive']){
+  const single=await deliveryBundle(tempHome,e,{...request,mode:'final'})
+  const cleanHash=createHash('sha256').update(single).digest('hex')
+  assert.notEqual(cleanHash,next.hash)
+  const clean={format:'docx',bytes:single.toString('base64')}
+  assert.deepEqual((await documentJob({...clean,action:'layout'})).comments,[])
+  assert.equal((await documentJob({...clean,action:'read'})).text,text.replace('九点','十点'))
+  for(const mode of ['external','archive','records']){
     const bytes=await deliveryBundle(tempHome,e,{...request,mode})
     const result=spawnSync('python3',['-I','-c',`
 import io,sys,json,hashlib,zipfile
@@ -660,7 +667,94 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
  print(json.dumps([hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.endswith('.docx')]))
 `],{input:bytes})
     assert.equal(result.status,0)
-    assert.deepEqual(JSON.parse(result.stdout).sort(),mode==='external'?[next.hash]:[hash,rev.hash,next.hash].sort())
+    assert.deepEqual(JSON.parse(result.stdout).sort(),mode==='external'?[cleanHash]:[hash,rev.hash,next.hash].sort())
   }
   assert.deepEqual(readFileSync(join(workspace,name)),data)
+})
+
+test('对外副本清理现代批注、页眉锚点和批注专用图，保留共享图、域和合并表格',async t=>{
+  const data=complexWord(t)
+  if(!data)return
+  const {externalWord}=await import('../../src/documents.mjs')
+  const variant=flag=>{
+    const result=spawnSync('python3',['-I','-c',`
+import io,sys,zipfile
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+ parts={n:z.read(n) for n in z.namelist()}
+def add(name,tag,body):
+ parts[name]=parts[name].replace(b'</'+tag+b'>',body+b'</'+tag+b'>')
+add('word/header1.xml',b'w:hdr',b'<w:p><w:commentRangeStart w:id="7"></w:commentRangeStart><w:commentRangeEnd w:id="7"/></w:p>')
+add('word/document.xml',b'w:body',b'<w:p><w:fldSimple w:instr="PAGE"><w:r><w:t>8</w:t></w:r></w:fldSimple></w:p>')
+if sys.argv[1]=='tracked':
+ add('word/footer1.xml',b'w:ftr',b'<w:del><w:r><w:delText>internal</w:delText></w:r></w:del>')
+for name in ['commentsExtended','commentsIds','commentsExtensible','people']:
+ parts['word/'+name+'.xml']=b'<private>internal</private>'
+ add('word/_rels/document.xml.rels',b'Relationships',('<Relationship Type="urn:example/'+name+'" Target="'+name+'.xml"/>').encode())
+ add('[Content_Types].xml',b'Types',('<Override PartName="/word/'+name+'.xml" ContentType="application/'+name+'+xml"/>').encode())
+parts['word/media/only.png']=b'internal'
+parts['word/media/shared.png']=b'public'
+parts['word/_rels/comments.xml.rels']=b'<Relationships><Relationship Type="img" Target="media/only.png"/><Relationship Type="img" Target="media/shared.png"/></Relationships>'
+add('word/_rels/document.xml.rels',b'Relationships',b'<Relationship Type="img" Target="media/shared.png"/>')
+parts['docProps/core.xml']=b'<core><creator>internal</creator><lastModifiedBy>internal</lastModifiedBy><title>public</title></core>'
+out=io.BytesIO()
+with zipfile.ZipFile(out,'w') as z:
+ for n,b in parts.items():z.writestr(n,b)
+sys.stdout.buffer.write(out.getvalue())
+`,flag],{input:data})
+    assert.equal(result.status,0)
+    return result.stdout
+  }
+  const original=variant('normal')
+  const clean=await externalWord(original)
+  const check=spawnSync('python3',['-I','-c',`
+import io,sys,zipfile
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+ assert z.testzip() is None
+ assert not any('comment' in n.lower() or 'people' in n.lower() for n in z.namelist())
+ assert all(b'internal' not in z.read(n) and b'comment' not in z.read(n).lower() for n in z.namelist())
+ assert z.read('word/media/shared.png')==b'public'
+ assert b'public' in z.read('docProps/core.xml')
+ assert all(s in z.read('word/document.xml') for s in [b'fldSimple',b'gridSpan',b'vMerge'])
+`],{input:clean})
+  assert.equal(check.status,0,check.stderr.toString())
+  await assert.rejects(externalWord(variant('tracked')),/未处理/)
+  await assert.rejects(externalWord(Buffer.from('不完整')),/无法确认/)
+})
+
+test('对外附件也清理，内部历史跨轮保留，旧文件变动不伪造完整归档',async t=>{
+  const data=complexWord(t)
+  if(!data)return
+  const {e,request}=await bundleSample('archive-history')
+  async function put(dir,name,seq,data){
+    await writeFile(join(dir,name),data)
+    return {name,seq,hash:createHash('sha256').update(data).digest('hex'),size:data.length}
+  }
+  const dir=join(tempHome,'runs',e.id,'run-1')
+  await mkdir(dir,{recursive:true})
+  const old=await put(dir,'初稿.docx',1,data)
+  const revised=await put(dir,'旧修订.txt',1,Buffer.from('历史正文'))
+  e.attempts[0]={workspace:dir,artifacts:[old]}
+  e.revisions[0]={...revised,index:0,revision:1,parentHash:old.hash,originalHash:old.hash}
+  e.artifacts.push(await put(e.workspace,'附表.DOCX',3,data))
+  for(const mode of ['external','records']){
+    const bytes=await deliveryBundle(tempHome,e,{...request,mode})
+    const check=spawnSync('python3',['-I','-c',`
+import io,sys,zipfile,hashlib
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+ docs=[n for n in z.namelist() if n.lower().endswith('.docx')]
+ if sys.argv[1]=='external':
+  assert docs==['02-附件/附表.DOCX']
+  assert len(z.namelist())==3
+  with zipfile.ZipFile(io.BytesIO(z.read(docs[0]))) as doc:assert 'word/comments.xml' not in doc.namelist()
+ else:
+  assert len(docs)==2 and all(hashlib.sha256(z.read(n)).hexdigest()==sys.argv[2] for n in docs)
+  assert z.read('04-历史轮次/第1轮/002-旧修订.txt').decode()=='历史正文'
+  assert sys.argv[2] in z.read('交付清单.txt').decode()
+`,mode,old.hash],{input:bytes})
+    assert.equal(check.status,0,check.stderr.toString())
+  }
+  await writeFile(join(dir,old.name),'变动')
+  await assert.rejects(deliveryBundle(tempHome,e,{...request,mode:'records'}),/变动/)
+  e.artifacts.push(await put(e.workspace,'损坏.docx',4,Buffer.from('损坏')))
+  await assert.rejects(deliveryBundle(tempHome,e,request),/损坏.docx/)
 })

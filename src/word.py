@@ -423,8 +423,133 @@ def patch(data, text, changes=None, inspect=False):
     return result
 
 
+
+# 交付副本单独处理。仅剪掉指定 XML 节点，保留命名空间前缀、域、图文版式和兼容性声明。
+def without_nodes(raw, remove):
+    parser = expat.ParserCreate(namespace_separator='}')
+    cuts, stack = [], []
+    def start(tag, attrs):
+        stack.append(parser.CurrentByteIndex if remove(tag, attrs) else None)
+    def end(tag):
+        pos = stack.pop()
+        if pos is None or any(x is not None for x in stack):
+            return
+        stop = parser.CurrentByteIndex
+        if raw[stop:stop+2] == b'</' and raw[stop-2:stop] != b'/>':
+            stop = raw.index(b'>', stop)+1
+        cuts.append((pos,stop,b''))
+    parser.StartElementHandler, parser.EndElementHandler = start, end
+    parser.Parse(raw, True)
+    return splice(raw, cuts) if cuts else raw
+
+
+def external_copy(data):
+    import posixpath
+    from urllib.parse import unquote
+    before = extract(data)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        if sum(x.file_size for x in z.infolist()) > 48000000:
+            raise ValueError()
+        parts = {n:z.read(n) for n in z.namelist() if not n.endswith('/')}
+        if len(set(n.casefold() for n in parts)) != sum(not n.endswith('/') for n in z.namelist()):
+            raise ValueError()
+    if '[Content_Types].xml' not in parts:
+        raise ValueError()
+    removed, references = set(), {}
+    def private(kind):
+        kind = kind.lower().rsplit('/',1)[-1]
+        return kind.startswith(('comment','threadedcomment')) or kind in ('people','person','persons')
+    def target(name, rel):
+        value = unquote(rel.get('Target','')).split('#')[0]
+        return posixpath.normpath(posixpath.join(posixpath.dirname(posixpath.dirname(name)),value)).lstrip('/')
+    def local(tag):
+        return tag.rsplit('}',1)[-1]
+    def marker(tag):
+        return local(tag) in ('commentRangeStart','commentRangeEnd','commentReference','annotationRef')
+    for name, raw in parts.items():
+        key = name.lower()
+        if ('..' in name.split('/') or name.startswith('/') or '\\' in name or '%' in name or
+                any(x in key for x in ('vbaproject','activex/','embeddings/','_xmlsignatures/','afchunk'))):
+            raise ValueError()
+        if key.startswith('word/') and key.endswith('.xml') and private(key.split('/')[-1].split('.')[0]):
+            removed.add(name)
+        if not key.endswith(('.xml','.rels')):
+            continue
+        xml = raw.decode('utf-8-sig')
+        if any(x in xml.lower() for x in ('<!doctype','<!entity','macroenabled','\x00')):
+            raise ValueError()
+        root = ET.fromstring(raw)
+        if private(local(root.tag)) and key.startswith('word/'):
+            removed.add(name)
+        if key == '[content_types].xml':
+            for node in root:
+                mime = node.get('ContentType','').lower()
+                if 'comment' in mime or mime.endswith(('.people+xml','.person+xml')):
+                    removed.add(unquote(node.attrib['PartName']).lstrip('/'))
+        elif key.endswith('.rels'):
+            for rel in root:
+                if rel.get('TargetMode','').lower()=='external':
+                    continue
+                dest = target(name,rel)
+                if private(rel.get('Type','')):
+                    removed.add(dest)
+                else:
+                    references.setdefault(dest,set()).add(name)
+        elif key.startswith('word/'):
+            for node in root.iter():
+                tag = local(node.tag)
+                if (tag in ('ins','del','delText','delInstrText','moveFrom','moveTo','cellIns','cellDel',
+                            'cellMerge','altChunk','conflictIns','conflictDel','customXmlInsRangeStart','customXmlDelRangeStart')
+                        or tag in ('tblGridChange','numberingChange') or tag.endswith('PrChange') or tag.startswith(('moveFromRange','moveToRange'))):
+                    raise ValueError('revision')
+    # 批注图片只在没有正文、页眉等其他引用时移除。
+    for name in list(removed):
+        folder, leaf = posixpath.split(name)
+        removed.add(posixpath.join(folder,'_rels',leaf+'.rels'))
+    for dest, sources in references.items():
+        if sources <= removed and dest not in removed:
+            if not dest.lower().startswith('word/media/') or dest.endswith('.xml'):
+                raise ValueError()
+            removed.add(dest)
+    if any(part in removed and not refs <= removed for part,refs in references.items()):
+        raise ValueError()
+    if 'word/document.xml' in removed:
+        raise ValueError()
+    out = io.BytesIO()
+    with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as dest:
+        for name, raw in parts.items():
+            if name in removed:
+                continue
+            if name.lower().endswith(('.xml','.rels')):
+                def drop(tag, attrs):
+                    if name.lower().endswith('.rels'):
+                        return private(attrs.get('Type','')) or (attrs.get('TargetMode','').lower()!='external' and target(name,attrs) in removed)
+                    if name.lower() == '[content_types].xml':
+                        return unquote(attrs.get('PartName','')).lstrip('/') in removed
+                    if name.lower() == 'docprops/core.xml':
+                        return local(tag) in ('creator','lastModifiedBy','description','revision')
+                    return name.lower().startswith('word/') and marker(tag)
+                raw = without_nodes(raw,drop)
+                root = ET.fromstring(raw)
+                if any(drop(node.tag,node.attrib) for node in root.iter()):
+                    raise ValueError()
+            # 两次独立下载的同一稿须能逐字节核对，不写入打包时间和本机属性。
+            dest.writestr(zipfile.ZipInfo(name),raw,compress_type=zipfile.ZIP_DEFLATED)
+    result = out.getvalue()
+    if extract(result)!=before:
+        raise ValueError()
+    return result
+
+
 data = sys.stdin.buffer.read()
-if sys.argv[1] == 'preview':
+if sys.argv[1] == 'external':
+    try:
+        output = external_copy(data)
+    except ValueError as err:
+        if str(err)=='revision':
+            sys.exit(42)
+        raise
+elif sys.argv[1] == 'preview':
     output = patch(data, extract(data).decode('utf-8'))
 elif sys.argv[1] == 'layout':
     output = json.dumps(patch(data, '', inspect=True), ensure_ascii=False).encode('utf-8')

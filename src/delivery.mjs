@@ -1,5 +1,5 @@
 import { crc32 } from 'node:zlib'
-import { documentJob } from "./documents.mjs"
+import { documentJob, externalWord } from "./documents.mjs"
 import { realpath, open, writeFile } from 'node:fs/promises'
 import { join, resolve, sep, basename } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -118,7 +118,7 @@ function deliveryZip(entries){
 
 export async function deliveryBundle(root,e,request){
   const mode=request.mode===undefined?'external':request.mode
-  if(!['external','archive'].includes(mode))throw Error('请选择有效的交付方式')
+  if(!['external','archive','records','final'].includes(mode))throw Error('请选择有效的交付方式')
   const index=(e.attempts||[]).length,final=e.decision?.finalFile
   if(e.status!=='done'||e.decision?.decision!=='accept'||!final||e.id!==request.edictId||
      index!==request.index||final.hash!==request.hash||final.seq!==request.seq||final.name!==request.name)
@@ -146,9 +146,9 @@ export async function deliveryBundle(root,e,request){
     const {name,data}=await deliveryFile(root,e,index,f.hash,f.seq)
     const safe=name.replace(/[\x00-\x1f\x7f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/g,'_').replace(/[. ]+$/,'')
     if(!safe||Buffer.byteLength(safe)>220)throw Error('文件名过长或无效，请单独下载')
-    if(mode==='external'){
+    if(mode==='external'||mode==='final'){
       // 用签收原件的名称，保留实际文件类型，不导出内部序号、版本来源和清单。
-      if(f!==signed&&history){
+      if(f!==signed&&(history||mode==='final')){
         known.set(key,{original:revision?parent.original:f.hash})
         continue
       }
@@ -164,7 +164,14 @@ export async function deliveryBundle(root,e,request){
       let path=dir+out,n=1
       while(entries.some(item=>item.path.normalize().toLowerCase()===path.normalize().toLowerCase()))
         path=dir+(++n)+'-'+out
-      entries.push({path,data})
+      let copy=data
+      if(/\.docx$/i.test(out)){
+        try{copy=await externalWord(data)}
+        catch(err){throw Error((f===signed?'定稿':('附件「'+out+'」'))+'未导出。'+err.message)}
+      }else if(/\.(docm?|dot[mx]?|rtf)$/i.test(out)){
+        throw Error('无法清理此 Word 格式，请另存为 DOCX 并重新签收。')
+      }
+      entries.push({path,data:copy})
       known.set(key,{original:revision?parent.original:f.hash})
       continue
     }
@@ -173,7 +180,37 @@ export async function deliveryBundle(root,e,request){
     known.set(key,{path,original:revision?parent.original:f.hash})
     lines.push(path+' · 第 '+f.seq+' 步'+(revision?' · 修订 '+f.revision+'，源自 '+parent.path:' · 原件'))
   }
+  if(mode==='final'){
+    if(entries.length!==1||!/\.docx$/i.test(signed.name))throw Error('仅支持下载已签收的 DOCX 副本。')
+    return entries[0].data
+  }
+  if(entries.reduce((sum,f)=>sum+f.data.length,0)>50000000)throw Error('清理后超过 50 MB，请分开交付。')
   entries.sort((a,b)=>a.path.localeCompare(b.path))
-  if(mode==='archive')entries.push({path:'交付清单.txt',data:Buffer.from('\ufeff'+lines.join('\r\n'))})
+  if(mode==='records'){
+    // 同一奏折的历史轮次单独归档，绝不进入对外交付目录。
+    if((e.revisions||[]).some(r=>!Number.isSafeInteger(r.index)||r.index<0||r.index>index))
+      throw Error('存在无法归属轮次的修订，已停止归档')
+    let total=entries.reduce((sum,f)=>sum+f.data.length,0)
+    for(let round=0;round<index;round++){
+      const sources=new Map()
+      const originals=e.attempts[round].artifacts||[]
+      for(const [i,f] of [...originals,...revisionsAt(e,round)].entries()){
+        const revision=i>=originals.length
+        const parent=revision&&sources.get(f.seq+':'+f.parentHash)
+        if(revision&&(!parent||parent.original!==f.originalHash||!Number.isSafeInteger(f.revision)||f.revision<1))
+          throw Error('历史修订来源不完整，已停止归档')
+        if(entries.length>=100||(total+=f.size)>50000000)throw Error('历史归档超过 100 份或 50 MB，请分轮核对')
+        const {name,data}=await deliveryFile(root,e,round,f.hash,f.seq)
+        const safe=name.replace(/[\x00-\x1f\x7f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/g,'_').replace(/[. ]+$/,'')
+        if(!safe||Buffer.byteLength(safe)>220)throw Error('历史文件名无效，已停止归档')
+        const path='04-历史轮次/第'+(round+1)+'轮/'+String(i+1).padStart(3,'0')+'-'+safe
+        entries.push({path,data})
+        lines.push(path+' · 第 '+f.seq+' 步'+(revision?' · 修订 '+f.revision+'，源自 '+parent.path:' · 原件'))
+        sources.set(f.seq+':'+f.hash,{path,original:revision?parent.original:f.hash})
+      }
+    }
+    lines.push('','内部原件保留批注及署名。以下为文件 SHA-256 校验值。',...entries.map(f=>createHash('sha256').update(f.data).digest('hex')+'  '+f.path))
+  }
+  if(mode==='archive'||mode==='records')entries.push({path:'交付清单.txt',data:Buffer.from('\ufeff'+lines.join('\r\n'))})
   return deliveryZip(entries)
 }
