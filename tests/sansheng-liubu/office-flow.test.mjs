@@ -512,7 +512,7 @@ async function verifyBundleResponse(edictId,index,file){
     async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify(pack))}},res)
   assert.equal(res.headers['content-type'],'application/zip',String(res.data).slice(0,80))
   assert.equal(res.headers['x-sansheng-bundle'],'external')
-  assert.equal(res.headers['x-sansheng-word'],'review-v3')
+  assert.equal(res.headers['x-sansheng-word'],'review-v4')
   assert.equal(res.headers['content-length'],res.data.length)
   assert.equal(res.data.readUInt32LE(0),0x04034b50)
 }
@@ -947,4 +947,61 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
   await writeFile(join(e.workspace,exhibit.name),'已变更')
   await assert.rejects(reviewDeliveryPage(tempHome,e,proof),/变动/)
   await assert.rejects(deliveryBundle(tempHome,e,{...request,choices}),/变动/)
+})
+
+test('PDF 永久脱敏重建全页像素，移除文字层和旧图，内部归档字节不变',async t=>{
+  const src=mixedExhibit(t)
+  if(!src)return
+  const {reviewDeliveryPage}=await import('../../src/delivery.mjs')
+  const workspace=join(tempHome,'runs','redact','run-1')
+  await mkdir(workspace,{recursive:true})
+  const f={seq:1,name:'展位.pdf',size:src.length,hash:createHash('sha256').update(src).digest('hex')}
+  await writeFile(join(workspace,f.name),src)
+  const e={id:'redact',workspace,status:'done',artifacts:[f],decision:{decision:'accept',finalFile:f}}
+  const request={edictId:e.id,seq:1,hash:f.hash,name:f.name,index:0}
+  await assert.rejects(reviewDeliveryPage(tempHome,e,{...request,finalHash:f.hash,page:3,action:'review-scan'}),/确认/)
+  const {issues}=await deliveryBundle(tempHome,e,request)
+  assert.equal(issues.length,3)
+  const choices=Object.fromEntries(issues.map(x=>[x.id,null]))
+  const masks=Object.fromEntries(issues.map(x=>[x.id,x.boxes.length?x.boxes:[[6,30,68,21]]]))
+  const ready={...request,choices,masks,renderCopy:true}
+  for(const extra of [{renderCopy:false},{masks:{}},{mode:'records'},{choices:{}},{masks:{...masks,['a'.repeat(64)]:[[1,1,2,2]]}}])
+    await assert.rejects(deliveryBundle(tempHome,e,{...ready,...extra}),/脱敏/)
+  for(const bad of [[],[[99,0,4,2]],[[0,0,0,5]],[[1,3,null,4]],[[1,3,NaN,2]],[[3,2,2,-1]]])
+    await assert.rejects(deliveryBundle(tempHome,e,{...ready,masks:{[issues[0].id]:bad}}),/脱敏范围/)
+  const extract=zip=>{
+    const result=spawnSync('python3',['-I','-S','-c',[
+      'import zipfile,sys,io',
+      'with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:',
+      ' (name,)=[n for n in z.namelist() if n.endswith(".pdf")]',
+      ' sys.stdout.buffer.write(z.read(name))'
+    ].join('\n')],{input:zip})
+    assert.equal(result.status,0)
+    return result.stdout
+  }
+  const external=await deliveryBundle(tempHome,e,ready)
+  assert.ok(external.includes(Buffer.from('定稿-脱敏副本.pdf')))
+  const copy=extract(external)
+  assert.ok(!copy.includes(Buffer.from('example.invalid')))
+  assert.ok(!copy.includes(Buffer.from('/Font')))
+  const verify=spawnSync('python3',['-I','-S','-c',[
+    'import sys,re,zlib',
+    'data=sys.stdin.buffer.read()',
+    'assert data.count(b"%%EOF")==1 and data.count(b"/Subtype /Image")==4',
+    'assert not any(key in data for key in [b"/Annots",b"/EmbeddedFile",b"/Metadata",b"/Prev ",b"/AcroForm"])',
+    'images=re.findall(rb"/Width (\\d+) /Height (\\d+) .*?/FlateDecode /Length (\\d+) >>\\nstream\\n",data)',
+    'assert len(images)==4',
+    'for i,m in enumerate(re.finditer(rb"/Width (\\d+) /Height (\\d+) .*?/FlateDecode /Length (\\d+) >>\\nstream\\n",data)):',
+    ' w,h,n=map(int,m.groups()); pixels=zlib.decompress(data[m.end():m.end()+n])',
+    ' assert len(pixels)==3*w*h and any(pixels)',
+    ' if i:',
+    '  for row in range(int(.39*h),int(.42*h)):',
+    '   assert not any(pixels[(row*w+int(w*.32))*3:(row*w+int(w*.61))*3])'
+  ].join('\n')],{input:copy})
+  assert.equal(verify.status,0,verify.stderr.toString())
+  assert.deepEqual(extract(await deliveryBundle(tempHome,e,{...request,mode:'records'})),src)
+  assert.deepEqual(readFileSync(join(workspace,f.name)),src)
+  const text=spawnSync('pdftotext',['-','-'],{input:copy})
+  assert.equal(text.status,0)
+  assert.equal(text.stdout.toString().trim(),'')
 })

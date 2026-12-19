@@ -743,7 +743,8 @@ export function apply(ctx) {
             const single=body.mode==='final'
             res.writeHead(200,{'content-type':single?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/zip','cache-control':'no-store',
               'x-sansheng-bundle':body.mode||'external',
-              'x-sansheng-word':['records','archive'].includes(body.mode)?'original':'review-v3',
+              'x-sansheng-masks':String(Object.keys(body.masks??{}).length),
+              'x-sansheng-word':['records','archive'].includes(body.mode)?'original':'review-v4',
               'content-length':data.length,'content-disposition':single?'attachment; filename="final.docx"':'attachment; filename="delivery.zip"'})
             res.end(data)
           }finally{packing=false}
@@ -766,7 +767,7 @@ export function apply(ctx) {
         }
         if(libuPath==='document'){
           const body=await readJson(req,7_500_000)
-          if(body.action==='review-page'){
+          if(body.action==='review-page'||body.action==='review-scan'){
             if(typeof body.edictId!=='string'||!/^[a-zA-Z0-9-]{1,64}$/.test(body.edictId))throw Error('请选择有效奏折')
             const e=await unifiedStore.getEdict(body.edictId)
             sendJson(res,200,{ok:true,...await reviewDeliveryPage(engineDataRoot,e,body)})

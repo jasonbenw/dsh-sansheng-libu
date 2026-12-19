@@ -757,8 +757,83 @@ def pdf_findings(request):
             report('含图片，需核对图中文字',[])
     return issues
 
+
+def redacted_pdf(job):
+    # 只用已清理的像素新建 PDF，不拷贝任何源对象或原始图层。
+    import math
+    import subprocess
+    import zlib
+    count=job['pages']
+    masks=job['masks']
+    if not 1<=count<=200 or not masks or any(not 1<=int(p)<=count for p in masks):
+        raise ValueError()
+    summary=subprocess.run([job['info'],'-f','1','-l',str(count),'-box','source.pdf'],
+                           stdout=subprocess.PIPE,check=True,timeout=12).stdout.decode('utf-8','replace')
+    dims=re.findall(r'^Page\s+(\d+)\s+size:\s+([\d.]+) x ([\d.]+) pts',summary,re.M)
+    angles=re.findall(r'^Page\s+(\d+)\s+rot:\s+(-?\d+)',summary,re.M)
+    if len(dims)!=count or len(angles)!=count:
+        raise ValueError()
+    output=io.BytesIO()
+    output.write(b'%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')
+    offsets=[]
+    def obj(content):
+        offsets.append(output.tell())
+        output.write(b'%d 0 obj\n'%(len(offsets))+content+b'\nendobj\n')
+    def stream(data,props=b''):
+        return b'<< '+props+b' /Length %d >>\nstream\n'%len(data)+data+b'\nendstream'
+    obj(b'<< /Type /Catalog /Pages 2 0 R >>')
+    obj(b'<< /Type /Pages /Count %d /Kids ['%count+b' '.join(b'%d 0 R'%(3+i*3) for i in range(count))+b'] >>')
+    for i,(num,a,b) in enumerate(dims):
+        if int(num)!=i+1 or angles[i][0]!=num:
+            raise ValueError()
+        width,height=float(a),float(b)
+        if int(angles[i][1])%180:
+            width,height=height,width
+        if not all(1<=v<=14400 for v in (width,height)):
+            raise ValueError()
+        ppm=subprocess.run([job['raster'],'-f',num,'-l',num,'-singlefile','-scale-to','1500','source.pdf'],
+                           stdout=subprocess.PIPE,check=True,timeout=15).stdout
+        m=re.match(rb'P6\s+(\d+)\s+(\d+)\s+255\s',ppm)
+        if not m:
+            raise ValueError()
+        w,h=map(int,m.groups())
+        pixels=bytearray(ppm[m.end():])
+        if len(pixels)!=3*w*h or min(w,h)<2 or max(w,h)>1501 or abs(w*height-h*width)>2*max(width,height):
+            raise ValueError()
+        for x,y,dx,dy in masks.get(num,[]):
+            if not (0<=x<x+dx<=100.0001 and 0<=y<y+dy<=100.0001):
+                raise ValueError()
+            # 向外取整并覆盖抗锯齿边缘，任何原始像素都不进入选区。
+            left=max(0,math.floor(w*x/100)-3)
+            top=max(0,math.floor(h*y/100)-3)
+            right=min(w,math.ceil(w*(x+dx)/100)+3)
+            bottom=min(h,math.ceil(h*(y+dy)/100)+3)
+            black=bytes((right-left)*3)
+            for row in range(top,bottom):
+                start=3*(row*w+left)
+                pixels[start:start+len(black)]=black
+        image=zlib.compress(pixels,6)
+        obj(b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.4f %.4f] /Resources << /XObject << /PageImage %d 0 R >> >> /Contents %d 0 R >>'%
+            (width,height,4+3*i,5+3*i))
+        obj(stream(image,b'/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode'%(w,h)))
+        obj(stream(b'q %.4f 0 0 %.4f 0 0 cm /PageImage Do Q'%(width,height)))
+        if output.tell()>30000000:
+            raise ValueError()
+    at=output.tell()
+    output.write(b'xref\n0 %d\n0000000000 65535 f \n'%(len(offsets)+1))
+    for offset in offsets:
+        output.write(b'%010d 00000 n \n'%offset)
+    output.write(b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n'%(len(offsets)+1,at))
+    return output.getvalue()
+
+
 data = sys.stdin.buffer.read()
-if sys.argv[1] == 'pdf-review':
+if sys.argv[1]=='redact':
+    output=redacted_pdf(json.loads(data))
+elif sys.argv[1]=='scan-risks':
+    text=data.decode('utf-8')
+    output=json.dumps(sorted({kind for line in text.splitlines() for _,_,kind in findings(line)})).encode()
+elif sys.argv[1] == 'pdf-review':
     output=json.dumps(pdf_findings(json.loads(data)),ensure_ascii=False).encode('utf-8')
 elif sys.argv[1] == 'review':
     with open('choices.json',encoding='utf-8') as options:

@@ -1819,6 +1819,12 @@ const SSLComponents = {
 .sh-jade .dispatch-page figure{position:relative;margin:0 auto;width:min(100%,720px);line-height:0}
 .sh-jade .dispatch-page figure[data-zoom=true]{width:max(140%,840px)}
 .sh-jade .dispatch-page img{width:100%;height:auto}
+.sh-jade .dispatch-page figure[data-draw=true]{cursor:crosshair;touch-action:none;user-select:none}
+.sh-jade .dispatch-page img{user-select:none;-webkit-user-drag:none}
+.sh-jade .dispatch-page .mask-rect{position:absolute;background:#000;pointer-events:none}
+.sh-jade .dispatch-page .mask-rect.drawing{background:#172420a6;outline:2px solid #ffd464}
+.sh-jade .mask-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:8px 0}
+.sh-jade .mask-tools [aria-pressed=true]{color:#9c4025;text-decoration:underline}
 .sh-jade .dispatch-page i{position:absolute;background:#ffce4570;outline:2px solid #b55016;mix-blend-mode:multiply;pointer-events:none}
 .sh-jade .dispatch-review .pdf-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .sh-jade .dispatch-error{background:#fff3e9;color:#923829;padding:8px 12px;margin-top:16px;border-radius:8px}
@@ -5586,7 +5592,38 @@ const SSLComponents = {
         h('a',{className:'dispatch-download',href,download:f.name,'aria-label':'下载内部原件 '+label,title:'下载内部原件 '+label},h(DeliveryIcon,{type:'download'})))
     }
 
-    function ReviewPage({item,version,onRead,auto}){
+    function ReviewPage({item,version,onRead,auto,boxes,other,update,enabled,enable,blocked,scanStatus,saveScan}){
+      const [drawing,draw]=React.useState(false)
+      const [draft,preview]=React.useState(null)
+      const origin=React.useRef(null)
+      const point=e=>{
+        const rect=e.currentTarget.getBoundingClientRect()
+        const percent=v=>Math.max(0,Math.min(100,Math.round(v*100000)/1000))
+        return [percent((e.clientX-rect.left)/rect.width),percent((e.clientY-rect.top)/rect.height)]
+      }
+      const boxAt=e=>{
+        const [x,y]=point(e),[a,b]=origin.current.point
+        return [Math.min(x,a),Math.min(y,b),Math.abs(a-x),Math.abs(b-y)]
+      }
+      const select={
+        onPointerDown:e=>{
+          if(blocked||!drawing||!e.isPrimary||e.button!==0)return
+          e.preventDefault()
+          e.currentTarget.setPointerCapture(e.pointerId)
+          origin.current={id:e.pointerId,point:point(e)}
+        },
+        onPointerMove:e=>{if(origin.current?.id===e.pointerId)preview(boxAt(e))},
+        onPointerCancel:()=>{origin.current=null;preview(null)},
+        onPointerUp:e=>{
+          if(origin.current?.id!==e.pointerId)return
+          const area=boxAt(e)
+          origin.current=null;preview(null)
+          if(!blocked&&area[2]>=0.2&&area[3]>=0.2){update([...boxes,area]);draw(false)}
+          else if(!blocked)fail('请拖出一个完整矩形。')
+        }
+      }
+      const rectangle=([x,y,w,height],key)=>h('span',{key,className:'mask-rect'+(key==='draw'?' drawing':''),style:{left:x+'%',top:y+'%',width:w+'%',height:height+'%'}})
+
       const [sheet,show]=React.useState(null)
       const [error,fail]=React.useState('')
       const [zoom,enlarge]=React.useState(false)
@@ -5611,21 +5648,39 @@ const SSLComponents = {
         finally{if(alive.current)wait(false)}
       }
       React.useEffect(()=>{if(auto)void load()},[])
+      React.useEffect(()=>{
+        if(!enabled||!sheet||item.boxes.length||scanStatus)return
+        let current=true
+        queueDocument(()=>current?api('/libu/document',{action:'review-scan',confirm:true,...version,seq:item.seq,hash:item.hash,page:item.page}):null)
+          .then(res=>{if(current)saveScan(res.kinds.length?'疑似'+res.kinds.join('、')+'，请框选原图':'未命中规则，仍需核对原图')})
+          .catch(()=>{if(current)saveScan('本机识别失败，请人工核对')})
+        return ()=>{current=false}
+      },[enabled,sheet,scanStatus])
       return h(React.Fragment,null,
         h('div',{className:'pdf-controls'},
           sheet?h('button',{className:'orbit-step',onClick:()=>enlarge(!zoom)},zoom?'适合页宽':'放大原页'):
             h('button',{className:'sh-btn primary',disabled:loading,onClick:load},loading?'读取中…':error?'重试定位':'查看第 '+item.page+' 页'),
-          h('small',null,item.boxes.length?'高亮仅用于定位，原文仍在':'请人工核对图像和文字')),
+          h('small',{role:'status'},item.boxes.length?'黄色为命中位置，黑色为脱敏范围':enabled&&sheet?(scanStatus||'本机识别中…'):'请核对图像和文字')),
+        sheet&&h('div',{className:'mask-tools'},
+          !item.boxes.length&&!enabled&&h('button',{className:'orbit-step',disabled:blocked,onClick:enable,title:'本次核阅中，自动识别此文件随后打开的扫描页。仅用本机 PaddleOCR，不上传。'},'本机自动识别'),
+          !!item.boxes.length&&!boxes.length&&h('button',{className:'orbit-step',disabled:blocked,onClick:()=>update(item.boxes)},'遮盖高亮处'),
+          h('button',{className:'orbit-step',disabled:blocked||boxes.length>=50,'aria-pressed':drawing,onClick:()=>{fail('');draw(!drawing)}},drawing?'取消框选':'框选脱敏'),
+          !!boxes.length&&h('button',{className:'orbit-step',disabled:blocked,onClick:()=>update(boxes.slice(0,-1))},'撤销上一区域'),
+          drawing&&h('small',null,'在原页拖动，完整框住需清除的内容')),
         error&&h('div',{role:'alert',className:'dispatch-error'},error),
         sheet&&h('div',{className:'dispatch-page',ref:panel},
-          h('figure',{'data-zoom':zoom},
+          h('figure',{'data-zoom':zoom,'data-draw':drawing,...select},
             h('img',{alt:'第 '+item.page+' 页原件',src:'data:image/jpeg;base64,'+sheet,
               onLoad:()=>{if(alive.current){locate();onRead()}},onError:()=>{show(null);fail('无法显示，请重试。')}}),
-            item.boxes.map(([x,y,w,height],i)=>h('i',{key:i,'aria-hidden':true,style:{left:x+'%',top:y+'%',width:w+'%',height:height+'%'}})))))
+            item.boxes.map(([x,y,w,height],i)=>h('i',{key:'hit'+i,'aria-hidden':true,style:{left:x+'%',top:y+'%',width:w+'%',height:height+'%'}})),
+            [...other,...boxes].map(rectangle),draft&&rectangle(draft,'draw'))))
     }
 
     function OutboundReview({review,busy,close,submit,error,version}){
       const {issues,mode}=review
+      const [masks,mask]=React.useState({})
+      const [consent,allow]=React.useState({})
+      const [scans,save]=React.useState({})
       const [seen,read]=React.useState({})
       const [index,focus]=React.useState(0)
       const [decisions,change]=React.useState({})
@@ -5633,11 +5688,23 @@ const SSLComponents = {
       const target=React.useRef(null)
       React.useEffect(()=>{target.current?.focus();target.current?.scrollIntoView?.({block:'nearest'})},[index])
       const item=issues[index]
+      const boxes=masks[item.id]||[]
+      const samePage=issues.filter(x=>x.hash===item.hash&&x.seq===item.seq&&x.page===item.page&&x.id!==item.id)
+      const other=samePage.flatMap(x=>masks[x.id]||[])
+      const recognizing=!!(item.page&&!item.boxes.length&&consent[item.hash]&&!scans[item.id])
+      const count=Object.values(masks).reduce((n,a)=>n+a.length,0)
+      const update=areas=>{
+        const next={...masks}
+        if(areas.length)next[item.id]=areas
+        else delete next[item.id]
+        mask(next)
+        change({...decisions,[item.id]:undefined})
+      }
       const pending=issues.filter(x=>decisions[x.id]===undefined)
       const value=drafts[item.id]??'〔已隐去〕'
       const act=choice=>{
         const next={...decisions,[item.id]:choice}
-        if(issues.length===1)return submit(mode,next)
+        if(issues.length===1)return submit(mode,next,masks)
         change(next)
         const same=item.page?issues.findIndex(x=>x.hash===item.hash&&next[x.id]===undefined):-1
         const i=same>=0?same:issues.findIndex(x=>next[x.id]===undefined)
@@ -5649,13 +5716,15 @@ const SSLComponents = {
         issues.length>1&&h('select',{'aria-label':'定位检查项',className:'sh-select',value:index,disabled:busy,onChange:e=>focus(Number(e.target.value))},
           issues.map((x,i)=>h('option',{key:x.id,value:i},(decisions[x.id]===undefined?'':'✓ ')+(i+1)+' · '+x.file+' · '+x.where+' · '+x.kind))),
         h('p',{'aria-live':'polite'},h('strong',null,item.file),'　'+item.where+(item.position?' · 第 '+item.position+' 字':'')+'　',h('mark',null,item.marker||item.kind)),
-        item.page&&h(ReviewPage,{key:item.id,item,version,auto:issues.some(x=>x.hash===item.hash&&seen[x.id]),onRead:()=>read(old=>old[item.id]?old:{...old,[item.id]:true})}),
+        item.page&&h(ReviewPage,{key:item.id,item,version,boxes,other,update,blocked:busy,
+          enabled:consent[item.hash],enable:()=>allow({...consent,[item.hash]:true}),
+          scanStatus:scans[item.id],saveScan:value=>save(old=>({...old,[item.id]:value})),auto:issues.some(x=>x.hash===item.hash&&seen[x.id]),onRead:()=>read(old=>old[item.id]?old:{...old,[item.id]:true})}),
         !item.locked&&decisions[item.id]!==null&&h('label',null,'对外替换为',h('input',{className:'sh-input',maxLength:80,disabled:busy,'aria-label':'对外替换文字',autoComplete:'off',
           placeholder:'留空删除命中内容',value:value??'〔已隐去〕',onChange:e=>{edit({...drafts,[item.id]:e.target.value});change({...decisions,[item.id]:undefined})}})),
-        h('footer',null,h('small',null,item.page?'PDF 原样交付。需要修改请取消并处理原稿。':item.locked?'请人工核对原件。需要修改时，先在原文件处理再签收。':'只改本次下载副本。图片和未识别内容仍需人工检查。'),
-          h('button',{className:'orbit-step',disabled:busy||!!item.page&&!seen[item.id],onClick:()=>decisions[item.id]===null?change({...decisions,[item.id]:undefined}):act(null)},decisions[item.id]===null?'撤销保留':issues.length===1?'保留并下载':item.page?'核对并保留':'确认保留'),
+        h('footer',null,h('small',null,count?'永久清除 '+count+' 处。所改 PDF 转为图片，失去搜索和电子签名，内部原件保留。':item.page?'未遮盖时原样交付。开启后仅在本机识别本文件当前及后续扫描页。':item.locked?'请人工核对原件。需要修改时，先在原文件处理再签收。':'只改本次下载副本。图片和未识别内容仍需人工检查。'),
+          h('button',{className:'orbit-step',disabled:busy||recognizing||!!item.page&&!seen[item.id],onClick:()=>decisions[item.id]===null?change({...decisions,[item.id]:undefined}):act(null)},decisions[item.id]===null?'重新核对':boxes.length?(issues.length===1?'脱敏并下载':'确认脱敏'):issues.length===1?'保留并下载':item.page?'核对并保留':'确认保留'),
           !item.locked&&decisions[item.id]===undefined&&h('button',{className:'sh-btn primary',disabled:busy,onClick:()=>act(value??'〔已隐去〕')},(value===''?'删除':'替换')+(issues.length===1?'并下载':'并继续')),
-          !pending.length&&h('button',{className:'sh-btn primary',disabled:busy,onClick:()=>submit(mode,decisions)},busy?'正在复查…':'复查并下载')),
+          !pending.length&&h('button',{className:'sh-btn primary',disabled:busy||recognizing,onClick:()=>submit(mode,decisions,masks)},busy?'正在复查…':count?'脱敏并下载':'复查并下载')),
         error&&h('div',{className:'dispatch-error',role:'alert'},error))
     }
 
@@ -5669,14 +5738,14 @@ const SSLComponents = {
       const [error,fail]=React.useState('')
       const downloading=React.useRef(false)
       const [review,inspect]=React.useState(null)
-      const pack=async(mode='external',choices={})=>{
+      const pack=async(mode='external',choices={},masks={})=>{
         if(downloading.current)return
         downloading.current=true
         wait(true);fail('')
         try{
           const res=await fetch(API+'/libu/bundle',{method:'POST',redirect:'error',cache:'no-store',
             headers:{'content-type':'application/json','x-sansheng-panel':'1'},
-            body:JSON.stringify({mode,choices,edictId:source.id,index:versions.currentIndex,seq:final.seq,name:final.name,hash:final.hash})})
+            body:JSON.stringify({mode,choices,masks,renderCopy:Object.keys(masks).length>0,edictId:source.id,index:versions.currentIndex,seq:final.seq,name:final.name,hash:final.hash})})
           const single=mode==='final'
           const mime=single?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/zip'
           if(!res.ok||res.headers.get('content-type')!==mime){
@@ -5687,7 +5756,9 @@ const SSLComponents = {
             }
             throw Error(detail.error||'无法确认交付内容，请检查后台版本后重试。')
           }
-          if(res.headers.get('x-sansheng-bundle')!==mode||res.headers.get('x-sansheng-word')!==(mode==='records'?'original':'review-v3'))throw Error('无法确认交付包类型，请重新加载插件后再下载。')
+          if(res.headers.get('x-sansheng-bundle')!==mode||res.headers.get('x-sansheng-word')!==(mode==='records'?'original':'review-v4'))throw Error('无法确认交付包类型，请重新加载插件后再下载。')
+          if(Object.keys(masks).length&&res.headers.get('x-sansheng-masks')!==String(Object.keys(masks).length))
+            throw Error('无法核验脱敏范围，下载已停止。')
           const blob=await res.blob()
           if(!blob.size||blob.size!==Number(res.headers.get('content-length')))throw Error('交付包下载不完整，请重试。')
           const url=URL.createObjectURL(blob)
