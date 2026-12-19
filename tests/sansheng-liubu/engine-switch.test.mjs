@@ -1225,3 +1225,18 @@ test('工作包修订只关联同包、同一来源的原文与附件，换版�
   ref.工作包='task2'
   assert.equal(find(),null)
 })
+
+test('签收可沿当前分支跨稿核对，排除同名附件、并列稿、缺失父稿和循环',()=>{
+  const {revisionPath,noteDifferences}=new Function(source.slice(source.indexOf('    function revisionPath('),source.indexOf('    function Receipt('))+';return {revisionPath,noteDifferences}')()
+  const f={seq:1,hash:'a'},v={seq:1,revision:1,hash:'b',originalHash:'a',parentHash:'a'}
+  const n={...v,revision:3,parentHash:'b',hash:'c'}
+  const rows=[f,{...f,seq:2},v,{...v,hash:'branch',revision:2},n]
+  assert.deepEqual(revisionPath(rows,n),[f,v,n])
+  assert.deepEqual(revisionPath([f,n],n),[])
+  assert.deepEqual(revisionPath([f,{...v,parentHash:'c'},n],n),[])
+  assert.deepEqual(revisionPath([...rows,{...v}],n),[])
+  const notes=[{id:'7',text:'已改',author:'礼部'}]
+  assert.equal(noteDifferences(notes,notes).length,0)
+  assert.equal(noteDifferences([{id:'7',text:'待改'}],notes)[0].after,'已改')
+  assert.equal(noteDifferences(notes,[])[0].before,'已改')
+})

@@ -1,5 +1,6 @@
 """离线读取 Word、保留原格式替换文字，或从纯文本生成独立文档。"""
 import re
+import json
 from difflib import SequenceMatcher
 from xml.parsers import expat
 import io
@@ -161,7 +162,141 @@ def paragraph_changes(content, target, groups, spans, ns):
     return sorted(edits)
 
 
-def patch(data, text):
+def comment_index(raw, ns):
+    if not raw:
+        return {}
+    tree = ET.fromstring(raw)
+    q = '{'+ns
+    if tree.tag != q+'comments':
+        raise ValueError()
+    records = {}
+    for node in tree.findall(q+'comment'):
+        key = node.get(q+'id')
+        if not key or key in records or len(records) >= 500:
+            raise ValueError()
+        ps = node.findall(q+'p')
+        lines = [''.join(t.text or '' for t in para.iter(q+'t')) for para in ps]
+        allowed = {'comment', 'p', 'pPr', 'r', 'rPr', 't', 'annotationRef', 'proofErr'}
+        def safe(e):
+            return e.tag in {q+x for x in allowed} and (e.tag in (q+'pPr', q+'rPr') or all(safe(c) for c in e))
+        value = '\n'.join(lines)
+        records[key] = dict(id=key, author=node.get(q+'author', ''), text=value,
+                            editable=bool(lines and all(lines) and len(value)<=4000 and safe(node)))
+    return records
+
+
+def edit_comments(raw, ns, changes):
+    records = comment_index(raw, ns)
+    targets = {}
+    for change in changes:
+        key, text = change['id'], change['text']
+        record = records[key]
+        if (key in targets or not record['editable'] or not isinstance(text, str)
+                or not text.strip() or len(text)>4000 or text==record['text']
+                or re.search(r'[\x00-\x09\x0b-\x1f\ufffe\uffff]', text)
+                or text.count('\n') != record['text'].count('\n')):
+            raise ValueError()
+        targets[key] = text
+    parser = expat.ParserCreate(namespace_separator='}')
+    runs = {}
+    def begin(tag, attrs):
+        nonlocal key, start, opening
+        if tag == ns+'comment':
+            key = attrs[ns+'id']
+        if key not in targets:
+            return
+        if tag == ns+'p':
+            runs.setdefault(key, []).append([])
+        if tag == ns+'t':
+            pos = parser.CurrentByteIndex
+            start = raw.index(b'>', pos)+1
+            opening = raw[pos:start]
+    def finish(tag):
+        nonlocal key
+        if tag == ns+'comment':
+            key = None
+        if key in targets and tag == ns+'t' and not opening.endswith(b'/>'):
+            end = parser.CurrentByteIndex
+            value = ET.fromstring(b'<t>'+raw[start:end]+b'</t>').text or ''
+            runs[key][-1].append((start,end,value,opening))
+    key, start, opening = None, 0, b''
+    parser.StartElementHandler = begin
+    parser.EndElementHandler = finish
+    parser.Parse(raw, True)
+    edits = []
+    for key, text in targets.items():
+        for group, line in zip(runs[key], text.split('\n')):
+            edits.extend(update_runs(group, line))
+    result = splice(raw, sorted(edits))
+    updated = comment_index(result, ns)
+    if any(updated[k]['text'] != v for k,v in targets.items()):
+        raise ValueError()
+    return result
+
+
+def splice(raw, edits):
+    chunks, cursor = [], 0
+    for start, end, value in edits:
+        if start < cursor:
+            raise ValueError()
+        chunks.extend((raw[cursor:start], value))
+        cursor = end
+    chunks.append(raw[cursor:])
+    return b''.join(chunks)
+
+
+def layout(tree, q, content, records):
+    # 行号与正文提取共用换行规则，不以文字相似度猜测单元格。
+    line = -content[:len(content)-len(content.lstrip())].count('\n')
+    count = len(content.strip().split('\n'))
+    starts, anchors = {}, {}
+    for event, node in ET.iterparse(io.BytesIO(tree), events=('start','end')):
+        if event == 'start':
+            if node.tag == q+'tc':
+                starts[len(starts)] = line
+            if node.tag in (q+'commentRangeStart', q+'commentReference'):
+                anchors.setdefault(node.get(q+'id'),line)
+        elif node.tag in (q+'p',q+'br',q+'cr'):
+            line += 1
+    for key, record in records.items():
+        row = anchors.get(key,-1)
+        record['line'] = row if 0 <= row < count else None
+    root = ET.fromstring(tree)
+    cells = {cell:starts[i] for i,cell in enumerate(root.iter(q+'tc'))}
+    tables = []
+    if len(cells)>3000 or len(list(root.iter(q+'tbl')))>100:
+        raise ValueError()
+    for table in root.iter(q+'tbl'):
+        rows, active = [], {}
+        for r, tr in enumerate(table.findall(q+'tr')):
+            line_cells, next_active = [], {}
+            col = 0
+            for tc in tr.findall(q+'tc'):
+                span = tc.find(q+'tcPr/'+q+'gridSpan')
+                width = int(span.get(q+'val','1')) if span is not None else 1
+                if width<1 or width>128:
+                    raise ValueError()
+                merge = tc.find(q+'tcPr/'+q+'vMerge')
+                if merge is not None and merge.get(q+'val','continue')=='continue' and col in active:
+                    active[col]['height'] += 1
+                    next_active[col] = active[col]
+                else:
+                    size = sum(1 for n in tc.iter() if n.tag in (q+'p',q+'br',q+'cr'))
+                    first = cells[tc]
+                    nested = tc.find('.//'+q+'tbl') is not None
+                    cell = dict(col=col,width=width,height=1,start=first,size=size,nested=nested,
+                                editable=not nested and size>0 and first>=0 and first+size<=count)
+                    if merge is not None:
+                        next_active[col] = cell
+                    line_cells.append(cell)
+                col += width
+            rows.append(line_cells)
+            active = next_active
+        tables.append(rows)
+    return dict(tables=tables, comments=list(records.values()))
+
+
+def patch(data, text, changes=None, inspect=False):
     # 只替换正文中的文字字节，其他 XML 及附件内容逐项原样保留。
     previous = extract(data).decode('utf-8')
     with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -193,7 +328,7 @@ def patch(data, text):
         q = '{'+ns
         body = tree.find(q+'body')
         direct = iter(body.findall(q+'p'))
-        path, spans = [], {}
+        path, spans, empty, paras = [], {}, {}, []
         line, pending = 0, None
         parts, groups, current = [], [[]], []
         def begin(tag, attrs):
@@ -202,6 +337,8 @@ def patch(data, text):
                 node = next(direct)
                 if ordinary(node, q):
                     pending = (parser.CurrentByteIndex, line, node)
+            if tag == ns+'p' and ns+'tc' in path:
+                paras.append((parser.CurrentByteIndex,len(groups)-1))
             path.append(tag)
             if tag in (ns+x for x in ('ins','del','moveFrom','moveTo','instrText','fldSimple','fldChar','altChunk','sdt','vanish')):
                 raise ValueError()
@@ -212,6 +349,11 @@ def patch(data, text):
         def finish(tag):
             nonlocal pending, line
             path.pop()
+            if tag == ns+'p' and ns+'tc' in path:
+                pos, group = paras.pop()
+                end = raw.index(b'>',pos)+1
+                if group==len(groups)-1 and not groups[group]:
+                    empty[group]=(pos,end,parser.CurrentByteIndex)
             if tag == ns+'p' and pending and len(path)==2:
                 start, row, node = pending
                 end = raw.index(b'>', start)+1
@@ -241,20 +383,40 @@ def patch(data, text):
         content = ''.join(parts)
         if content.strip() != previous or not previous:
             raise ValueError()
+        comments = z.read('word/comments.xml') if 'word/comments.xml' in names else None
+        if inspect:
+            return layout(raw,q,content,comment_index(comments,ns))
+        if changes:
+            comments = edit_comments(comments,ns,changes)
         text = text.replace('\r\n','\n').replace('\r','\n')
         target = content[:len(content)-len(content.lstrip())]+text+content[len(content.rstrip()):]
-        edits = paragraph_changes(content, target, groups, spans, q)
-        chunks, cursor = [], 0
-        for start, end, value in edits:
-            if start < cursor:
+        if tree.find('.//'+q+'tbl') is not None or comments:
+            # 对带表格或批注的文件按原位置修改，防止连续相同文字被移到临近单元格。
+            new = re.split(r'[\t\n]',target)
+            if re.findall(r'[\t\n]',content)!=re.findall(r'[\t\n]',target):
                 raise ValueError()
-            chunks.extend((raw[cursor:start], value))
-            cursor = end
-        chunks.append(raw[cursor:])
+            edits = []
+            for i,(group,value) in enumerate(zip(groups,new)):
+                if i in empty and value:
+                    start,end,close = empty[i]
+                    run = ET.Element(q+'r')
+                    ET.SubElement(run,q+'t',{'{http://www.w3.org/XML/1998/namespace}space':'preserve'}).text = value
+                    insert = ET.tostring(run,encoding='utf-8')
+                    if raw[end-2:end]==b'/>':
+                        tag = raw[start+1:end-2].split()[0]
+                        edits.append((end-2,end,b'>'+insert+b'</'+tag+b'>'))
+                    else:
+                        edits.append((close,close,insert))
+                else:
+                    edits.extend(update_runs(group,value))
+            edits.sort()
+        else:
+            edits = paragraph_changes(content, target, groups, spans, q)
+        document = splice(raw, edits)
         out = io.BytesIO()
         with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as dest:
             for name in names:
-                dest.writestr(name, b''.join(chunks) if name == 'word/document.xml' else z.read(name))
+                dest.writestr(name, document if name=='word/document.xml' else comments if name=='word/comments.xml' else z.read(name))
     result = out.getvalue()
     if len(result) > 5_000_000 or extract(result).decode('utf-8') != text.strip():
         raise ValueError()
@@ -264,9 +426,12 @@ def patch(data, text):
 data = sys.stdin.buffer.read()
 if sys.argv[1] == 'preview':
     output = patch(data, extract(data).decode('utf-8'))
+elif sys.argv[1] == 'layout':
+    output = json.dumps(patch(data, '', inspect=True), ensure_ascii=False).encode('utf-8')
 elif sys.argv[1] == 'patch':
     with open('source.docx', 'rb') as source:
-        output = patch(source.read(), data.decode('utf-8'))
+        request = json.loads(data)
+        output = patch(source.read(), request['text'], request.get('comments'))
 else:
     output = extract(data) if sys.argv[1] == 'read' else create(data.decode('utf-8'))
 sys.stdout.buffer.write(output)

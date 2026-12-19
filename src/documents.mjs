@@ -109,7 +109,8 @@ async function previewPage(dir,bytes,format,page,locate){
   return {boxes,pages,page,image:image.toString('base64'),...(format==='docx'?{pdf:pdfBytes.toString('base64')}:{})}
 }
 
-export async function documentJob({action,format,text,bytes,confirm,locate=false,page=1,table=false}){
+export async function documentJob({action,format,text,bytes,comments=[],confirm,locate=false,page=1,table=false}){
+  const layout=action==='layout'&&format==='docx'
   const preview=action==='preview'
   if(preview){
     if(!Number.isSafeInteger(page)||page<1||page>5000)throw Error('请核对预览页码')
@@ -117,14 +118,15 @@ export async function documentJob({action,format,text,bytes,confirm,locate=false
     if(format==='docx'&&(!office||!python))throw Error('本机缺少 LibreOffice 或 Python，请下载后核对')
   }
   const ocr=action==='ocr'
-  if(!(ocr?['jpg','png','pdf']:['docx','pdf']).includes(format)||!['read','write','ocr','preview'].includes(action))throw Error('文件格式不支持')
+  if(!layout&&(!(ocr?['jpg','png','pdf']:['docx','pdf']).includes(format)||!['read','write','ocr','preview'].includes(action)))throw Error('文件格式不支持')
   if(ocr){
     if(confirm!==true||!Number.isSafeInteger(page)||page<1||page>5000||typeof table!=='boolean')throw Error('请确认本机识别和正确页码')
     if(!engine||!existsSync(model)||!existsSync(vision))throw Error('请检查本机 PaddleOCR-VL-1.8 主模型、视觉投影与 llama-mtmd-cli')
     if(format==='pdf'&&!raster)throw Error('缺少 pdftoppm，请改用单页图片')
   }
-  const reading=action==='read'||preview
+  const reading=action==='read'||preview||layout
   const patching=!reading&&!ocr&&format==='docx'&&bytes!==undefined
+  if(!Array.isArray(comments)||comments.length>500||comments.length&&(!patching||JSON.stringify(comments).length>80000))throw Error('批注仅支持原格式 Word，请核对修改数量和长度')
   if(reading||ocr||patching){
     if(typeof bytes!=='string'||bytes.length>7000000||!/^[A-Za-z0-9+/]+={0,2}$/.test(bytes))throw Error('文档为空或超过 5 MB')
     bytes=Buffer.from(bytes,'base64')
@@ -141,6 +143,7 @@ export async function documentJob({action,format,text,bytes,confirm,locate=false
     dir=await mkdtemp(join(tmpdir(),'court-doc-'))
     if(preview)return await previewPage(dir,bytes,format,page,locate===true)
     if(ocr)return await recognize(dir,bytes,format,page,table)
+    if(layout)return JSON.parse((await run(python,['-I','-S',word,'layout'],bytes,dir)).toString('utf8'))
     if(reading){
       const data=format==='pdf'?await run(pdf,['-enc','UTF-8','-nopgbrk','-','-'],bytes,dir):await run(python,['-I','-S',word,'read'],bytes,dir)
       const content=data.toString('utf8').trim()
@@ -149,7 +152,7 @@ export async function documentJob({action,format,text,bytes,confirm,locate=false
     }
     if(patching){
       await writeFile(join(dir,'source.docx'),bytes,{flag:'wx'})
-      const result=await run(python,['-I','-S',word,'patch'],Buffer.from(text),dir)
+      const result=await run(python,['-I','-S',word,'patch'],Buffer.from(JSON.stringify({text,comments})),dir)
       return {bytes:result.toString('base64'),preserved:true}
     }
     if(format==='pdf'&&swift){
@@ -171,6 +174,7 @@ export async function documentJob({action,format,text,bytes,confirm,locate=false
   }catch(error){
     if(preview&&error.message==='预览可能缺少中文字体，请下载原文件核对。')throw error
     if(preview)throw Error('无法生成该页预览。请检查文件结构和页码，或下载文件核对。')
+    if(layout)throw Error('无法安全读取表格或批注，请下载原件核对。')
     if(patching)throw Error('无法保留原格式。请检查表格、标题、制表符、域或修订痕迹，或取消保留格式后生成纯文字稿。')
     if(ocr)throw Error('本机识别失败，请检查页码、图像、模型兼容性和可用内存。')
     throw Error(reading?'正文无法提取，请检查扫描件、加密、损坏或超长文档。可改用文字摘录。':'生成文档失败，请检查本机工具或缩短正文后重试。')
