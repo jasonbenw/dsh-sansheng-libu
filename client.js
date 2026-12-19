@@ -4701,7 +4701,7 @@ const SSLComponents = {
       }
       const result=await queueDocument(request)
       signal?.throwIfAborted?.()
-      return result.text
+      return options.action==='ocr'?result:result.text
     }
 
     function wordBytes(bytes){
@@ -5089,8 +5089,8 @@ const SSLComponents = {
         if(!window.confirm('使用本机 PaddleOCR-VL-1.8 识别「'+file.name+'」'+(format==='pdf'?'第 '+page+' 页':'')+'，仅在本机运行，不上传、不付费，短时占用算力。确认继续？'))return
         wait(true);report('')
         try{
-          const text=await extractDocument(await file.arrayBuffer(),format,undefined,{action:'ocr',confirm:true,page:+page,table})
-          done({label:file.name+(format==='pdf'?' · 第 '+page+' 页':''),text,ocr:true})
+          const {text,enhancement}=await extractDocument(await file.arrayBuffer(),format,undefined,{action:'ocr',confirm:true,page:+page,table})
+          done({label:file.name+(format==='pdf'?' · 第 '+page+' 页':''),text,ocr:true,enhancement})
         }catch(err){report(err.message)}
         finally{wait(false)}
       }
@@ -5124,7 +5124,7 @@ const SSLComponents = {
       return h(SidePanel,{className:'sh-documents',title:'打开 Word、PDF 或扫描件'},
         h('small',null,'本机处理，最多 5 MB。扫描件每次识别一页。'),
         doc?h(React.Fragment,null,h('p',null,doc.label),
-          doc.ocr&&h('small',null,'机器识别结果，请核对数字、专名及表格列。'),
+          doc.ocr&&h('small',null,(doc.enhancement||'机器识别结果')+' · 请核对数字、专名及表格列。'),
           h(DocumentEditor,{doc}),
           h(ContinueWork,{label:doc.label,text:doc.text,manual:false}),
           h('button',{className:'sh-btn',onClick:()=>{set(null);pick(null);report('')}},'关闭文档')):
@@ -5652,7 +5652,7 @@ const SSLComponents = {
         if(!enabled||!sheet||item.boxes.length||scanStatus)return
         let current=true
         queueDocument(()=>current?api('/libu/document',{action:'review-scan',confirm:true,...version,seq:item.seq,hash:item.hash,page:item.page}):null)
-          .then(res=>{if(current)saveScan(res.kinds.length?'疑似'+res.kinds.join('、')+'，请框选原图':'未命中规则，仍需核对原图')})
+          .then(res=>{if(current)saveScan([res.enhancement&&'识别图'+res.enhancement,res.kinds.length?'疑似'+res.kinds.join('、')+'，请框选原图':'未命中规则，仍需核对原图'].filter(Boolean).join(' · '))})
           .catch(()=>{if(current)saveScan('本机识别失败，请人工核对')})
         return ()=>{current=false}
       },[enabled,sheet,scanStatus])

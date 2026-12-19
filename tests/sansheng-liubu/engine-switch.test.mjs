@@ -1240,3 +1240,87 @@ test('签收可沿当前分支跨稿核对，排除同名附件、并列稿、�
   assert.equal(noteDifferences([{id:'7',text:'待改'}],notes)[0].after,'已改')
   assert.equal(noteDifferences(notes,[])[0].before,'已改')
 })
+
+test('OCR 低对比度与倾斜纠正只生成临时图，水平页、空页和超出范围的倾斜不旋转',async()=>{
+  const {prepareScan}=await import('../../src/documents.mjs')
+  const {inflateSync}=await import('node:zlib')
+  function lines(angle,shade=0){
+    const w=600,h=390,data=Buffer.alloc(w*h,238)
+    for(let row=0;row<5;row++)for(let x=60;x<525;x++){
+      if(x%18<4)continue
+      const y=Math.round(76+row*59+Math.tan(angle*Math.PI/180)*(x-w/2))
+      for(let j=0;j<6;j++)data[(y+j)*w+x]=shade
+    }
+    return Buffer.concat([Buffer.from('P5\n600 390\n255\n'),data])
+  }
+  for(const angle of [-9,-3,4,8]){
+    const data=lines(angle,180),before=Buffer.from(data)
+    const result=prepareScan(data)
+    assert.ok(Math.abs(result.angle+angle)<.5)
+    assert.equal(result.enhance,true)
+    assert.deepEqual(data,before)
+    const png=result.png,w=png.readUInt32BE(16),h=png.readUInt32BE(20)
+    assert.ok(w>600&&h>390)
+    const raw=inflateSync(png.subarray(41,41+png.readUInt32BE(33)))
+    assert.equal(raw.length,(w+1)*h)
+    const bands=[]
+    for(let y=0;y<h;y++){
+      const pixels=raw.subarray(y*(w+1)+1,(y+1)*(w+1))
+      if(pixels.filter(n=>n<70).length>280)bands.push(y)
+    }
+    assert.ok(bands.length>=15)
+    assert.equal(bands.filter((y,i)=>i===0||y>bands[i-1]+1).length,5)
+  }
+  assert.equal(prepareScan(lines(0)),null)
+  assert.equal(prepareScan(lines(0,238)),null)
+  assert.equal(prepareScan(lines(12)),null)
+  assert.equal(prepareScan(lines(0,195)).angle,0)
+  assert.equal(prepareScan(lines(0,195)).enhance,true)
+  assert.throws(()=>prepareScan(lines(4).subarray(0,130)))
+})
+
+test('OCR 位图正反行序一致，损坏与超限尺寸不进入图像增强',async()=>{
+  const {prepareScan}=await import('../../src/documents.mjs')
+  const w=200,h=108
+  function bmp(height){
+    const bytes=Buffer.alloc(54+w*h*3,244)
+    bytes.fill(0,0,54)
+    bytes.write('BM')
+    bytes.writeUInt32LE(54,10)
+    bytes.writeInt32LE(w,18)
+    bytes.writeInt32LE(height,22)
+    bytes.writeUInt16LE(24,28)
+    for(let y=20;y<32;y++){
+      const start=54+3*w*(height<0?y:h-1-y)
+      bytes.fill(178,start+45,start+440)
+    }
+    return bytes
+  }
+  const a=prepareScan(bmp(h)),b=prepareScan(bmp(-h))
+  assert.ok(a.enhance)
+  assert.deepEqual(a.png,b.png)
+  assert.throws(()=>prepareScan(bmp(100000)))
+  assert.throws(()=>prepareScan(bmp(h).subarray(0,1000)))
+})
+
+test('低清小字增强保留不同灰阶，输入和原始像素坐标不变',async()=>{
+  const {prepareScan}=await import('../../src/documents.mjs')
+  const {inflateSync}=await import('node:zlib')
+  const w=420,h=300
+  const raw=Buffer.alloc(w*h,232)
+  for(const y of [30,74,118,162,206]){
+    for(let j=0;j<10;j++)raw.fill(209,(y+j)*w+22,(y+j)*w+185)
+  }
+  for(let j=0;j<10;j++)raw.fill(194,(260+j)*w+22,(260+j)*w+49)
+  const input=Buffer.concat([Buffer.from('P5\n420 300\n255\n'),raw])
+  const {png,angle,enhance}=prepareScan(input)
+  assert.equal(angle,0)
+  assert.equal(enhance,true)
+  assert.equal(png.readUInt32BE(16),w)
+  assert.equal(png.readUInt32BE(20),h)
+  const pixels=inflateSync(png.subarray(41,41+png.readUInt32BE(33)))
+  const at=(x,y)=>pixels[y*(w+1)+x+1]
+  assert.ok(at(32,265)<at(32,35))
+  assert.ok(at(32,35)<at(32,60))
+  assert.deepEqual(prepareScan(input).png,png)
+})
