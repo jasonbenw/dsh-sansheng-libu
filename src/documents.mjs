@@ -1,3 +1,4 @@
+import { crc32, deflateSync } from 'node:zlib'
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -67,17 +68,151 @@ export function tableText(text){
     .replace(/<(fcel|ecel|lcel|ucel|xcel)>/g,'\t').replace(/^\t/,'')).join('\n')
 }
 
+// 纠偏只使用临时灰度图。置信不足、彩色照片或解码失败时保留原始输入。
+function scanPixels(raw){
+  const pgm=/^P5\s+(\d+)\s+(\d+)\s+255\s/.exec(raw.subarray(0,64).toString('ascii'))
+  if(pgm){
+    const w=Number(pgm[1]),h=Number(pgm[2]),pixels=raw.subarray(pgm[0].length)
+    if(w*h!==pixels.length||Math.max(w,h)>1600)throw Error()
+    return {pixels,w,h}
+  }
+  if(raw.length<54||raw.toString('ascii',0,2)!=='BM'||raw.readUInt32LE(30)!==0)throw Error()
+  const w=raw.readInt32LE(18),height=raw.readInt32LE(22),h=Math.abs(height)
+  const pos=raw.readUInt32LE(10),n=raw.readUInt16LE(28)/8,stride=Math.ceil(w*n/4)*4
+  if(w<1||!h||Math.max(w,h)>1600||![3,4].includes(n)||pos<54||pos+h*stride>raw.length)throw Error()
+  const pixels=Buffer.alloc(w*h)
+  for(let y=0;y<h;y++){
+    let i=pos+(height<0?y:h-1-y)*stride
+    for(let x=0;x<w;x++,i+=n)pixels[y*w+x]=(29*raw[i]+150*raw[i+1]+77*raw[i+2])>>8
+  }
+  return {pixels,w,h}
+}
+
+function grayPng(pixels,w,h){
+  const chunk=(tag,data)=>{
+    const out=Buffer.alloc(12+data.length)
+    out.writeUInt32BE(data.length)
+    out.write(tag,4)
+    data.copy(out,8)
+    out.writeUInt32BE(crc32(out.subarray(4,-4)),out.length-4)
+    return out
+  }
+  const head=Buffer.alloc(13)
+  head.writeUInt32BE(w);head.writeUInt32BE(h,4);head[8]=8
+  const rows=Buffer.alloc((w+1)*h)
+  for(let y=0;y<h;y++)pixels.copy(rows,y*(w+1)+1,y*w,(y+1)*w)
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',head),
+    chunk('IDAT',deflateSync(rows)),chunk('IEND',Buffer.alloc(0))])
+}
+
+export function prepareScan(raw){
+  const {pixels,w,h}=scanPixels(raw)
+  if(Math.min(w,h)<96)return null
+  const hist=new Uint32Array(256)
+  for(const v of pixels)hist[v]++
+  const quantile=p=>{
+    let count=0
+    for(let i=0;i<256;i++)if((count+=hist[i])>=pixels.length*p)return i
+    return 255
+  }
+  const low=quantile(.003),high=quantile(.96),range=high-low
+  if(high<135||range<10)return null
+  const points=[],limit=high-range*.48,step=Math.max(1,Math.floor(Math.max(w,h)/500))
+  let total=0
+  for(let y=step;y<h-step;y+=step)for(let x=step;x<w-step;x+=step){
+    total++
+    if(pixels[y*w+x]<limit)points.push([x,y])
+  }
+  if(points.length<100||points.length>total*.28)return null
+  // 寻找文字行投影的峰值，忽略幅度小、方向不确定和超出可纠范围的结果。
+  function score(degrees){
+    const slope=Math.tan(degrees*Math.PI/180)
+    const rows=new Uint32Array(h+w),unit=Math.max(1,step)
+    let sum=0
+    for(const [x,y] of points){
+      const row=Math.floor((y+(x-w/2)*slope+w/2)/unit)
+      sum+=2*rows[row]+1
+      rows[row]++
+    }
+    return sum
+  }
+  const zero=score(0)
+  let peak=zero,angle=0
+  for(let i=-12;i<=12;i++){
+    const value=score(i)
+    if(value>peak){angle=i;peak=value}
+  }
+  const coarse=angle
+  for(let k=-4;k<=4;k++){
+    const trial=coarse+k*.2,value=score(trial)
+    if(value>peak){angle=trial;peak=value}
+  }
+  if(Math.abs(angle)<.8||Math.abs(angle)>10||peak<zero*1.16)angle=0
+  const enhance=range<150
+  if(!angle&&!enhance)return null
+  const radians=angle*Math.PI/180,c=Math.cos(radians),s=Math.sin(radians)
+  const width=Math.ceil(w*c+h*Math.abs(s)),height=Math.ceil(h*c+w*Math.abs(s))
+  const out=Buffer.alloc(width*height,255)
+  // 旋转插值会平滑细笔画，仅在纠偏时补偿边缘，水平原图只拉伸对比度。
+  const black=Math.max(high-range*1.8,quantile(.0003))
+  const tone=v=>enhance?Math.min(255,Math.max(0,Math.round((v-black)*255/(high-black)))):Math.round(v)
+  for(let row=0;row<height;row++){
+    const y=row-(height-1)/2
+    for(let col=0;col<width;col++){
+      const x=col-(width-1)/2,u=c*x+s*y+(w-1)/2,v=c*y-s*x+(h-1)/2
+      if(u<0||v<0||u>w-1||v>h-1)continue
+      const a=Math.floor(u),b=Math.floor(v),i=b*w+a,dx=u-a,dy=v-b
+      const j=a+1<w?i+1:i,next=b+1<h?w:0
+      out[row*width+col]=tone((pixels[i]*(1-dx)+pixels[j]*dx)*(1-dy)+
+        (pixels[i+next]*(1-dx)+pixels[j+next]*dx)*dy)
+    }
+  }
+  if(angle&&enhance&&range<100){
+    const source=Buffer.from(out)
+    for(let y=3;y<height-3;y++)for(let x=3;x<width-3;x++){
+      const pos=y*width+x,v=source[pos]
+      const mean=(source[pos-3]+source[pos+3]+source[pos-3*width]+source[pos+3*width])/4
+      out[pos]=Math.max(0,Math.min(255,Math.round(v+.7*(v-mean))))
+    }
+  }
+  return {png:grayPng(out,width,height),angle,enhance}
+}
+
+async function scanInput(dir,format,bytes,page,image){
+  if(format==='pdf'){
+    const args=['-f',String(page),'-l',String(page),'-singlefile','-scale-to','1600','-gray','-',join(dir,'scan')]
+    await run(raster,args,bytes,dir)
+    return prepareScan(await readFile(join(dir,'scan.pgm')))
+  }
+  if(process.platform==='darwin'&&existsSync('/usr/bin/sips')){
+    const target=join(dir,'scan.bmp')
+    await run('/usr/bin/sips',['-s','format','bmp','-Z','1600',image,'--out',target],null,dir,15000)
+    return prepareScan(await readFile(target))
+  }
+  return null
+}
+
 async function recognize(dir,bytes,format,page,table){
   const image=join(dir,'page.'+(format==='pdf'?'png':format))
   if(format==='pdf'){
     await run(raster,['-f',String(page),'-l',String(page),'-singlefile','-scale-to','1600','-png','-',join(dir,'page')],bytes,dir)
     if(!existsSync(image))throw Error()
   }else await writeFile(image,bytes)
-  const output=await run(engine,['--jinja','-m',model,'--mmproj',vision,'--image',image,'--no-warmup','--temp','0',
+  let input=image,enhancement=''
+  try{
+    const scan=await scanInput(dir,format,bytes,page,image)
+    if(scan){
+      const target=join(dir,'normalized.png')
+      await writeFile(target,scan.png,{flag:'wx',mode:0o600})
+      input=target
+      enhancement=[scan.angle?'已纠偏 '+Math.abs(scan.angle)+'°':'',scan.enhance?'已增强对比度':''].filter(Boolean).join(' · ')
+    }
+  }catch{ /* 可选预处理不可用时沿用原图 */ }
+  const output=await run(engine,['--jinja','-m',model,'--mmproj',vision,'--image',input,'--no-warmup','--temp','0',
     '-c','4096','-n','1600','-p',table?'Table Recognition:':'OCR:'],null,dir,120000)
   const text=output.toString('utf8').trim()
   if(!text||text.length>10000)throw Error()
-  return {text:table?tableText(text):text}
+  return {text:table?tableText(text):text,enhancement}
 }
 
 // PDF 有文字层也可能缺字。对照中文位置和实际灰度像素，排除大面积空白。
@@ -129,9 +264,9 @@ export async function inspectScan(bytes,page){
   let dir
   try{
     dir=await mkdtemp(join(tmpdir(),'court-scan-'))
-    const {text}=await recognize(dir,bytes,'pdf',page,false)
+    const {text,enhancement}=await recognize(dir,bytes,'pdf',page,false)
     const risks=await run(python,['-I','-S',word,'scan-risks'],Buffer.from(text),dir)
-    return {page,kinds:JSON.parse(risks.toString())}
+    return {page,kinds:JSON.parse(risks.toString()),enhancement}
   }catch{throw Error('本机识别未完成，请人工核对。')}
   finally{active=false;if(dir)await rm(dir,{recursive:true,force:true})}
 }
