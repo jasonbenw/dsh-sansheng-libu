@@ -1805,6 +1805,15 @@ const SSLComponents = {
 .sh-jade .dispatch-options{position:absolute;top:calc(100% + 8px);left:0;z-index:5;background:#fffefa;padding:4px;box-shadow:0 8px 24px #061f2040;border-radius:12px;width:208px}
 .sh-jade .dispatch-options :is(button,a){display:flex;align-items:center;justify-content:start;border:none;padding:0 12px;box-sizing:border-box;background:transparent;min-height:44px;font:500 14px/1.5 system-ui;color:#1e413c;width:100%;text-decoration:none;border-radius:8px}
 .sh-jade .dispatch-options :is(button,a):hover,.sh-jade .dispatch-download:hover{background:#edf2eb}
+.sh-jade .dispatch-review{margin:14px 0;padding:18px clamp(12px,3vw,26px);border:1px solid #dfcdb3;border-radius:16px;background:#fffcf5;color:#213f39;overflow-wrap:anywhere}
+.sh-jade .dispatch-review header,.sh-jade .dispatch-review footer,.sh-jade .dispatch-review label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sh-jade .dispatch-review header{justify-content:space-between}
+.sh-jade .dispatch-review select,.sh-jade .dispatch-review input{min-width:0;max-width:100%;flex:1 1 200px;box-sizing:border-box}
+.sh-jade .dispatch-review mark{display:inline-block;white-space:nowrap;background:#fae9d9;color:#903c23;padding:3px 7px;border-radius:5px}
+.sh-jade .dispatch-review p{line-height:1.8;margin:14px 0}
+.sh-jade .dispatch-review footer{margin-top:14px}
+.sh-jade .dispatch-review small{flex:1 1 180px;color:#54645d}
+@media(max-width:540px){.sh-jade .dispatch-review small{flex-basis:100%}.sh-jade .dispatch-review footer{justify-content:space-between}}
 .sh-jade .dispatch-error{background:#fff3e9;color:#923829;padding:8px 12px;margin-top:16px;border-radius:8px}
 .sh-jade .signed-others{padding:16px 24px 24px}
 .sh-jade .dispatch-tabs{border-bottom:1px solid #e2e5de;gap:24px;margin-bottom:16px;flex-wrap:wrap}
@@ -5527,7 +5536,7 @@ const SSLComponents = {
     function deliverySize(n){
       return n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?Math.ceil(n/1024)+' KB':n+' 字节'
     }
-    function DeliveryCover({source,f,href,readable,office,expanded,toggle,pack,busy,error,count,wordFiles}){
+    function DeliveryCover({source,f,href,readable,office,expanded,toggle,pack,busy,error,count,wordFiles,reviewing}){
       const [more,setMore]=React.useState(false)
       const menu=React.useRef(null),trigger=React.useRef(null)
       React.useEffect(()=>{
@@ -5544,11 +5553,11 @@ const SSLComponents = {
         h('div',{className:'dispatch-copy'},
           h('div',{className:'dispatch-approved'},h(DeliveryIcon,{type:'check'}),'已签收',h('i'),'最终定稿',f.revision?' · 修订 '+f.revision:' · 原件'),
           h('div',{className:'dispatch-name',role:'heading','aria-level':3},title||name),
-          h('div',{className:'dispatch-info'},[type,deliverySize(f.size),count?'随附 '+count+' 份附件':'仅定稿',wordFiles&&'对外包清除 DOCX 批注',source.decision?.at&&new Date(source.decision.at).toLocaleDateString('zh-CN')].filter(Boolean).join('　·　')),
+          h('div',{className:'dispatch-info'},[type,deliverySize(f.size),count?'随附 '+count+' 份附件':'仅定稿',wordFiles&&'对外检查 · 去批注',source.decision?.at&&new Date(source.decision.at).toLocaleDateString('zh-CN')].filter(Boolean).join('　·　')),
           h('div',{className:'dispatch-tools'},
             h('div',{className:'dispatch-pack',ref:menu,onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))setMore(false)},
               onKeyDown:e=>{if(more&&e.key==='Escape'){e.stopPropagation();setMore(false);trigger.current?.focus()}}},
-              h('button',{disabled:busy,onClick:()=>{setMore(false);pack('external')},title:'仅含签收稿和附件，清理 DOCX 批注'},h(DeliveryIcon,{type:'download'}),busy?'正在核验…':'下载对外包'),
+              h('button',{disabled:busy,onClick:()=>{setMore(false);pack('external')},title:'仅含签收稿和附件，清理 DOCX 批注'},h(DeliveryIcon,{type:'download'}),reviewing?'待核对':busy?'正在核验…':'下载对外包'),
               h('button',{disabled:busy,ref:trigger,'aria-label':'更多下载方式','aria-expanded':more,onClick:()=>setMore(!more)},h(DeliveryIcon,{type:'down'})),
               more&&h('div',{className:'dispatch-options',onMouseDown:e=>e.preventDefault()},
                 type==='DOCX'?h('button',{onClick:()=>{setMore(false);pack('final')}},'仅定稿 · 去批注'):
@@ -5570,6 +5579,38 @@ const SSLComponents = {
         h('a',{className:'dispatch-download',href,download:f.name,'aria-label':'下载内部原件 '+label,title:'下载内部原件 '+label},h(DeliveryIcon,{type:'download'})))
     }
 
+    function OutboundReview({review,busy,close,submit,error}){
+      const {issues,mode}=review
+      const [index,focus]=React.useState(0)
+      const [decisions,change]=React.useState({})
+      const [drafts,edit]=React.useState({})
+      const target=React.useRef(null)
+      React.useEffect(()=>{target.current?.focus();target.current?.scrollIntoView?.({block:'nearest'})},[index])
+      const item=issues[index]
+      const pending=issues.filter(x=>decisions[x.id]===undefined)
+      const value=drafts[item.id]??'〔已隐去〕'
+      const act=choice=>{
+        const next={...decisions,[item.id]:choice}
+        if(issues.length===1)return submit(mode,next)
+        change(next)
+        const i=issues.findIndex(x=>next[x.id]===undefined)
+        if(i>=0)focus(i)
+      }
+      return h('section',{className:'dispatch-review',ref:target,tabIndex:-1,'aria-label':'对外检查'},
+        h('header',null,h('strong',null,'交付前核对 · '+(pending.length?'还剩 '+pending.length+' 处':'已逐项核对')),
+          h('button',{className:'orbit-step',disabled:busy,onClick:close},'取消')),
+        issues.length>1&&h('select',{'aria-label':'定位检查项',className:'sh-select',value:index,disabled:busy,onChange:e=>focus(Number(e.target.value))},
+          issues.map((x,i)=>h('option',{key:x.id,value:i},(decisions[x.id]===undefined?'':'✓ ')+(i+1)+' · '+x.file+' · '+x.where+' · '+x.kind))),
+        h('p',{'aria-live':'polite'},h('strong',null,item.file),'　'+item.where+(item.position?' · 第 '+item.position+' 字':'')+'　',h('mark',null,item.marker||item.kind)),
+        !item.locked&&decisions[item.id]!==null&&h('label',null,'对外替换为',h('input',{className:'sh-input',maxLength:80,disabled:busy,'aria-label':'对外替换文字',autoComplete:'off',
+          placeholder:'留空删除命中内容',value:value??'〔已隐去〕',onChange:e=>{edit({...drafts,[item.id]:e.target.value});change({...decisions,[item.id]:undefined})}})),
+        h('footer',null,h('small',null,item.locked?'请人工核对原件。需要修改时，先在原文件处理再签收。':'只改本次下载副本。图片和未识别内容仍需人工检查。'),
+          h('button',{className:'orbit-step',disabled:busy,onClick:()=>decisions[item.id]===null?change({...decisions,[item.id]:undefined}):act(null)},decisions[item.id]===null?'撤销保留':issues.length===1?'保留并下载':'确认保留'),
+          !item.locked&&decisions[item.id]===undefined&&h('button',{className:'sh-btn primary',disabled:busy,onClick:()=>act(value??'〔已隐去〕')},(value===''?'删除':'替换')+(issues.length===1?'并下载':'并继续')),
+          !pending.length&&h('button',{className:'sh-btn primary',disabled:busy,onClick:()=>submit(mode,decisions)},busy?'正在复查…':'复查并下载')),
+        error&&h('div',{className:'dispatch-error',role:'alert'},error))
+    }
+
     function SignedDelivery({source,versions,files,final,input}){
       const {attachments,history}=packageGroups(files,final)
       const wordFiles=[final,...attachments].some(f=>/\.docx$/i.test(f.name))
@@ -5579,21 +5620,26 @@ const SSLComponents = {
       const [busy,wait]=React.useState(false)
       const [error,fail]=React.useState('')
       const downloading=React.useRef(false)
-      const pack=async(mode='external')=>{
+      const [review,inspect]=React.useState(null)
+      const pack=async(mode='external',choices={})=>{
         if(downloading.current)return
         downloading.current=true
         wait(true);fail('')
         try{
           const res=await fetch(API+'/libu/bundle',{method:'POST',redirect:'error',cache:'no-store',
             headers:{'content-type':'application/json','x-sansheng-panel':'1'},
-            body:JSON.stringify({mode,edictId:source.id,index:versions.currentIndex,seq:final.seq,name:final.name,hash:final.hash})})
+            body:JSON.stringify({mode,choices,edictId:source.id,index:versions.currentIndex,seq:final.seq,name:final.name,hash:final.hash})})
           const single=mode==='final'
           const mime=single?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/zip'
           if(!res.ok||res.headers.get('content-type')!==mime){
             const detail=await res.json().catch(()=>({}))
+            if(res.ok&&detail.ok&&Array.isArray(detail.issues)&&detail.issues.length){
+              inspect({mode,issues:detail.issues})
+              return
+            }
             throw Error(detail.error||'无法确认交付内容，请检查后台版本后重试。')
           }
-          if(res.headers.get('x-sansheng-bundle')!==mode||res.headers.get('x-sansheng-word')!==(mode==='records'?'original':'clean-v1'))throw Error('无法确认交付包类型，请重新加载插件后再下载。')
+          if(res.headers.get('x-sansheng-bundle')!==mode||res.headers.get('x-sansheng-word')!==(mode==='records'?'original':'review-v2'))throw Error('无法确认交付包类型，请重新加载插件后再下载。')
           const blob=await res.blob()
           if(!blob.size||blob.size!==Number(res.headers.get('content-length')))throw Error('交付包下载不完整，请重试。')
           const url=URL.createObjectURL(blob)
@@ -5601,13 +5647,14 @@ const SSLComponents = {
             const link=document.createElement('a')
             link.href=url
             link.download=mode==='records'?'内部归档-'+source.id+'-含修订记录.zip':
-              single?'对外定稿-'+displayName(final).replace(/^修订\d+-/,''):'对外交付包.zip'
+              single?'对外定稿.docx':'对外交付包.zip'
             link.click()
+            inspect(null)
           }finally{window.setTimeout(()=>URL.revokeObjectURL(url),30000)}
         }catch(err){fail(err instanceof TypeError?'连接中断，请重试。':err.message)}
         finally{wait(false);downloading.current=false}
       }
-      const file=f=>h(DeliveryFile,{key:fileChoice(f),source,versions,f,isFinal:f===final,featured:f===final,packaged:{pack,busy,error,wordFiles,count:attachments.length,history:history.includes(f)},
+      const file=f=>h(DeliveryFile,{key:fileChoice(f),source,versions,f,isFinal:f===final,featured:f===final,packaged:{pack,reviewing:!!review&&!busy,busy:busy||!!review,error:review?'':error,wordFiles,count:attachments.length,history:history.includes(f)},
         href:fileURL(source.id,versions.currentIndex,f),label:displayName(f)})
       const list=tab==='history'?history:attachments
       const visible=list.filter(matches)
@@ -5615,6 +5662,7 @@ const SSLComponents = {
         onClick:()=>select(id)},label,h('span',null,items.filter(matches).length))
       return h('section',{className:'signed-delivery','aria-label':'本轮交付成果'},
         h('div',{className:'signed-main'},file(final)),
+        review&&h(OutboundReview,{key:review.issues[0].id,review,busy,submit:pack,error,close:()=>{inspect(null);fail('')}}),
         files.length>1&&h('div',{className:'signed-others'},
           h('div',{className:'dispatch-tabs'},switcher('attachments','附件',attachments),switcher('history','修订记录',history),
             (Math.max(history.length,attachments.length)>4||query)&&h('input',{type:'search',className:'sh-input','aria-label':'筛选附件与历史稿',placeholder:'按文件名查找',value:query,

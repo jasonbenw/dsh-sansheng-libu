@@ -541,8 +541,173 @@ def external_copy(data):
     return result
 
 
+
+# 只扫描已经去批注的交付副本。发现项不返回原文或上下文。
+RULES = [
+    ('内部标识', r'内部(?:核阅|流转|资料|使用|传阅|文件|讨论|参考)|仅供内部|请勿外传|不得外传|禁止外传|不对外公开|秘密★|机密★|绝密★'),
+    ('证件号码', r'(?<!\d)[1-9]\d{5}(?:19|20)\d{2}[01]\d[0-3]\d{4}[\dxX](?!\d)'),
+    ('手机号码', r'(?<!\d)(?:\+?86[- ]?)?1[3-9]\d[- ]?\d{4}[- ]?\d{4}(?!\d)'),
+    ('电子邮箱', r'(?<![\w.+-])[\w.+-]{1,64}@[a-z0-9.-]{1,180}\.[a-z]{2,24}', re.I|re.ASCII),
+    ('疑似账号', r'(?<!\d)(?:\d[ -]?){15,18}\d(?!\d)'),
+    ('疑似凭证', r'(?:口令|密码|密钥|api[_-]?key|access[_-]?token|password)\s*[:=：]\s*[^\s，；,;]{1,512}'),
+]
+RULES = [(r[0],re.compile(r[1],r[2] if len(r)>2 else re.I)) for r in RULES]
+
+
+def findings(value):
+    found = []
+    for kind, rule in RULES:
+        for m in rule.finditer(value):
+            found.append((m.start(),-m.end(),kind))
+            if len(found)>200:
+                raise ValueError()
+    end = 0
+    for lo, neg, kind in sorted(found):
+        if lo>=end:
+            end = -neg
+            yield lo,end,kind
+
+
+def review_part(raw, label, check):
+    # 用字节位置修改 w:t，保留原有前缀、字体、合并单元格和域结构。
+    parser = expat.ParserCreate(namespace_separator='}')
+    ns = (W+'}', 'http://purl.oclc.org/ooxml/wordprocessingml/main}')
+    rows, paragraphs, tables, stack, cuts = [], [], [], [], []
+    number = table = fields = 0
+    def start(tag, attrs):
+        nonlocal number, table, fields
+        local = tag.split('}')[-1] if tag.startswith(ns) else ''
+        stack.append((local,parser.CurrentByteIndex))
+        if local=='tbl':
+            table+=1
+            tables.append([table,0,0,0])
+        elif local=='tr' and tables:
+            tables[-1][1]+=1
+            tables[-1][2:]=[0,0]
+        elif local=='tc' and tables:
+            tables[-1][2]+=1+tables[-1][3]
+            tables[-1][3]=0
+        elif local in ('gridSpan','gridBefore') and tables:
+            n=int(next((v for k,v in attrs.items() if k.endswith('}val')),'1'))
+            tables[-1][3 if local=='gridSpan' else 2]+=max(0,n-int(local=='gridSpan'))
+        elif local=='fldChar':
+            kind=next((v for k,v in attrs.items() if k.endswith('}fldCharType')),None)
+            fields=max(0,fields+int(kind=='begin')-int(kind=='end'))
+        elif local=='p':
+            number+=1
+            where=label+' · 第 '+str(number)+' 段'
+            if tables:
+                where+=' · 表 %d 第 %d 行第 %d 格'%tuple(tables[-1][:3])
+            if any(t=='txbxContent' for t,_ in stack):
+                where+=' · 文本框'
+            paragraphs.append([where,[],False])
+            rows.append(paragraphs[-1])
+        elif local in ('tab','br','cr') and paragraphs:
+            paragraphs[-1][1].append((None,None,' '))
+        elif local=='t' and paragraphs and (fields or any(t=='fldSimple' for t,_ in stack)):
+            paragraphs[-1][2]=True
+    def end(tag):
+        local,pos=stack.pop()
+        if local=='tbl':
+            tables.pop()
+        elif local=='p':
+            paragraphs.pop()
+        elif local=='t' and paragraphs:
+            stop=parser.CurrentByteIndex
+            if raw[stop-2:stop]!=b'/>':
+                begin=raw.index(b'>',pos)+1
+                value=ET.fromstring(b'<v>'+raw[begin:stop]+b'</v>').text or ''
+                paragraphs[-1][1].append((begin,stop,value))
+    parser.StartElementHandler,parser.EndElementHandler=start,end
+    parser.Parse(raw,True)
+    for where,runs,locked in rows:
+        value=''.join(run[2] for run in runs)
+        edits=check(value,where,locked)
+        if not edits:
+            continue
+        offset=0
+        for begin,stop,part in runs:
+            limit=offset+len(part)
+            new=part
+            for lo,hi,replacement in reversed(edits):
+                if lo<limit and hi>offset and begin is not None:
+                    new=new[:max(0,lo-offset)]+(replacement if lo>=offset else '')+new[max(0,hi-offset):]
+            if part!=new:
+                cuts.append((begin,stop,escape(new).encode('utf-8')))
+            offset=limit
+    result=splice(raw,sorted(cuts))
+    ET.fromstring(result)
+    return result
+
+
+def review_copy(data, opts):
+    import hashlib
+    issues, kept, used = [], [], set()
+    choices = opts['choices']
+    def check(value,where,locked=False):
+        edits=[]
+        for lo,hi,kind in findings(value):
+            key=hashlib.sha256((opts['scope']+'|'+str(len(issues))+'|'+where+'|'+str(lo)+'|'+kind).encode()).hexdigest()
+            item=dict(id=key,where=where,kind=kind,position=lo+1,locked=locked)
+            if kind=='内部标识':
+                item['marker']=value[lo:hi]
+            issues.append(item)
+            if len(issues)>200:
+                raise ValueError()
+            if key not in choices:
+                continue
+            used.add(key)
+            new=choices[key]
+            if new is None:
+                kept.append((where,kind,value[lo:hi]))
+            elif locked or not isinstance(new,str) or len(new)>80 or re.search(r'[\x00-\x1f\ufffe\uffff]',new):
+                raise ValueError()
+            else:
+                edits.append((lo,hi,new))
+        return edits
+    def revisit(data, action):
+        if opts['format']=='docx':
+            out=io.BytesIO()
+            with zipfile.ZipFile(io.BytesIO(data)) as src,zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as dst:
+                for name in src.namelist():
+                    raw=src.read(name)
+                    match=re.fullmatch(r'word/(document|header|footer|footnotes|endnotes)(\d*)\.xml',name,re.I)
+                    if match:
+                        label={'document':'正文','header':'页眉','footer':'页脚','footnotes':'脚注','endnotes':'尾注'}[match[1].lower()]
+                        raw=review_part(raw,label+(' '+match[2] if match[2] else ''),action)
+                    dst.writestr(zipfile.ZipInfo(name),raw,compress_type=zipfile.ZIP_DEFLATED)
+            return out.getvalue()
+        text=data.decode('utf-8')
+        lines=text.splitlines(True)
+        for i,line in enumerate(lines):
+            for lo,hi,new in reversed(action(line,'第 %d 行'%(i+1))):
+                if opts['format']=='csv' and re.search(r'[,;"=+@\t-]',new):
+                    raise ValueError()
+                line=line[:lo]+new+line[hi:]
+            lines[i]=line
+        return ''.join(lines).encode('utf-8')
+    stem=opts.get('stem','')
+    for lo,hi,new in reversed(check(stem,'文件名')):
+        stem=stem[:lo]+new+stem[hi:]
+    result=revisit(data,check)
+    if issues and len(used)==len(issues):
+        remaining=[]
+        def verify(value,where,locked=False):
+            remaining.extend((where,kind,value[lo:hi]) for lo,hi,kind in findings(value))
+            return []
+        verify(stem,'文件名')
+        revisit(result,verify)
+        if remaining!=kept:
+            sys.exit(43)
+    header=json.dumps(dict(issues=issues if len(used)!=len(issues) else [],used=list(used),stem=stem)).encode()
+    return header+b'\n'+(result if len(used)==len(issues) else b'')
+
+
 data = sys.stdin.buffer.read()
-if sys.argv[1] == 'external':
+if sys.argv[1] == 'review':
+    with open('choices.json',encoding='utf-8') as options:
+        output=review_copy(data,json.load(options))
+elif sys.argv[1] == 'external':
     try:
         output = external_copy(data)
     except ValueError as err:

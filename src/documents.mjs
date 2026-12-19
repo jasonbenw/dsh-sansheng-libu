@@ -12,7 +12,7 @@ const python=tool('python3'), pdf=tool('pdftotext'), office=tool('soffice',['/Ap
 let active=false
 function run(binary,args,input,dir,timeout=45000){
   return new Promise((resolve,reject)=>{
-    const child=execFile(binary,args,{timeout,killSignal:'SIGKILL',cwd:dir,maxBuffer:args.at(-1)==='external'?10_000_000:['patch','preview'].includes(args.at(-1))?5_000_000:2_000_000,encoding:'buffer',
+    const child=execFile(binary,args,{timeout,killSignal:'SIGKILL',cwd:dir,maxBuffer:['external','review'].includes(args.at(-1))?10_500_000:['patch','preview'].includes(args.at(-1))?5_000_000:2_000_000,encoding:'buffer',
       env:{...(binary===office&&process.platform==='darwin'&&existsSync(join(dir,'fonts.conf'))?
         {FONTCONFIG_FILE:join(dir,'fonts.conf')} : {}),PATH:'/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin',HOME:dir,TMPDIR:dir,LANG:'en_US.UTF-8'}},
       (err,out)=>err?reject(err):resolve(out))
@@ -32,6 +32,22 @@ export async function externalWord(bytes){
   }catch(err){
     if(err.code===42)throw Error('存在未处理的 Word 修订，请在 Word 中逐处接受或拒绝后重新签收。')
     throw Error('无法确认 Word 批注已清理，请检查文件格式、签名或嵌入对象。')
+  }finally{await rm(dir,{recursive:true,force:true})}
+}
+
+export async function reviewCopy(bytes,options){
+  if(!python)throw Error('本地检查需要 Python 3，尚未生成对外文件。')
+  const dir=await mkdtemp(join(tmpdir(),'court-review-'))
+  try{
+    await writeFile(join(dir,'choices.json'),JSON.stringify(options),{flag:'wx',mode:0o600})
+    const output=await run(python,['-I','-S',word,'review'],bytes,dir,15000)
+    const split=output.indexOf(10)
+    if(split<0)throw Error()
+    const header=JSON.parse(output.subarray(0,split).toString('utf8'))
+    return {...header,data:output.subarray(split+1)}
+  }catch(err){
+    if(err.code===43)throw Error('替换后仍有新的风险项，请修改替换文字再复查。')
+    throw Error('无法完成检查。请核对文件编码、文档结构或替换文字，单份最多处理 200 处。')
   }finally{await rm(dir,{recursive:true,force:true})}
 }
 

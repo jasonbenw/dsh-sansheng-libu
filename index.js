@@ -728,7 +728,7 @@ export function apply(ctx) {
           return
         }
         if(libuPath==='bundle'){
-          const body=await readJson(req,4096)
+          const body=await readJson(req,128000)
           if(typeof body.edictId!=='string'||!/^[a-zA-Z0-9-]{1,64}$/.test(body.edictId))throw Error('请选择有效奏折')
           if(packing)throw Error('正在整理交付包，请稍后重试')
           packing=true
@@ -736,10 +736,14 @@ export function apply(ctx) {
             const e=await unifiedStore.getEdict(body.edictId)
             if(!e)throw Error('奏折不存在')
             const data=await deliveryBundle(engineDataRoot,e,body)
+            if(data.issues){
+              sendJson(res,200,{ok:true,issues:data.issues})
+              return
+            }
             const single=body.mode==='final'
             res.writeHead(200,{'content-type':single?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/zip','cache-control':'no-store',
               'x-sansheng-bundle':body.mode||'external',
-              'x-sansheng-word':['records','archive'].includes(body.mode)?'original':'clean-v1',
+              'x-sansheng-word':['records','archive'].includes(body.mode)?'original':'review-v2',
               'content-length':data.length,'content-disposition':single?'attachment; filename="final.docx"':'attachment; filename="delivery.zip"'})
             res.end(data)
           }finally{packing=false}
