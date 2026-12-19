@@ -200,6 +200,12 @@ check(taskCard !== undefined, '找到工作包卡片')
 if (taskCard !== undefined) {
   await act(async () => { taskCard.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)) })
+  const taskView=id=>container.querySelector('.task-case [data-view="'+id+'"]')
+  check(taskView('work')?.getAttribute('aria-pressed')==='true','无交付时优先打开执行与回奏')
+  await act(async()=>taskView('ledger').click())
+  check(!container.querySelector('[data-task-view="ledger"]').hidden,'工作包可原地查看办理记录')
+  await act(async()=>taskView('add').click())
+  check(!container.querySelector('[data-task-view="add"]').hidden,'交付登记在原详情内切换')
   const drawerText = container.textContent ?? ''
   check(drawerText.includes('登记新交付物'), 'TaskDrawer 渲染出「登记新交付物」')
   check(drawerText.includes('选择文件'), 'TaskDrawer 渲染出「选择文件」按钮')

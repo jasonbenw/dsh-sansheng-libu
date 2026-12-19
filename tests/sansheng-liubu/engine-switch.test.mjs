@@ -1175,3 +1175,53 @@ test('定稿按步骤与轮次区分，旧记录有歧义时不标记',()=>{
   for(const change of [{id:'另一份'},{attemptCount:2},{artifacts:[files[1]]},{status:'done'}])
     assert.notEqual(receiptKey(e),receiptKey({...e,...change}))
 })
+
+const sliceReader=(start,end)=>source.slice(source.indexOf('    '+start),source.indexOf('    '+end,source.indexOf('    '+start)))
+const readerHash=sliceReader('function flowHash(','function flowStamp(')
+test('双栏对照还原两稿，纯增删、空行和分段修改不串位',()=>{
+  const pair=new Function(sliceReader('function lineChanges(','function applyChoices(')+sliceReader('function pairedRows(','function SidePanel(')+';return (a,b)=>pairedRows(lineChanges(a,b).rows,a,true)')()
+  for(const [a,b] of [
+    ['甲\n乙','前\n甲\n改\n后'],['甲\n乙\n丙','乙\n新增\n丙'],['标题\n\n删\n尾','标题\n尾\n新增'],
+    ['甲\n乙\n丙\n丁','甲\nA\nB\n丙\nC'],['原稿',''],['','新稿'],['第一条\n第二条','第一条\n插入\n第二条']
+  ]){
+    const rows=pair(a,b)
+    for(const [op,expected] of [['删',a],['增',b]]){
+      const value=rows.flatMap(r=>r.pair?r.pair.filter(v=>v.op===op).map(v=>v.text):[r.plain]).join('\n')
+      assert.equal(value,expected)
+    }
+  }
+})
+test('阅读位置按版本分区，损坏存储与禁用存储安全降级，不保存原文',()=>{
+  let raw='{'
+  const storage={getItem:()=>raw,setItem:(_,v)=>{raw=v}}
+  const load=()=>new Function('window',readerHash+sliceReader('const positionCache=','function Reading(')+';return {lastPosition,rememberPosition,flowHash}')({localStorage:storage})
+  const {lastPosition,rememberPosition,flowHash}=load()
+  const id=flowHash(['工作包甲','模拟正文'])
+  assert.equal(lastPosition(id),0)
+  rememberPosition(id,0.45)
+  assert.equal(load().lastPosition(id),0.45)
+  assert.doesNotMatch(raw,/工作包甲|模拟正文/)
+  assert.equal(lastPosition(flowHash(['工作包甲','新版正文'])),0)
+  for(let i=0;i<90;i++)rememberPosition('k'+i,i)
+  assert.equal(JSON.parse(raw).length,80)
+  storage.setItem=()=>{throw Error('不可用')}
+  rememberPosition(id,0.75)
+  assert.equal(lastPosition(id),0.75)
+  assert.equal(load().lastPosition(id),0)
+})
+test('工作包修订只关联同包、同一来源的原文与附件，换版和缺件均不猜测',()=>{
+  const {taskParent,flowHash}=new Function(readerHash+sliceReader('function taskParent(','function TaskComparison(')+';return {taskParent,flowHash}')()
+  const file={name:'清单.txt',path:'a'}
+  const task={id:'task1',result:'回奏正文',deliverables:[{id:'doc1',content:'交付原文',files:[file,{...file,path:'b'}]}]}
+  const ref={类型:'正文修订',工作包:task.id,交付记录:'doc1',原文标识:flowHash('交付原文')}
+  const find=()=>taskParent(task,{id:'doc2',content:'修订',ref:JSON.stringify(ref)})
+  assert.equal(find().text,'交付原文')
+  task.deliverables[0].content='另一份'
+  assert.ok(find().missing)
+  ref.原文件={编号:flowHash([task.id,'doc1','a'])}
+  assert.equal(find().file,file)
+  task.deliverables[0].files.shift()
+  assert.ok(find().missing)
+  ref.工作包='task2'
+  assert.equal(find(),null)
+})

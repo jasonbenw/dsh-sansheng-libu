@@ -4,6 +4,7 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const WorkContext=React.createContext(null)
+    const TaskSave=React.createContext(null)
     const PANEL_ID = 'sansheng-liubu'
     const NS = 'sansheng-liubu'
     const API = '/sansheng-api'
@@ -2121,6 +2122,59 @@ const SSLComponents = {
 .sh-jade .case-dept>b:after{content:'↗';float:right}
 .sh-jade .sh-record .jg-proceedings>.sh-tools button[data-view]{text-align:center;justify-content:center}
 
+.sh-jade .task-case{padding:clamp(10px,3vw,34px);align-items:flex-start}
+.sh-jade .task-case .sh-record{width:min(1060px,100%);max-height:92dvh;background:#fffdf6;padding:clamp(12px,2.5vw,26px);overflow:auto;overscroll-behavior:contain}
+.sh-jade .task-case .sh-record .sh-progress-head{justify-content:space-between}
+.sh-jade .task-case .sh-record .case-heading h2{overflow-wrap:anywhere}
+.sh-jade .task-case .jg-proceedings>[data-task-view]{min-width:0;overflow-wrap:anywhere}
+.sh-jade .task-case .sh-panel{min-width:0}
+.sh-jade .task-case .sh-result-body{padding:0}
+.sh-jade .task-case .sh-result-body>.sh-btn.primary{display:block;margin:18px 0 0 auto}
+.sh-jade .task-case .sh-result-body .jg-document{margin:14px 0 0;padding:16px;border:1px solid #dce3d7;border-radius:14px;background:#f6f7ed}
+.sh-jade .task-case .jg-document h3{margin:0 0 12px;font-size:17px}
+.sh-jade .task-case .sh-file-chip{font-size:14px;background:#fffdfa;padding:8px 12px}
+.sh-jade .task-case .sh-file-chip a{margin-left:auto}
+.sh-jade .task-case .sh-result-body .sh-continue,.sh-jade .task-case .jg-document .sh-continue{margin:4px 0 10px}
+.sh-jade .task-case .sh-continue .sh-tools{justify-content:flex-start;gap:12px}
+.sh-jade .sh-diff.paired{container-type:inline-size;max-height:min(52dvh,560px);border-radius:12px;border:1px solid #dae1d4;background:#fffefa;overscroll-behavior:contain}
+.sh-jade .sh-diff.paired:empty{display:none}
+.sh-jade .sh-diff.paired>header,.sh-jade .sh-diff.paired>section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;gap:1px;padding:0;border:0;border-bottom:1px solid #dde4db;background:#dae2d7}
+.sh-jade .sh-diff.paired>header{position:sticky;top:0;z-index:1;background:#194d43;color:#fffdf5;font-size:14px}
+.sh-jade .sh-diff.paired>header strong{padding:9px 14px;color:inherit}
+.sh-jade .paired .pair-change>div,.sh-jade .paired .pair-plain>pre{min-width:0;padding:14px;margin:0;background:#fffefa;overflow-wrap:anywhere;line-height:1.7}
+.sh-jade .paired .pair-change pre{font:inherit;line-height:1.8;margin:6px 0 0;white-space:pre-wrap}
+.sh-jade .paired .pair-change strong{font-size:12px;font-weight:500}
+.sh-jade .paired .pair-change [data-change="删"]{background:#fdf0e8;color:#813b2b}
+.sh-jade .paired .pair-change [data-change="增"]{background:#eaf4e9;color:#174f3b}
+.sh-jade .paired .pair-change>.pair-blank{background:#f7f6ee}
+.sh-jade .paired .proof-link>span{font-size:12px}
+.sh-jade .pair-toggle{display:block;margin:6px 0 6px auto}
+@container(max-width:480px){
+ .sh-jade .sh-diff.paired>header,.sh-jade .paired .pair-plain>pre+pre,.sh-jade .paired .pair-change>.pair-blank{display:none}
+ .sh-jade .sh-diff.paired>section{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:540px){
+ .sh-jade .task-case .sh-grid{grid-template-columns:minmax(0,1fr)}
+ .sh-jade .task-case .sh-result-body .jg-document{padding:10px}
+}
+
+.sh-jade .paired section pre{background:transparent;padding:0;border:0;max-height:none}
+.sh-jade .paired section [data-change] pre mark{font-weight:700;background:#a9e2bc;color:#0f432d;padding:0 2px;border-radius:3px}
+.sh-jade .paired section [data-change="删"] pre mark{background:#f7b9ac;color:#672117}
+.sh-jade .paired .pair-plain>pre{padding:10px 14px}
+.sh-jade .sh-record :is(.folio-editor,.sh-continue) .revision-nav,.sh-jade .sh-record :is(.folio-editor,.sh-continue) .pair-toggle{display:inline-flex;margin:6px 10px 8px 0;vertical-align:middle}
+.sh-jade .attachment-name{margin-right:auto;min-width:0;overflow-wrap:anywhere}
+.sh-jade .task-case .sh-record .sh-progress-head{position:sticky;top:calc(-1 * clamp(12px,2.5vw,26px));background:#fffdf6;z-index:3;padding:10px 0}
+.sh-jade .task-case .sh-record .sh-progress-head strong{margin-left:auto}
+.sh-jade .task-case .jg-document .sh-actions:has(.attachment-name){background:#fffefa;padding:10px;gap:10px;border:1px solid #dbe2d5;border-radius:10px;align-items:center}
+
+.sh-jade .task-files{display:flex;align-items:center;gap:10px;margin:8px 0 14px;background:#edf2e9;border-radius:10px;padding:8px 14px;color:#194d43}
+.sh-jade .task-files svg{width:19px;height:19px;flex:none}
+.sh-jade .sh-body .task-files select{flex:1;min-width:0;font-size:16px;font-weight:600;line-height:1.6;color:#194d43;background:transparent;border:0;cursor:pointer;padding:6px 0;text-overflow:ellipsis}
+.sh-jade .task-files small{white-space:nowrap}
+.sh-jade .sh-result-body>div[hidden]{display:none!important}
+.sh-jade .task-case .task-files~div .jg-document{padding:0;background:transparent;border:0}
+
 `
 
     async function api(path, body, signal) {
@@ -3098,11 +3152,24 @@ const SSLComponents = {
 
     function TaskDrawer({ task, project,viewEdict, onClose, onChanged, notify }) {
       React.useEffect(() => {
-        const onKey = event => { if (event.key === 'Escape') onClose() }
+        const onKey = event => { if (event.key === 'Escape'&&!event.defaultPrevented&&!event.target?.closest?.('dialog[open]')&&!document.querySelector('[data-sansheng] dialog[open]')) onClose() }
         document.addEventListener('keydown', onKey)
         return () => document.removeEventListener('keydown', onKey)
       }, [onClose])
+      const [view,chooseView]=React.useState(['review','done'].includes(task.status)||task.deliverables?.length||task.result?'results':'work')
       const [result, setResult] = React.useState(task.result || '')
+      const casePanel=React.useRef(null)
+      React.useLayoutEffect(()=>{
+        const node=casePanel.current,prior=document.activeElement
+        node?.querySelector('[aria-label="关闭"]')?.focus({preventScroll:true})
+        return ()=>prior?.isConnected&&prior.focus({preventScroll:true})
+      },[])
+      const trap=event=>{
+        if(event.key!=='Tab'||event.target.closest('dialog[open]'))return
+        const list=Array.from(casePanel.current.querySelectorAll('a[href],input,textarea,select,button,[tabindex="0"]')).filter(el=>!el.disabled&&el.getClientRects().length)
+        if(event.shiftKey&&event.target===list[0]){event.preventDefault();list.at(-1)?.focus()}
+        if(!event.shiftKey&&event.target===list.at(-1)){event.preventDefault();list[0]?.focus()}
+      }
       const [deliverable, setDeliverable] = React.useState({ title: '', kind: 'document', content: '' })
       const [pendingFiles, setPendingFiles] = React.useState([])
       const [comment, setComment] = React.useState('')
@@ -3123,29 +3190,48 @@ const SSLComponents = {
         }
         await api('/task/deliverable', { id: task.id, ...deliverable, files: uploaded })
         setDeliverable({ title: '', kind: 'document', content: '' })
-        setPendingFiles([])
+        setPendingFiles([]);chooseView('results')
       })
-      const submitReview = () => act(async () => { await api('/task/update', { id: task.id, status: 'review', result }) })
-      const accept = () => act(async () => { await api('/task/update', { id: task.id, status: 'done' }) })
+      const submitReview = () => act(async () => { await api('/task/update', { id: task.id, status: 'review', result });chooseView('results') })
+      const accept = () => {
+        if((casePanel.current?.querySelector('.draft-state,.draft-resume')||result!==(task.result||''))&&
+           !window.confirm('尚有暂存修改。验收仅针对已登记成果，未提交的修改不会纳入。继续验收？'))return
+        return act(async () => { await api('/task/update', { id: task.id, status: 'done' }) })
+      }
       const dispatch = () => act(async () => { await api('/task/dispatch', { id: task.id, department: task.department }) })
-      const deliveries=h('div', { className: 'sh-panel full', style: { marginTop: '14px' } }, h('h2', null, '交付物'), (task.deliverables || []).length === 0 ? h('div', { className: 'sh-muted' }, '暂无交付物') : h('div', { className: 'sh-list' }, task.deliverables.map(item => h('div', { className: 'sh-item', key: item.id }, h('h3', null, item.title), item.evidence && h('details',null,h('summary',null,'交付依据 · 基准 '+item.baseline),h('div',{className:'sh-pre'},item.workspace,'\n',item.evidence.map(a=>a.name+' · '+a.size+' 字节 · '+a.hash.slice(0,12)).join('\n'))),
-          item.content || item.ref ? h('div', { className: 'sh-pre' }, item.content || item.ref) : null, h(FileChips, { files: item.files, onRemove: (file, fileIndex) => removeDeliverableFile(item, file, fileIndex) })))))
-      return h('div', { className: 'sh-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': task.title, onMouseDown: e => { if (e.target === e.currentTarget) onClose() } },
-        h('div', { className: 'sh-drawer-panel' },
-          h('div', { className: 'sh-drawer-head' }, h('div', null, h('div', { className: 'sh-card-id' }, `JJC-${task.id.replace(/^task-/, '').slice(0, 8).toUpperCase()}`), h('h2', { style: { margin: '4px 0', fontSize: '22px' } }, task.title), h('div', { className: 'sh-sub' }, `${project?.title || ''} · ${ROLE_NAMES[task.department] || task.department}`)), h('button', { className: 'sh-btn', onClick: onClose, 'aria-label': '关闭' }, '×')),
-          h('div', { className: 'sh-stage-banner' }, h('span', { className: 'icon' }, ROLE_ICONS[task.department] || '▤'), h('div', null, h('div', { className: 'name' }, ROLE_NAMES[task.department] || task.department), h('div', { className: 'action' }, `当前阶段：${STATUS_LABELS[task.status]} · ${project?.title || ''}`)), h('span', { className: 'sh-chip', style: { marginLeft: 'auto' } }, task.dispatch?.state === 'running' ? '● 执行中' : '● 台账已同步')),
-          task.status==='done'&&task.result&&h('section',{className:'sh-result-body'},h('h2',null,'办理成果'),h(Reading,{text:task.result})),
-          task.status==='done'&&deliveries,
-          h(Ceremony,{item:{status:task.status,sourceTaskId:task.id}}),
-          h(task.status==='done'?'details':React.Fragment,task.status==='done'?{className:'sh-fold'}:null,
-          task.status==='done'&&h('summary',null,'办理过程与补充登记'),
-          h(JointProgress,{task,key:task.id}),
-          !!task.history?.length&&h('section',{className:'sh-orchestration'},
-            h(Scrolls,{key:task.id,rows:task.history.map((v,i)=>({
-              id:'log'+v.at+'-'+i,seal:v.status==='done'?'验收通过':v.status==='review'?officeSeal(v.by):'',name:(STATUS_LABELS[v.status]||'流转')+'第'+(i+1)+'卷',
-              text:[v.by,new Date(v.at).toLocaleString(),v.note].filter(Boolean).join('\n'),
-              tone:v.status==='done'?'red':v.status==='review'?'purple':v.status==='working'?'blue':'jade'
-            }))},h(OriginalSheet,{text:[task.title,task.description].filter(Boolean).join('\n')}))),
+      const saveText=async(label,documentId,fileRef,draft,original)=>{
+        if(busy||task.status==='done'||task.dispatch?.edictId)throw Error('当前工作包不能直接登记修订，请另办。')
+        if(draft.trim().length<2||draft.length>100000)throw Error('修订正文需为 2 至 100000 字。')
+        const title=('修订稿 · '+label.replace(/^修订稿 · /,'')).slice(0,200)
+        const ref=JSON.stringify({类型:'正文修订',工作包:task.id,交付记录:documentId||null,原文件:fileRef||null,原文标识:flowHash(original),来源:label.slice(0,200)})
+        if(ref.length>1000)throw Error('来源名称太长，无法完整关联，请导出后登记。')
+        setBusy(true)
+        try{
+          await api('/task/deliverable',{id:task.id,kind:'document',title,content:draft,ref})
+          try{await onChanged();notify('修订正文已另存为交付记录，原件保留。')}
+          catch{notify('已登记修订正文，列表刷新失败。请重新查看，勿重复登记。',true)}
+        }finally{setBusy(false)}
+      }
+      const sections=[['results','办理成果'],['work','执行与回奏'],['add','登记交付'],['ledger','办理记录']]
+      const tab=(id,content)=>h('section',{hidden:view!==id,'data-task-view':id},content)
+      return h('div',{className:'sh-drawer task-case',role:'dialog','aria-modal':true,'aria-label':task.title,onMouseDown:e=>{if(e.target===e.currentTarget)onClose()}},
+        h('div',{className:'sh-drawer-panel sh-record',ref:casePanel,onKeyDown:trap},
+          h('header',{className:'sh-progress-head'},
+            h('button',{className:'sh-btn',onClick:onClose,'aria-label':'关闭'},'← 返回'),
+            h('strong',null,STATUS_LABELS[task.status]||'工作包'),
+            view==='results'&&task.status==='review'&&h('button',{className:'sh-btn primary',disabled:busy,onClick:accept},'验收通过')),
+          h('div',{className:'case-heading'},h('h2',null,task.title),
+            h('small',null,[project?.title,ROLE_NAMES[task.department]||task.department].filter(Boolean).join(' · '))),
+          h('div',{className:'jg-proceedings'},
+            h('div',{className:'sh-tools',role:'group','aria-label':'办理视图'},sections.map(([id,label])=>
+              h('button',{key:id,'data-view':id,'aria-pressed':view===id,onClick:()=>{chooseView(id);casePanel.current.scrollTop=0}},label))),
+            tab('results',h('div',{className:'sh-result-body'},
+              !task.result&&!task.deliverables?.length&&h('p',null,'暂无成果，可在执行与回奏中填写结果，或登记交付文件。'),
+              h(TaskSave.Provider,{value:task.status==='done'||task.dispatch?.edictId?null:{saveText,busy}},
+                h(TaskOutcome,{task,input:'',remove:task.status==='done'?null:removeDeliverableFile})),
+
+              h(Ceremony,{item:{status:task.status,sourceTaskId:task.id}}))),
+            tab('work',h(React.Fragment,null,
           h('div',{className:'sh-actions'},
             h('button',{className:'sh-btn',disabled:busy || !project || project.review?.status!=='approved' || ['review','done'].includes(task.status) || !!task.blocked,
               onClick:()=>act(async()=>{
@@ -3158,9 +3244,10 @@ const SSLComponents = {
             h('span',{className:'sh-muted'},project?.review?.status!=='approved'?'项目准奏后可转办':(task.edictHistory||[]).join(' → '))),
           h('div', { className: 'sh-grid' },
             h('div', { className: 'sh-panel' }, h('h2', null, '任务说明'), h('div', { className: 'sh-pre' }, task.description || '暂无说明'), h('h3', { style: { fontSize: '13px' } }, '验收标准'), h('div', { className: 'sh-pre' }, task.acceptance || '暂无')),
-            h('div', { className: 'sh-panel' }, h('h2', null, '执行与回奏'), h(Field, { label: '结果说明' }, h(Area, { value: result, onChange: setResult })), h('div', { className: 'sh-actions' }, h('button', { className: 'sh-btn', disabled: busy || task.status === 'done' || !!task.dispatch?.edictId, onClick: dispatch }, '派给' + (ROLE_NAMES[task.department] || '承办部')), h('button', { className: 'sh-btn primary', disabled: busy || task.status === 'done', onClick: submitReview }, '提交回奏'), task.status === 'review' ? h('button', { className: 'sh-btn primary', disabled: busy, onClick: accept }, '验收通过') : null)),
+            h('div', { className: 'sh-panel' }, h('h2', null, '执行与回奏'), h(Field, { label: '结果说明' }, h(Area, { value: result, onChange: setResult })), h('div', { className: 'sh-actions' }, h('button', { className: 'sh-btn', disabled: busy || task.status === 'done' || !!task.dispatch?.edictId, onClick: dispatch }, '派给' + (ROLE_NAMES[task.department] || '承办部')), h('button', { className: 'sh-btn primary', disabled: busy || task.status === 'done', onClick: submitReview }, '提交回奏'))),
           ),
-          task.status!=='done'&&deliveries,
+            )),
+            tab('add',h(React.Fragment,null,
           h('div', { className: 'sh-panel full', style: { marginTop: '14px' } },
             h('h2', null, '登记新交付物'),
             h('div', { className: 'sh-grid' },
@@ -3184,10 +3271,18 @@ const SSLComponents = {
             ),
             h('button', { className: 'sh-btn', disabled: busy || deliverable.title.trim().length < 2, onClick: addDeliverable }, '登记交付物'),
           ),
+            )),
+            tab('ledger',h(React.Fragment,null,
+          h(JointProgress,{task,key:task.id}),
+          !!task.history?.length&&h('section',{className:'sh-orchestration'},
+            h(Scrolls,{key:task.id,rows:task.history.map((v,i)=>({
+              id:'log'+v.at+'-'+i,seal:v.status==='done'?'验收通过':v.status==='review'?officeSeal(v.by):'',name:(STATUS_LABELS[v.status]||'流转')+'第'+(i+1)+'卷',
+              text:[v.by,new Date(v.at).toLocaleString(),v.note].filter(Boolean).join('\n'),
+              tone:v.status==='done'?'red':v.status==='review'?'purple':v.status==='working'?'blue':'jade'
+            }))},h(OriginalSheet,{text:[task.title,task.description].filter(Boolean).join('\n')}))),
           h('div', { className: 'sh-panel full', style: { marginTop: '14px' } }, h('h2', null, '讨论与证据'), h('div', { className: 'sh-list' }, (task.comments || []).map(item => h('div', { className: 'sh-item', key: item.id }, h('h3', null, item.author), h('div', null, item.body)))), h('div', { style: { display: 'flex', gap: '8px', marginTop: '10px' } }, h('div', { style: { flex: 1 } }, h(Text, { value: comment, onChange: setComment, placeholder: '留下评论或待确认事项' })), h('button', { className: 'sh-btn', disabled: busy, onClick: () => act(async () => { await api('/task/comment', { id: task.id, body: comment, author: '项目经理' }); setComment('') }) }, '评论'))),
           h('div', { className: 'sh-panel full', style: { marginTop: '14px' } }, h('h2', null, `流转日志（${(task.history || []).length} 条）`), h('div', { className: 'sh-timeline' }, (task.history || []).map((item, index) => h('div', { className: 'sh-timeline-item', key: `${item.at}-${index}` }, h('div', { className: 'sh-timeline-time' }, new Date(item.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })), h('span', { className: 'sh-timeline-dot' }), h('div', { className: 'sh-timeline-content' }, h('div', { className: 'who' }, `${item.by} → ${STATUS_LABELS[item.status] || item.status}`), h('div', { className: 'note' }, item.note)))))), 
-          )
-        ))
+            )))))
     }
 
     const MESSENGER_SVG = `<svg viewBox="0 0 60 64" width="55" height="59" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -4073,9 +4168,57 @@ const SSLComponents = {
     }
 
 
-    function Reading({text,children,onParagraph,onQuote}){
+    // 只保存版本标识和数字位置。关闭存储时退回当前会话。
+    const positionCache=new Map()
+    const positionStore='sansheng.reader.1'
+    function readingPositions(){
+      try{
+        const data=JSON.parse(window.localStorage.getItem(positionStore)||'[]')
+        if(Array.isArray(data))return data.filter(r=>Array.isArray(r)&&typeof r[0]==='string'&&Number.isFinite(r[1])&&r[1]>=0).slice(0,80)
+      }catch{}
+      return []
+    }
+    function lastPosition(key){
+      return key?(positionCache.get(key)??readingPositions().find(r=>r[0]===key)?.[1]??0):0
+    }
+    function rememberPosition(key,value){
+      if(!key||!Number.isFinite(value)||value<0)return
+      try{
+        const rest=readingPositions().filter(r=>r[0]!==key)
+        window.localStorage.setItem(positionStore,JSON.stringify([[key,value],...rest.slice(0,79)]))
+        positionCache.delete(key)
+      }catch{
+        positionCache.set(key,value)
+        if(positionCache.size>80)positionCache.delete(positionCache.keys().next().value)
+      }
+    }
+    function Reading({text,children,onParagraph,onQuote,scope}){
       const node=React.useRef(null)
       const [full,expand]=React.useState(false)
+      const bookmark=React.useMemo(()=>scope?flowHash(['text',scope,text]):null,[scope,text])
+      React.useLayoutEffect(()=>{
+        const el=node.current
+        if(!el||!bookmark)return
+        let restore=true,timer,pending
+        const resume=()=>{
+          const max=el.scrollHeight-el.clientHeight
+          if(!restore||!el.clientHeight||max<=0)return
+          restore=false
+          el.scrollTop=Math.round(Math.min(1,lastPosition(bookmark))*max)
+        }
+        const save=()=>{if(pending!=null){rememberPosition(bookmark,pending);pending=null}}
+        const track=()=>{
+          if(restore||!el.clientHeight||el.scrollHeight<=el.clientHeight)return
+          pending=Math.min(1,Math.max(0,el.scrollTop/(el.scrollHeight-el.clientHeight)))
+          clearTimeout(timer);timer=setTimeout(save,180)
+        }
+        resume()
+        const observer=window.ResizeObserver&&new window.ResizeObserver(resume)
+        observer?.observe(el)
+        el.addEventListener('scroll',track)
+        window.addEventListener('pagehide',save)
+        return ()=>{observer?.disconnect();el.removeEventListener('scroll',track);window.removeEventListener('pagehide',save);clearTimeout(timer);save()}
+      },[bookmark])
       const find=usePassage(text)
       const hit=find.hit
       const mark=React.useRef(null)
@@ -4347,6 +4490,7 @@ const SSLComponents = {
       const open=React.useRef(null)
       const {large,rows}=React.useMemo(()=>lineChanges(before,after),[before,after])
       const groups=React.useMemo(()=>revisionGroups(rows),[rows])
+      const [context,showContext]=React.useState(false)
       const [focus,setFocus]=React.useState(null)
       const index=focus?.rows===rows?focus.index:-1
       const step=dir=>setFocus({rows,index:index<0?(dir>0?0:groups.length-1):(index+dir+groups.length)%groups.length})
@@ -4393,6 +4537,7 @@ const SSLComponents = {
       }
       return h(React.Fragment,null,
         receipt&&h('div',{className:'revision-nav proof-progress'},
+          progress.last>=0&&!progress.pending[progress.last]&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>resume(progress.last,progress.side,progress.page)},'继续第 '+(progress.last+1)+' 处'),
           h('small',{role:'status'},(remaining?'还有 '+remaining+' 处修改未查看':reviewGroups.length?'全部修改已查看':'正文一致')+(progress.temporary?' · 仅本次有效':'')),
           unread>=0&&h('button',{className:'orbit-step',disabled:busy,onClick:continueUnread},partial?'继续第 '+missingPages(partial)[0]+' 页':progress.last<0?'开始核对':'下一处未看')),
         !receipt&&groups.length>1&&h('div',{className:'revision-nav'},
@@ -4409,21 +4554,57 @@ const SSLComponents = {
           progress.last>=0&&h('button',{className:'orbit-step',disabled:busy,onClick:progress.pending[progress.last]?continueUnread:()=>resume(progress.last,progress.side,progress.page)},progress.pending[progress.last]?'继续第 '+missingPages(partial)[0]+' 页':'继续第 '+(progress.last+1)+' 处'),
           unread>=0&&progress.last>=0&&unread!==progress.last&&h('button',{className:'orbit-step',disabled:busy,onClick:continueUnread},'下一处未看')),
         proofs&&h(PageProof,{key:progress.key,open,proofs,groups:reviewGroups,before,after:actual,progress}),
-        h('div',{className:'sh-diff',key:index,ref:list},
+        !!visible.length&&index<0&&!large&&h('button',{className:'orbit-step pair-toggle','aria-pressed':context,onClick:()=>showContext(!context)},context?'仅看修改':'全文对照'),
+        h('div',{className:'sh-diff paired',key:index,ref:list,'aria-label':'原稿与修订稿对照'},
+        !!visible.length&&h('header',null,h('strong',null,'原稿'),h('strong',null,'修订稿')),
         !receipt&&!visible.length&&h('small',null,'正文一致'),
         large&&h('small',null,'内容较长，按变化区段展示，区段内可能包含相同行。'),
-        visible.map((row,i)=>{
+        pairedRows(visible,before,context&&index<0&&!large).map(({pair,plain},i)=>plain!==undefined?
+          h('section',{key:i,className:'pair-plain'},h('pre',null,plain),h('pre',null,plain)):
+          h('section',{key:i,className:'pair-change'},['删','增'].map(opKey=>{
+          const row=pair.find(r=>r.op===opKey)
+          if(!row)return h('div',{key:opKey,'aria-hidden':true,className:'pair-blank'})
           const {op,line,end,text}=row,n=identify(row)
           const click=n!=null&&!busy&&canLocate(row)?()=>resume(n,op):null
-          const first=n!=null&&(i===0||identify(visible[i-1])!==n)
-          return h('div',{key:i,'data-change':op,'data-review':n},
+          const first=n!=null&&row===pair[0]
+          return h('div',{key:op,'data-change':op,'data-review':n},
           first&&h('input',{type:'checkbox',className:'proof-seen','aria-label':'第 '+(n+1)+' 处已查看',checked:progress.seen.has(n),
             disabled:busy,onChange:e=>progress.mark(n,op,1,e.target.checked)}),
           h('div',{...(click?{className:'proof-link',role:'button',tabIndex:0,onClick:click,
             onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();click()}}}:{})},
           click&&h('span',{'aria-hidden':true},'定位 ↗'),
           h('strong',null,(op==='增'?'新增 · 新稿':'删除 · 原稿')+'第 '+line+(end>line?'–'+end:'')+' 行'),
-          h('pre',null,text||'（空行）')))})))
+          h('pre',null,changedText(row,pair))))})))))
+    }
+
+    function changedText(row,pair){
+      const text=row.text
+      if(!text)return '（空行）'
+      if(pair.length!==2||text.length>12000)return text
+      const other=pair.find(r=>r!==row).text
+      const [start,end]=draftPatch(text,other)
+      if(start===end||start===0&&end===text.length)return text
+      const a=start>0&&/[\uDC00-\uDFFF]/.test(text[start])?start-1:start
+      const b=end<text.length&&/[\uDC00-\uDFFF]/.test(text[end])?end+1:end
+      return h(React.Fragment,null,text.slice(0,a),h('mark',null,text.slice(a,b)),text.slice(b))
+    }
+    // 同一修改占同一行，整块共用滚动条。纯新增从新稿行号推回原稿游标。
+    function pairedRows(rows,before,context){
+      const out=[],lines=context?before.replace(/\r\n?/g,'\n').split('\n'):[]
+      let cursor=0,delta=0
+      const plain=end=>{
+        if(context&&end>cursor)out.push({plain:lines.slice(cursor,end).join('\n')})
+        cursor=end
+      }
+      for(const pair of revisionGroups(rows)){
+        const del=pair.find(r=>r.op==='删'),add=pair.find(r=>r.op==='增')
+        plain(del?del.line-1:add.line-1-delta)
+        out.push({pair})
+        if(del){cursor=del.end;delta-=del.end-del.line+1}
+        if(add)delta+=add.end-add.line+1
+      }
+      if(rows.length)plain(lines.length)
+      return out
     }
 
     // 原生对话框处理焦点边界、Esc 与焦点归还。关闭后保留本页输入。
@@ -4446,7 +4627,7 @@ const SSLComponents = {
       const work=ref?.task&&projectTasks.find(t=>t.id===ref.task)
       const children=edicts.filter(x=>task?referenceOf(x)?.task===task.id:referenceOf(x)?.id===e.id).sort((a,b)=>a.createdAt-b.createdAt)
       if(!ref&&!children.length)return null
-      const link=(x,label)=>h('button',{key:label+x.id,className:'sh-btn',onClick:()=>open(x.id)},label+' · '+workTitle(x).slice(0,48))
+      const link=(x,label)=>h('button',{key:label+x.id,className:'sh-btn',onClick:()=>{if(task)setOpenTask(null);open(x.id)}},label+' · '+workTitle(x).slice(0,48))
       return h('section',{className:'sh-versions'},h('strong',null,'版本记录'+(children.length?' · '+children.length+' 份修订稿':'')),
         parent?link(parent,'查看原稿'):work?h('button',{className:'sh-btn',onClick:()=>setOpenTask(work)},'原工作包 · '+work.title):ref&&h('small',null,'原稿未关联或当前不可见'),
 
@@ -4481,7 +4662,11 @@ const SSLComponents = {
       for(let i=0;i<data.length;i+=16384)binary+=String.fromCharCode(...data.subarray(i,i+16384))
       return btoa(binary)
     }
-    function PageProof({getFile,label,disabled,open,proofs,groups,before,after,progress}){
+    function PageProof({getFile,label,disabled,open,proofs,groups,before,after,progress,scope}){
+      const pageKey=scope?flowHash(['page',scope]):null
+      const last=lastPosition(pageKey)
+      const actualKey=React.useRef(null)
+      const startPage=Number.isInteger(last)&&last>0&&last<=5000?last:1
       const cache=React.useRef({})
       const [spot,focus]=React.useState(null)
       const visit=(index,side,resumePage)=>{
@@ -4526,6 +4711,10 @@ const SSLComponents = {
           const cached=cache.current[side]
           const source=entry?(cached?.source||await proofs[side]()):pdf.current?{format:'pdf',bytes:pdf.current}:await getFile()
           if(ticket!==sequence.current)return
+          if(!entry&&!pdf.current&&pageKey){
+            actualKey.current=flowHash([pageKey,source.bytes])
+            if(lastPosition(actualKey.current)!==page)page=1
+          }
           if(entry||!pdf.current)setEngine(source.format==='docx'?'LibreOffice 排版':'PDF 原页')
           const request=(file,locate=false)=>queueDocument(()=>{
             if(ticket!==sequence.current)return null
@@ -4550,7 +4739,14 @@ const SSLComponents = {
             page=hits.some(w=>w.page===entry.resumePage)?entry.resumePage:hits[0].page
             pdf.current=data.source.bytes
             if(res?.page!==page)res=await request(data.source)
-          }else res=await request(source)
+          }else{
+            try{res=await request(source)}
+            catch(err){
+              if(!pageKey||pdf.current||page===1||ticket!==sequence.current)throw err
+              page=1
+              res=await request(source)
+            }
+          }
           if(ticket!==sequence.current)return
           pdf.current=res.pdf||pdf.current||source.bytes
           show({ticket,image:res.image,page:res.page,pages:res.pages})
@@ -4568,7 +4764,7 @@ const SSLComponents = {
         else change(String(sheet.page))
       }
       return h(React.Fragment,null,
-        !open&&h('button',{className:'sh-btn',disabled,onClick:()=>{dialog.current.showModal();render(1)}},'分页预览'),
+        !open&&h('button',{className:'sh-btn',disabled,onClick:()=>{dialog.current.showModal();render(startPage)}},startPage>1?'续读第 '+startPage+' 页':'分页预览'),
         h('dialog',{className:'sheet-dialog',ref:dialog,'aria-label':'分页预览',onClose:event=>{if(!event.currentTarget.open)clear()},onKeyDown:event=>{
           if(!sheet||busy||event.target.tagName==='INPUT')return
           const direction={ArrowLeft:-1,ArrowRight:1}[event.key]
@@ -4612,6 +4808,10 @@ const SSLComponents = {
             sheet&&h('div',{className:'proof-canvas'},
               h('img',{src:'data:image/jpeg;base64,'+sheet.image,alt:'第 '+sheet.page+' 页，共 '+sheet.pages+' 页',
                 onLoad:e=>{
+                  if(!open&&dialog.current?.open&&sheet.ticket===sequence.current){
+                    rememberPosition(pageKey,sheet.page)
+                    rememberPosition(actualKey.current,sheet.page)
+                  }
                   const mark=e.currentTarget.parentElement.querySelector('mark')
                   if(!mark||!dialog.current?.open||!spot||sheet.ticket!==sequence.current)return
                   mark.scrollIntoView?.({block:'center',inline:'center'})
@@ -4642,7 +4842,7 @@ const SSLComponents = {
       const manuscript=useManuscript('document:'+doc.label,doc.text)
       return h(Editor,{key:manuscript.key,text:doc.text,word:doc.word,pdf:doc.pdf,manuscript})
     }
-    function Editor({text,base,useDraft,manuscript,jump,submit,word,pdf}){
+    function Editor({text,base,useDraft,manuscript,jump,submit,word,pdf,saveText,saving}){
       const [formatting,keep]=React.useState(true)
       const [review,track]=React.useState(null)
       const {draft,dirty,local,update}=manuscript
@@ -4717,7 +4917,7 @@ const SSLComponents = {
         !part&&
         h('details',null,h('summary',null,'载入另一份文档对比'),
           h('input',{type:'file',accept:'.docx,.pdf','aria-label':'选择修订文档',disabled:busy,onChange:e=>{compare(e.target.files[0]);e.target.value=''}})),
-        h('textarea',{ref:field,className:'sh-input','aria-label':part?'修订段落':'修订正文',rows:part?4:8,value,disabled:busy,onChange:e=>edit(e.target.value)}),
+        h('textarea',{ref:field,className:'sh-input','aria-label':part?'修订段落':'修订正文',rows:part?4:8,value,disabled:busy||saving,onChange:e=>edit(e.target.value)}),
         h(Difference,{scope:manuscript.key,before:base||text,after:decision?.after??draft,choices:decision?.choices,busy,
           proofs:{删:(!base||base===text)&&(word||pdf)&&(()=>proofFile({word,pdf})),
             增:draft.trim()&&draft.length<=100000&&(async()=>({format:'docx',bytes:(await prepare('docx')).bytes}))},
@@ -4729,6 +4929,13 @@ const SSLComponents = {
         word&&formatting?h('small',null,'支持段内改字和普通正文段落增删。保留图片、页眉页脚和文档属性，PDF 另行排版。'):
         h('small',null,submit?'候选稿另存完整正文，办公文档转为 Word，不保留图片、表格样式和签章。':'导出完整正文，重新排版，不保留图片、表格样式和签章。'),
         h('div',{className:'sh-actions'},
+          saveText&&dirty&&h('button',{className:'sh-btn primary',disabled:busy||saving||draft.trim().length<2||draft.length>100000,
+            title:'另存为工作包中的纯文字交付记录，不覆盖原文件',onClick:async()=>{
+              wait(true)
+              try{await saveText(draft);update(text);pick(null);track(null);report('修订正文已另存，当前显示原件。')}
+              catch(err){report(err.message)}
+              finally{wait(false)}
+            }},'另存修订正文'),
           submit&&dirty&&h('button',{className:'sh-btn primary',disabled:busy||!draft.trim()||draft.length>100000,
             onClick:async event=>{
               const dialog=event.currentTarget.closest('dialog')
@@ -4740,7 +4947,7 @@ const SSLComponents = {
               }catch(err){report(err.message)}
               finally{wait(false)}
             }},'提交候选稿'),
-          h(PageProof,{label:pdf&&!dirty?'PDF 原件':'Word 修订稿',disabled:busy||!draft.trim()||draft.length>100000,
+          h(PageProof,{scope:[manuscript.key,flowHash(draft)],label:pdf&&!dirty?'PDF 原件':'Word 修订稿',disabled:busy||!draft.trim()||draft.length>100000,
             getFile:async()=>pdf&&!dirty?{format:'pdf',bytes:wordBytes(pdf)}:{format:'docx',bytes:(await prepare('docx')).bytes}}),
           output('docx'),output('pdf'),
           useDraft&&draft!==text&&h('button',{className:'sh-btn',disabled:busy||!draft.trim(),onClick:()=>useDraft(draft)},'用修订稿追问')),
@@ -4804,11 +5011,13 @@ const SSLComponents = {
         h('small',{role:'status'},busy?'正在提取…':message))
     }
 
-    function ContinueWork({label,text,origin,task,manual=true,folio,word,pdf}){
-      const [mode,switchMode]=React.useState(folio?'read':'ask')
+    function ContinueWork({label,text,origin,task,manual=true,folio,word,pdf,documentId,fileRef,comparison}){
+      const writer=React.useContext(TaskSave)
+      const direct=!!(folio||task||fileRef)
+      const [mode,switchMode]=React.useState(direct?'read':'ask')
       const [editing,toggle]=React.useState(false)
       const [jump,locate]=React.useState(null)
-      const manuscript=useManuscript(JSON.stringify([origin?.id,task?.id,label,folio?.index,folio?.seq,folio?.hash]),text||'')
+      const manuscript=useManuscript(JSON.stringify([origin?.id,task?.id,label,folio?.index,folio?.seq,folio?.hash,...(documentId||fileRef?[documentId,fileRef?.指纹]:[])]),text||'')
       const base=referenceOf(origin)
       const context=React.useContext(WorkContext)
       const [source,edit]=React.useState(text)
@@ -4823,7 +5032,7 @@ const SSLComponents = {
       },[text,label])
       if(!context||typeof text!=='string'||!text.trim())return null
       const {judgeTarget,hostWarning,busy,revise}=context
-      const title='交付材料 · '+label+(folio&&source!==text?' · 调整后正文':'')
+      const title='交付材料 · '+label+(direct&&source!==text?' · 调整后正文':'')
       const brief=question.trim()
       const length=title.length+source.length+brief.length
       const submit=async()=>{
@@ -4839,7 +5048,7 @@ const SSLComponents = {
             fromDelivery:true,previous:{question:title,reply:source},confirmPrevious:true},controller.signal)
           if(controller.signal.aborted)return
           if(reply.route==='独立办差'&&reply.template===0&&reply.draft){
-            const body=reply.draft+revisionDivider+JSON.stringify({来源:label,原文:source,原奏折:origin?.id||null,工作包:task?.id||null,摘录:source!==text||!!folio?.excerpt,...(folio?{原文件:{名称:folio.name,轮次:folio.index+1,步骤:folio.seq,指纹:folio.hash}}:{})})
+            const body=reply.draft+revisionDivider+JSON.stringify({来源:label,原文:source,原奏折:origin?.id||null,工作包:task?.id||null,...(documentId?{交付记录:documentId}:{}),摘录:source!==text||!!folio?.excerpt,...(folio?{原文件:{名称:folio.name,轮次:folio.index+1,步骤:folio.seq,指纹:folio.hash}}:fileRef?{原文件:fileRef}:{})})
             if(body.length>8000)throw Error('修订稿与原文合计过长，请缩短引用正文。')
             show({...reply,body})
           }else show({answer:reply.answer||reply.reason,missing:reply.route==='独立办差'})
@@ -4848,20 +5057,21 @@ const SSLComponents = {
       }
       const change=fn=>event=>{fn(event.target.value);show(null);fail('')}
       const useDraft=value=>{edit(value);show(null);fail('');switchMode('ask')}
-      const modes=folio?[['read','正文'],...(folio.choices.length?[['compare','对比']]:[]),['ask','追问或修改'],['edit','编辑']]:[['ask',manual?'追问或修改':'针对原文追问'],...(manual?[['edit',base?'对比与编辑':'编辑导出']]:[]),['source','引用正文']]
+      const modes=direct?[['read','正文'],...(comparison||folio?.choices.length?[['compare','对比']]:[]),['ask','追问或修改'],['edit','编辑']]:[['ask',manual?'追问或修改':'针对原文追问'],...(manual?[['edit',base?'对比与编辑':'编辑导出']]:[]),['source','引用正文']]
       return h('section',{className:'sh-continue'},
         h('div',{className:'sh-tools',role:'group','aria-label':'成果操作'},modes.map(([id,name])=>
           h('button',{type:'button',key:id,'aria-pressed':mode===id,onClick:()=>{switchMode(id);if(id==='edit')toggle(true)}},name))),
         manual&&mode!=='edit'&&manuscript.dirty&&h('button',{className:'orbit-step draft-resume',onClick:()=>{toggle(true);switchMode('edit')}},
           manuscript.local?'继续编辑暂存稿':'继续编辑 · 刷新前请导出'),
-        folio&&mode==='read'&&h(Reading,{text,
+        direct&&mode==='read'&&h(Reading,{text,scope:manuscript.key,
           onParagraph:manuscript.dirty?null:hit=>{locate(hit);toggle(true);switchMode('edit')},
           onQuote:!busy&&!waiting?useDraft:null}),
+        comparison&&mode==='compare'&&comparison,
         folio&&mode==='compare'&&h(FolioCompare,{folio,text,word,pdf,id:origin?.id}),
-        editing&&h('div',{hidden:mode!=='edit'},h(Editor,{key:manuscript.key,manuscript,jump,text,word,pdf,submit:folio?.excerpt?null:folio?.submit,base:folio?null:base?.text,useDraft:folio&&!waiting&&!busy?useDraft:null})),
-        folio&&mode==='ask'&&source!==text&&h('div',{className:'sh-actions'},
+        editing&&h('div',{hidden:mode!=='edit'},h(Editor,{key:manuscript.key,manuscript,jump,text,word,pdf,saving:writer?.busy,saveText:writer&&task?draft=>writer.saveText(label,documentId,fileRef,draft,text):null,submit:folio?.excerpt?null:folio?.submit,base:folio?null:base?.text,useDraft:direct&&!waiting&&!busy?useDraft:null})),
+        direct&&mode==='ask'&&source!==text&&h('div',{className:'sh-actions'},
           h('small',null,'正在引用选段或修改稿'),h('button',{className:'orbit-step',disabled:waiting||busy,onClick:()=>useDraft(text)},'恢复原文')),
-        folio&&['ask','source'].includes(mode)&&h('button',{className:'orbit-step',onClick:()=>switchMode(mode==='ask'?'source':'ask')},mode==='ask'?'调整引用正文':'返回提问'),
+        direct&&['ask','source'].includes(mode)&&h('button',{className:'orbit-step',onClick:()=>switchMode(mode==='ask'?'source':'ask')},mode==='ask'?'调整引用正文':'返回提问'),
         h('div',{hidden:mode!=='source'},
           h('textarea',{className:'sh-input','aria-label':'引用正文',rows:5,value:source,disabled:waiting||busy,onChange:change(edit)}),
           h('small',null,'仅调整本次引用，不改原件。')),
@@ -4942,22 +5152,83 @@ const SSLComponents = {
             h('span',{className:'court-file-note'},final?'定稿 · '+displayName(final):docs.length?docs.length+' 份交付记录':done?'查看回奏':'查看进展'),
             h('span',{className:'court-file-time'},time?new Date(time).toLocaleDateString('zh-CN'):'',h('span',{'aria-hidden':true},'↗'))),
           selected===id&&h('div',{className:'sh-result-body'},
-            t?.result&&h(Reading,{text:t.result}),
-            t?.result&&h(ContinueWork,{task:t,label:t.title,text:t.result}),
-            docs.map(d=>h(DeliveryDocument,{key:d.id,doc:d,input,task:t})),
-            t&&h(Versions,{task:t}),
+            t&&h(TaskOutcome,{task:t,input}),
             [...records].sort((a,b)=>Number(b.id===target?.edict)-Number(a.id===target?.edict)).map(e=>h(DeliveryRounds,{key:[e.id,e.updatedAt,e.attemptCount,e.status].join('-'),e,open,input})),
             t&&h('button',{className:'sh-btn',onClick:()=>setOpenTask(t)},'查看工作包'))) }))
     }
 
-    function DeliveryDocument({doc,input,task}){
+    function TaskOutcome({task,input,remove}){
+      const docs=task.deliverables||[]
+      const source=task.result?[{id:'result',title:'回奏正文'}]:[]
+      const rows=[...source,...docs]
+      const token=doc=>parseInt(flowHash([task.projectId,task.id,doc.id]).split('-')[0],36)+1
+      const slot=flowHash(['record',task.projectId,task.id])
+      const hit=input&&docs.find(d=>d.title?.toLowerCase().includes(input)||d.files?.some(f=>f.name?.toLowerCase().includes(input)))
+      const [selected,pick]=React.useState(()=>{
+        if(hit)return hit.id
+        const remembered=lastPosition(slot)
+        const matches=rows.filter(d=>token(d)===remembered)
+        return matches.length===1?matches[0].id:rows[0]?.id
+      })
+      const lastDoc=React.useRef(docs.at(-1)?.id)
+      const select=id=>{
+        const doc=rows.find(d=>d.id===id)
+        if(!doc)return
+        pick(id)
+        rememberPosition(slot,token(doc))
+      }
+      const newest=docs.at(-1)?.id
+      React.useEffect(()=>{
+        if(newest&&lastDoc.current!==newest&&remove)select(newest)
+        lastDoc.current=newest
+      },[newest])
+      const current=rows.some(d=>d.id===selected)?selected:rows[0]?.id
+      return h(React.Fragment,null,
+        rows.length>1&&h('label',{className:'task-files'},h(DeliveryIcon,{type:'file'}),
+          h('select',{'aria-label':'切换交付记录',value:current,onChange:e=>select(e.target.value)},
+            rows.map((doc,i)=>h('option',{key:doc.id,value:doc.id},(i+1)+' · '+(doc.title||'交付记录')))),
+          h('small',null,(rows.findIndex(d=>d.id===current)+1)+' / '+rows.length)),
+        task.result&&h('div',{hidden:current!=='result'},h(ContinueWork,{key:task.id,task,label:task.title,text:task.result})),
+        docs.map(doc=>h('div',{key:doc.id,hidden:current!==doc.id},h(DeliveryDocument,{doc,input,task,remove,compact:rows.length>1}))),
+        h(Versions,{task}))
+    }
+    function taskParent(task,doc){
+      if(!doc.content||!doc.ref?.startsWith('{'))return null
+      let link
+      try{link=JSON.parse(doc.ref)}catch{return null}
+      if(link?.类型!=='正文修订'||link.工作包!==task.id||typeof link.原文标识!=='string')return null
+      const id=link.交付记录
+      const previous=id&&task.deliverables?.find(d=>d.id===id&&d.id!==doc.id)
+      const prior=id?previous?.content:task.result
+      if(!link.原文件)return typeof prior==='string'&&flowHash(prior)===link.原文标识?{text:prior}:{missing:true}
+      const files=previous?.files?.filter(f=>f.path&&flowHash([task.id,id,f.path])===link.原文件.编号)
+      return files?.length===1?{file:files[0],expected:link.原文标识}:{missing:true}
+    }
+    function TaskComparison({parent,task,doc}){
+      const [read,set]=React.useState(null)
+      const path=parent.file?.path
+      React.useEffect(()=>{
+        if(!path)return
+        const controller=new AbortController()
+        filePreview(API+'/attachment/download?path='+encodeURIComponent(path),parent.file,controller.signal)
+          .then(value=>{if(!controller.signal.aborted)set(value.text&&flowHash(value.text)===parent.expected?value.text:false)})
+          .catch(()=>{if(!controller.signal.aborted)set(false)})
+        return ()=>controller.abort()
+      },[path,parent.expected])
+      const original=parent.text??read
+      if(parent.missing||original===false)return h('p',{role:'alert'},'原件已变更或无法核对，请查看原交付记录。')
+      return original?h(Difference,{scope:[task.id,doc.id],before:original,after:doc.content}):h('p',{role:'status'},'正在核对原件…')
+    }
+    function DeliveryDocument({doc,input,task,remove,compact}){
+      const parent=taskParent(task,doc)
       const files=doc.files||[]
       const matched=input&&files.some(f=>f.name?.toLowerCase().includes(input))
       return h('section',{className:'jg-document','data-matched':!!matched},
-        h('h3',null,doc.title||'交付记录'),
-        (doc.content||doc.ref)&&h(Reading,{text:doc.content||doc.ref}),
-        doc.content&&h(ContinueWork,{task,label:doc.title||'交付记录',text:doc.content}),
-        h(RoundFiles,{files,input,task}))
+        !compact&&h('h3',null,doc.title||'交付记录'),
+        !doc.content&&doc.ref&&h(Reading,{text:doc.ref,scope:task.id+':'+doc.id}),
+        doc.content&&h(ContinueWork,{task,label:doc.title||'交付记录',text:doc.content,documentId:doc.id,comparison:parent&&h(TaskComparison,{key:flowHash([doc.ref,parent.file?.path]),parent,task,doc})}),
+        doc.evidence&&h('details',null,h('summary',null,'交付依据 · 基准 '+doc.baseline),h('div',{className:'sh-pre'},doc.workspace,'\n',doc.evidence.map(a=>a.name+' · '+a.size+' 字节 · '+a.hash.slice(0,12)).join('\n'))),
+        h(RoundFiles,{files,input,task,documentId:doc.id,remove:remove&&((file,index)=>remove(doc,file,index))}))
     }
 
     function displayName(file){
@@ -4981,7 +5252,7 @@ const SSLComponents = {
           folio:folio&&(!file.revision?folio:{index,choices:[]})}))
     }
 
-    function RoundFiles({files,base,input,finalFile,source,compact,task,versions}){
+    function RoundFiles({files,base,input,finalFile,source,compact,task,versions,documentId,remove}){
       const matches=(file,q)=>String(file.name||'').toLowerCase().includes(q.trim().toLowerCase())
       const [filter,setFilter]=React.useState(()=>files.some(f=>matches(f,input))?input:'')
       const confirmed=confirmedFile(files,finalFile)
@@ -5003,9 +5274,9 @@ const SSLComponents = {
         base?shown.sort((a,b)=>Number(b.isFinal)-Number(a.isFinal)).map(({file:f,index,label,isFinal,series})=>
           series.length>1?h(VersionFile,{key:base+index,original:f,series,label,source,versions,finalFile}):
           h(DeliveryFile,{isFinal,source,versions,key:base+index+':'+f.hash,f,label,href:base+encodeURIComponent(f.hash)+(Number.isSafeInteger(f.seq)?'&seq='+f.seq:'')})):
-          h(React.Fragment,null,h(FileChips,{files:shown.map(({file,label})=>({...file,name:label}))}),
-            shown.filter(({file:f})=>f.path&&f.size<=5000000&&/\.(docx|pdf)$/i.test(f.name)).map(({file:f,label,index})=>
-              h(DeliveryFile,{key:f.path+index,attachment:true,task,f,label,href:API+'/attachment/download?path='+encodeURIComponent(f.path)}))))
+          shown.map(({file:f,label,index})=>f.path&&previewType(f).readable?
+            h(DeliveryFile,{key:f.path+index,attachment:true,task,documentId,f,label,remove:remove&&(()=>remove(f,index)),href:API+'/attachment/download?path='+encodeURIComponent(f.path)}):
+            h(FileChips,{key:index,files:[{...f,name:label}],onRemove:remove&&(()=>remove(f,index))})))
     }
 
     function confirmedFile(files,final){
@@ -5059,7 +5330,7 @@ const SSLComponents = {
         selected&&h('div',{className:'revision-nav',style:{flexBasis:'100%',overflowWrap:'anywhere'}},
           h('strong',null,'待签收 · '+displayName(selected)),
           h('small',null,'第 '+selected.seq+' 步 · '+(revision?'修订 '+revision.revision:'原件')+(Number.isFinite(selected.size)?' · '+Math.ceil(selected.size/1024)+' KB':'')+(revision&&reviewed?' · 两稿已校验':'')),
-          previewType(selected).office&&previewType(selected).readable&&h(PageProof,{key:fileChoice(selected),label:'签收核对 · '+displayName(selected),getFile:()=>chosenBytes(e,selected)})),
+          previewType(selected).office&&previewType(selected).readable&&h(PageProof,{key:fileChoice(selected),scope:[e.id,selected.index,selected.seq,selected.hash,selected.name],label:'签收核对 · '+displayName(selected),getFile:()=>chosenBytes(e,selected)})),
         revision&&h('div',{style:{flexBasis:'100%',minWidth:0,overflowWrap:'anywhere'}},
           h('strong',null,(revision.parentRevision?'修订 '+revision.parentRevision:'交付原件')+' → 修订 '+revision.revision+' · 人工核对'),
           reviewed?h(Difference,{receipt:true,busy,scope:reviewScope(e.id,revision,revision.parentHash),before:check.before,after:check.after,proofs:check.proofs}):
@@ -5146,7 +5417,7 @@ const SSLComponents = {
                 h('a',{href,download:f.name,onClick:()=>setMore(false)},'仅下载定稿'),
                 h('button',{onClick:()=>{setMore(false);pack('archive')}},'内部归档包 · 含修订记录'))),
             readable&&h('button',{className:'dispatch-view','aria-expanded':expanded,onClick:toggle},h(DeliveryIcon,{type:'eye'}),expanded?'收起正文':office?'查看正文':'预览定稿'),
-            readable&&office&&h(PageProof,{label:name,getFile:()=>chosenBytes(source,f)}))),
+            readable&&office&&h(PageProof,{label:name,scope:[source.id,f.index,f.seq,f.hash,f.name],getFile:()=>chosenBytes(source,f)}))),
         error&&h('div',{className:'dispatch-error',role:'alert'},error))
     }
     function DeliveryTile({f,label,href,readable,expanded,toggle,office,source,history}){
@@ -5157,7 +5428,7 @@ const SSLComponents = {
         h(readable?'button':'a',readable?{className:'dispatch-open',onClick:toggle,'aria-expanded':expanded,title:expanded?'收起正文':'查看正文'}:{className:'dispatch-open',href,download:f.name},
           h('span',{className:'dispatch-icon','data-grid':grid},h(DeliveryIcon,{type:grid?'grid':'file'})),
           h('span',null,h('b',null,label),h('span',null,meta.filter(Boolean).join(' · ')))),
-        office&&readable&&h(PageProof,{label,getFile:()=>chosenBytes(source,f)}),
+        office&&readable&&h(PageProof,{label,scope:[source.id,f.index,f.seq,f.hash,f.name],getFile:()=>chosenBytes(source,f)}),
         h('a',{className:'dispatch-download',href,download:f.name,'aria-label':'下载 '+label,title:'下载 '+label},h(DeliveryIcon,{type:'download'})))
     }
 
@@ -5244,9 +5515,9 @@ const SSLComponents = {
         data===false?h('p',{role:'alert'},'暂时无法核对版本。',h('button',{className:'sh-btn',onClick:()=>{show(null);retry(n=>n+1)}},'重试')):
           data===null?'正在核对…':latest?round(latest):h('p',null,'本轮暂无文件或复核意见。'),
         children,
-        compiled?h(React.Fragment,null,h('strong',null,'末步回奏'),h(Reading,{text:end.summary}),
-          h(SidePanel,{title:'各步回奏'},h(Reading,{text}))):
-          text?h(Reading,{text}):!open&&h('p',null,'本轮暂无文字回奏。'),
+        compiled?h(React.Fragment,null,h('strong',null,'末步回奏'),h(Reading,{text:end.summary,scope:e.id+':end'}),
+          h(SidePanel,{title:'各步回奏'},h(Reading,{text,scope:e.id}))):
+          text?h(Reading,{text,scope:e.id}):!open&&h('p',null,'本轮暂无文字回奏。'),
         h(Versions,{e}),
         text&&h(ContinueWork,{origin:e,label:e.id+' · '+(compiled?'末步回奏':'回奏'),text:compiled?end.summary:text}),
         history?.length>0&&h(SidePanel,{title:'历次办理 · '+history.length+' 轮'},history.map(round)),
@@ -5358,7 +5629,7 @@ const SSLComponents = {
       }
       return {index,name:file.name,seq:file.seq,hash:file.hash,choices}
     }
-    function DeliveryFile({href,f,label,isFinal,source,attachment,task,folio,versions,featured,packaged}){
+    function DeliveryFile({href,f,label,isFinal,source,attachment,task,documentId,remove,folio,versions,featured,packaged}){
       const {office,readable}=previewType(f)
       const [expanded,toggle]=React.useState(!!folio&&readable)
       const [preview,set]=React.useState(null)
@@ -5399,12 +5670,23 @@ const SSLComponents = {
           owner&&!folio&&h('small',{className:'team-owner'},dept(owner)+' · 第'+owner.seq+'步'),
           folio&&h('small',null,'第 '+(folio.index+1)+' 轮'),
           !attachment&&source&&office&&readable&&source.status==='done'&&(folio||versions)&&
-            h(PageProof,{label:displayName(f),getFile:()=>chosenBytes(source,f)}),
-          attachment?h('span',null,label):h('a',{href,download:f.name},(folio?'下载 · ':'校验并下载 · ')+label),
-          !folio&&readable&&h('button',{className:'sh-btn','aria-expanded':expanded,onClick:()=>{set(null);toggle(!expanded)}},expanded?'收起预览':office?'提取正文':'预览')),
+            h(PageProof,{label:displayName(f),scope:[source.id,f.index,f.seq,f.hash,f.name],getFile:()=>chosenBytes(source,f)}),
+          attachment&&h('strong',{className:'attachment-name'},label),
+          attachment&&office&&readable&&h(PageProof,{label,scope:[task?.id,documentId,href,f.size,f.hash],getFile:async()=>{
+            const res=await fetch(href,{cache:'no-store',redirect:'error'})
+            if(!res.ok||res.headers.get('content-type')?.split(';')[0]!=='application/octet-stream')throw Error('附件无法读取')
+            const bytes=await res.arrayBuffer()
+            if(bytes.byteLength!==f.size)throw Error('附件已变更，请重新打开')
+            return {format:previewType(f).format,bytes:wordBytes(bytes)}
+          }}),
+          attachment?h('a',{href,download:f.name},'下载'):h('a',{href,download:f.name},(folio?'下载 · ':'校验并下载 · ')+label),
+          !folio&&readable&&h('button',{className:'sh-btn','aria-expanded':expanded,onClick:()=>{set(null);toggle(!expanded)}},expanded?'收起预览':office?'提取正文':'预览'),
+          remove&&h('button',{className:'sh-btn',title:'删除附件','aria-label':'删除附件 '+label,onClick:()=>{
+            if(window.confirm('将删除附件「'+label+'」及对应文件，无法从这里恢复。确认删除？'))remove()
+          }},'×')),
         folio&&!readable&&h('small',null,'暂不支持此格式或大小，请下载查看。'),
-        expanded&&(preview?.text?h(React.Fragment,null,!tools&&h(Reading,{text:preview.text}),
-          (source||attachment)&&h(ContinueWork,{task,origin:source,label:title,text:preview.text,word:preview.word,pdf:preview.pdf,folio:preview.ocr&&tools?{...tools,excerpt:true,choices:[]}:tools})):
+        expanded&&(preview?.text?h(React.Fragment,null,!source&&!attachment&&h(Reading,{text:preview.text,scope:href}),
+          (source||attachment)&&h(ContinueWork,{task,documentId,fileRef:!tools?{名称:f.name,...(attachment?{编号:flowHash([task?.id,documentId,f.path])}:{}),指纹:f.hash||flowHash([task?.id,documentId,href,preview.text])}:null,origin:source,label:title,text:preview.text,word:preview.word,pdf:preview.pdf,folio:preview.ocr&&tools?{...tools,excerpt:true,choices:[]}:tools})):
           h('div',null,h('p',{role:'status'},preview?.error||(preview?'空文件':'正在核对…')),
             folio&&preview?.error&&!preview.file&&h('button',{className:'orbit-step',onClick:()=>{set(null);retry(v=>v+1)}},'重试'),
             preview?.file&&h(Scan,{file:preview.file,done:set}))))
@@ -5868,7 +6150,7 @@ const SSLComponents = {
           s.examples?.map(x=>h('button',{key:x.id,className:'sh-slip',onClick:()=>open(x.id)},x.id+' · '+x.reason)))))
     }
 
-    function OrchestrationView({ lookup,state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
+    function OrchestrationView({ children,lookup,state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
       const [busy, setBusy] = React.useState(false)
       const [candidate,setCandidate]=React.useState(null)
       const [reason,setReason]=React.useState(null)
@@ -5949,7 +6231,7 @@ const SSLComponents = {
       }
       const activeDraft=React.useRef(null)
       React.useEffect(()=>()=>{activeDraft.current=null},[])
-      activeDraft.current={brief,page,projectId,decree,selected}
+      activeDraft.current={brief,page,projectId,decree,selected,task:children?.key}
       const classifying=React.useRef(null)
       const [waiting,setWaiting]=React.useState(false)
       const cancelJudgment=()=>{
@@ -5967,6 +6249,7 @@ const SSLComponents = {
         if(!plan?.id||!plan.templateName||plan.missing?.length)throw Error('未能核对分工，正文已保留。')
         const {edict}=await api('/libu/edict',{brief:body,mode:plan.mode,priority:'auto',template,planId:plan.id})
         if(!current()){notify('已登记，请在御案查看。');await load();return}
+        if(keepDraft)setOpenTask(null)
         open(edict.id)
         if(!keepDraft)resetDraft()
         setInvite([])
@@ -5979,7 +6262,7 @@ const SSLComponents = {
       const revise=async result=>{
         if(busy||registering.current)return
         registering.current=true;setBusy(true)
-        const current=()=>{const d=activeDraft.current;return d?.selected===selected&&d.page===page&&d.projectId===projectId&&d.decree===decree}
+        const current=()=>{const d=activeDraft.current;return d&&d.task===children?.key&&d.selected===selected&&d.page===page&&d.projectId===projectId&&d.decree===decree}
         try{await register(result.body,proposalFor(result,[]),current,true)}
         catch(error){notify(error.message,true)}
         finally{registering.current=false;setBusy(false)}
@@ -6269,7 +6552,7 @@ const SSLComponents = {
       const modelBar=h('div',{className:'sh-target'},modelSettings,
         h('small',{role:!model?'status':undefined},host?'可能外发并产生费用':!model||(!item&&!judgeTarget)?'请打开设置检查模型':'仅使用本机算力'))
       return h(WorkContext.Provider,{value:{receipt,judgeTarget,hostWarning,busy,revise,edicts,open:inspect,projectTasks,setOpenTask}},
-        h('div', { className: 'sh-orchestration' },
+        children,h('div', { className: 'sh-orchestration' },
         page==='memorials'&&h('div',{hidden:!!localId},h(DeliveryCenter,{key:projectId,target:shelf?.projectId===projectId?shelf:null,edicts,tasks:projectTasks,open:inspect,setOpenTask})),
         page==='pending'&&h('div',{hidden:!!localId},h(PendingDesk,{go,unavailable:!hosts.length&&!execution.models.length,view:desk,update:setDesk,key:projectId,flow,position:deskPosition,phases,open:inspect,setOpenTask,status})),
         page==='成效与国库'&&h('div', { className: 'sh-metrics' },
@@ -6700,7 +6983,8 @@ const SSLComponents = {
               [...sections[parent],...(parent==='值房'?access:[])].map(navButton)):
               h('span',{className:'court-caption'},'办差成果中心')),
           h('div',{className:'sh-workspace'},
-          h('div',{hidden:!court},h(OrchestrationView,{lookup:q=>{setPmiQuery(q);setTab('pmi')},projectId:project?.id,state,notify,onReload:reload,page:tab,go:setTab,decree,setChatOpen,setProjectId,setModal,setOpenTask})),
+          h('div',{hidden:!court&&!openTask},h(OrchestrationView,{lookup:q=>{setPmiQuery(q);setTab('pmi')},projectId:project?.id,state,notify,onReload:reload,page:tab,go:setTab,decree,setChatOpen,setProjectId,setModal,setOpenTask},
+            openTask !== null ? h(TaskDrawer, { key:openTask.id,viewEdict:id=>{setOpenTask(null);setTab('朝堂');setDecree({id})},task: state.tasks.find(t=>t.id===openTask.id&&t.projectId===openTask.projectId)||openTask, project: state.projects.find(item => item.id === openTask.projectId), onClose: () => setOpenTask(null), onChanged: reload, notify }) : null)),
           tab==='board'&&!project&&h(Empty,{text:'请先建立项目章程。',action:'新建项目',onAction:()=>setModal({type:'project'})}),
           h('div', { id: 'sh-panel-host' },
           tab === 'board' ? Board : null,
@@ -6723,7 +7007,6 @@ const SSLComponents = {
         modal?.type === 'review' ? h(ReviewForm, { project: modal.project, onClose: () => setModal(null), onSave: payload => run(async () => { await api('/project/review', payload); setModal(null); notify(payload.decision === 'approve' ? '已准奏，项目进入执行阶段' : '已封驳，中书省须重新拟诏') }) }) : null,
         modal?.type === 'risk' ? h(RiskForm, { projectId: project?.id, onClose: () => setModal(null), onSave: form => run(async () => { await api('/risk/add', form); setModal(null); notify('风险已登记') }) }) : null,
         modal?.type === 'change' ? h(ChangeForm, { projectId: project?.id, onClose: () => setModal(null), onSave: form => run(async () => { await api('/change/add', form); setModal(null); notify('变更已登记') }) }) : null,
-        openTask !== null ? h(TaskDrawer, { viewEdict:id=>{setOpenTask(null);setTab('朝堂');setDecree({id})},task: openTask, project: state.projects.find(item => item.id === openTask.projectId), onClose: () => setOpenTask(null), onChanged: reload, notify }) : null,
         chatOpen ? h(ChatDrawer, { state, project,question:typeof chatOpen==='string'?chatOpen:'', onClose: () => setChatOpen(false), notify }) : null,
         toast !== null ? h('div', { className: `sh-toast${toast.error ? ' error' : ''}`, role: 'status' }, toast.message) : null,
       )
