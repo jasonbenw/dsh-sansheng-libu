@@ -737,6 +737,7 @@ export function apply(ctx) {
             if(!e)throw Error('奏折不存在')
             const data=await deliveryBundle(engineDataRoot,e,body)
             res.writeHead(200,{'content-type':'application/zip','cache-control':'no-store',
+              'x-sansheng-bundle':body.mode||'external',
               'content-length':data.length,'content-disposition':'attachment; filename="delivery.zip"'})
             res.end(data)
           }finally{packing=false}

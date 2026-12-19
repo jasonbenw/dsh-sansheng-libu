@@ -115,6 +115,8 @@ function deliveryZip(entries){
 }
 
 export async function deliveryBundle(root,e,request){
+  const mode=request.mode===undefined?'external':request.mode
+  if(!['external','archive'].includes(mode))throw Error('请选择有效的交付方式')
   const index=(e.attempts||[]).length,final=e.decision?.finalFile
   if(e.status!=='done'||e.decision?.decision!=='accept'||!final||e.id!==request.edictId||
      index!==request.index||final.hash!==request.hash||final.seq!==request.seq||final.name!==request.name)
@@ -125,6 +127,9 @@ export async function deliveryBundle(root,e,request){
   const matches=files.filter(f=>f.seq===final.seq&&f.hash===final.hash&&f.name===final.name)
   if(matches.length!==1)throw Error('无法唯一确认定稿，请核对交付记录')
   const signed=matches[0]
+  const origin=originals.filter(f=>f.seq===signed.seq&&f.hash===(signed.originalHash||signed.hash))
+  if(origin.length!==1||originals.some(f=>f.revision)||revisions.some(f=>!f.revision))
+    throw Error('无法确认定稿来源，请核对原件')
   const entries=[],lines=['交付清单 · 第 '+(index+1)+' 轮','仅「01-最终定稿」为签收版本。修订记录含历史稿，请勿作为定稿发送。','']
   const known=new Map()
   for(const [i,f] of files.entries()){
@@ -139,12 +144,34 @@ export async function deliveryBundle(root,e,request){
     const {name,data}=await deliveryFile(root,e,index,f.hash,f.seq)
     const safe=name.replace(/[\x00-\x1f\x7f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/g,'_').replace(/[. ]+$/,'')
     if(!safe||Buffer.byteLength(safe)>220)throw Error('文件名过长或无效，请单独下载')
+    if(mode==='external'){
+      // 用签收原件的名称，保留实际文件类型，不导出内部序号、版本来源和清单。
+      if(f!==signed&&history){
+        known.set(key,{original:revision?parent.original:f.hash})
+        continue
+      }
+      let out=safe
+      if(f===signed&&revision){
+        const original=basename(origin[0].name)
+        const ext=safe.match(/\.[^.]+$/)?.[0]
+        if(!ext)throw Error('无法确认定稿格式')
+        out=original.replace(/\.[^.]+$/,'').replace(/[\x00-\x1f\x7f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/g,'_')+ext
+      }
+      if(Buffer.byteLength(out)>220||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(out))throw Error('文件名无法安全导出，请单独下载')
+      const dir=f===signed?'01-定稿/':'02-附件/'
+      let path=dir+out,n=1
+      while(entries.some(item=>item.path.normalize().toLowerCase()===path.normalize().toLowerCase()))
+        path=dir+(++n)+'-'+out
+      entries.push({path,data})
+      known.set(key,{original:revision?parent.original:f.hash})
+      continue
+    }
     const path=folder+'/'+String(i+1).padStart(3,'0')+'-'+safe
     entries.push({path,data})
     known.set(key,{path,original:revision?parent.original:f.hash})
     lines.push(path+' · 第 '+f.seq+' 步'+(revision?' · 修订 '+f.revision+'，源自 '+parent.path:' · 原件'))
   }
   entries.sort((a,b)=>a.path.localeCompare(b.path))
-  entries.push({path:'交付清单.txt',data:Buffer.from('\ufeff'+lines.join('\r\n'))})
+  if(mode==='archive')entries.push({path:'交付清单.txt',data:Buffer.from('\ufeff'+lines.join('\r\n'))})
   return deliveryZip(entries)
 }
