@@ -736,9 +736,11 @@ export function apply(ctx) {
             const e=await unifiedStore.getEdict(body.edictId)
             if(!e)throw Error('奏折不存在')
             const data=await deliveryBundle(engineDataRoot,e,body)
-            res.writeHead(200,{'content-type':'application/zip','cache-control':'no-store',
+            const single=body.mode==='final'
+            res.writeHead(200,{'content-type':single?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/zip','cache-control':'no-store',
               'x-sansheng-bundle':body.mode||'external',
-              'content-length':data.length,'content-disposition':'attachment; filename="delivery.zip"'})
+              'x-sansheng-word':['records','archive'].includes(body.mode)?'original':'clean-v1',
+              'content-length':data.length,'content-disposition':single?'attachment; filename="final.docx"':'attachment; filename="delivery.zip"'})
             res.end(data)
           }finally{packing=false}
           return

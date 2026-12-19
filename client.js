@@ -5467,7 +5467,7 @@ const SSLComponents = {
           h('div',{className:'word-baseline'},
             path.length>2?h('select',{'aria-label':'对照基准',value:parent.hash,disabled:busy,onChange:event=>base({picked,hash:event.target.value})},
               path.slice(0,-1).map(f=>h('option',{value:f.hash,key:f.hash},f.revision?'修订 '+f.revision+(f===previous?' · 上一稿':''):'交付原件'))):h('strong',null,'交付原件'),
-            h('strong',null,' → 修订 '+revision.revision),reviewed&&check.hasNotes&&h('small',null,(check.notes.length?'批注变化 '+check.notes.length+' 处':'批注无变化')+' · 定稿保留批注和署名')),
+            h('strong',null,' → 修订 '+revision.revision),reviewed&&check.hasNotes&&h('small',null,(check.notes.length?'批注变化 '+check.notes.length+' 处':'批注无变化')+' · 内部留存，对外去批注')),
           reviewed&&check.notes.map(n=>h('article',{key:n.id,className:'word-review-note'},
             h('strong',null,(n.author||'未署名')+' · 批注'),
             h('del',null,n.before??'无'),h('ins',null,n.after??'已移除'))),
@@ -5527,7 +5527,7 @@ const SSLComponents = {
     function deliverySize(n){
       return n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?Math.ceil(n/1024)+' KB':n+' 字节'
     }
-    function DeliveryCover({source,f,href,readable,office,expanded,toggle,pack,busy,error,count}){
+    function DeliveryCover({source,f,href,readable,office,expanded,toggle,pack,busy,error,count,wordFiles}){
       const [more,setMore]=React.useState(false)
       const menu=React.useRef(null),trigger=React.useRef(null)
       React.useEffect(()=>{
@@ -5544,15 +5544,16 @@ const SSLComponents = {
         h('div',{className:'dispatch-copy'},
           h('div',{className:'dispatch-approved'},h(DeliveryIcon,{type:'check'}),'已签收',h('i'),'最终定稿',f.revision?' · 修订 '+f.revision:' · 原件'),
           h('div',{className:'dispatch-name',role:'heading','aria-level':3},title||name),
-          h('div',{className:'dispatch-info'},[type,deliverySize(f.size),count?'随附 '+count+' 份附件':'仅定稿',source.decision?.at&&new Date(source.decision.at).toLocaleDateString('zh-CN')].filter(Boolean).join('　·　')),
+          h('div',{className:'dispatch-info'},[type,deliverySize(f.size),count?'随附 '+count+' 份附件':'仅定稿',wordFiles&&'对外包清除 DOCX 批注',source.decision?.at&&new Date(source.decision.at).toLocaleDateString('zh-CN')].filter(Boolean).join('　·　')),
           h('div',{className:'dispatch-tools'},
             h('div',{className:'dispatch-pack',ref:menu,onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))setMore(false)},
               onKeyDown:e=>{if(more&&e.key==='Escape'){e.stopPropagation();setMore(false);trigger.current?.focus()}}},
-              h('button',{disabled:busy,onClick:()=>{setMore(false);pack('external')},title:'下载定稿和附件，不含历史稿'},h(DeliveryIcon,{type:'download'}),busy?'正在核验…':'下载交付包'),
+              h('button',{disabled:busy,onClick:()=>{setMore(false);pack('external')},title:'仅含签收稿和附件，清理 DOCX 批注'},h(DeliveryIcon,{type:'download'}),busy?'正在核验…':'下载对外包'),
               h('button',{disabled:busy,ref:trigger,'aria-label':'更多下载方式','aria-expanded':more,onClick:()=>setMore(!more)},h(DeliveryIcon,{type:'down'})),
               more&&h('div',{className:'dispatch-options',onMouseDown:e=>e.preventDefault()},
-                h('a',{href,download:f.name,onClick:()=>setMore(false)},'仅下载定稿'),
-                h('button',{onClick:()=>{setMore(false);pack('archive')}},'内部归档包 · 含修订记录'))),
+                type==='DOCX'?h('button',{onClick:()=>{setMore(false);pack('final')}},'仅定稿 · 去批注'):
+                h('a',{href,download:f.name,onClick:()=>setMore(false)},'内部签收原件 · 未清理'),
+                h('button',{onClick:()=>{setMore(false);pack('records')}},'内部归档 · 含历次修订'))),
             readable&&h('button',{className:'dispatch-view','aria-expanded':expanded,onClick:toggle},h(DeliveryIcon,{type:'eye'}),expanded?'收起正文':office?'查看正文':'预览定稿'),
             readable&&office&&h(PageProof,{label:name,scope:[source.id,f.index,f.seq,f.hash,f.name],getFile:()=>chosenBytes(source,f)}))),
         error&&h('div',{className:'dispatch-error',role:'alert'},error))
@@ -5560,17 +5561,18 @@ const SSLComponents = {
     function DeliveryTile({f,label,href,readable,expanded,toggle,office,source,history}){
       const type=label.match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toUpperCase()
       const grid=['XLS','XLSX','CSV'].includes(type)
-      const meta=[history?(f.revision?'修订 '+f.revision:'原稿'):type,deliverySize(f.size),history&&f.at?new Date(f.at).toLocaleDateString('zh-CN'):null]
+      const meta=[history?(f.revision?'修订 '+f.revision:'原稿'):type,type==='DOCX'&&(history?'内部留档':'原件含原始信息'),deliverySize(f.size),history&&f.at?new Date(f.at).toLocaleDateString('zh-CN'):null]
       return h('div',{className:'dispatch-tile'},
         h(readable?'button':'a',readable?{className:'dispatch-open',onClick:toggle,'aria-expanded':expanded,title:expanded?'收起正文':'查看正文'}:{className:'dispatch-open',href,download:f.name},
           h('span',{className:'dispatch-icon','data-grid':grid},h(DeliveryIcon,{type:grid?'grid':'file'})),
           h('span',null,h('b',null,label),h('span',null,meta.filter(Boolean).join(' · ')))),
         office&&readable&&h(PageProof,{label,scope:[source.id,f.index,f.seq,f.hash,f.name],getFile:()=>chosenBytes(source,f)}),
-        h('a',{className:'dispatch-download',href,download:f.name,'aria-label':'下载 '+label,title:'下载 '+label},h(DeliveryIcon,{type:'download'})))
+        h('a',{className:'dispatch-download',href,download:f.name,'aria-label':'下载内部原件 '+label,title:'下载内部原件 '+label},h(DeliveryIcon,{type:'download'})))
     }
 
     function SignedDelivery({source,versions,files,final,input}){
       const {attachments,history}=packageGroups(files,final)
+      const wordFiles=[final,...attachments].some(f=>/\.docx$/i.test(f.name))
       const [query,search]=React.useState(()=>files.some(f=>f!==final&&f.name.toLowerCase().includes(input))?input:'')
       const matches=f=>!query||f.name.toLowerCase().includes(query.trim().toLowerCase())
       const [tab,select]=React.useState(()=>attachments.some(matches)?'attachments':'history')
@@ -5585,24 +5587,27 @@ const SSLComponents = {
           const res=await fetch(API+'/libu/bundle',{method:'POST',redirect:'error',cache:'no-store',
             headers:{'content-type':'application/json','x-sansheng-panel':'1'},
             body:JSON.stringify({mode,edictId:source.id,index:versions.currentIndex,seq:final.seq,name:final.name,hash:final.hash})})
-          if(!res.ok||res.headers.get('content-type')!=='application/zip'){
+          const single=mode==='final'
+          const mime=single?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/zip'
+          if(!res.ok||res.headers.get('content-type')!==mime){
             const detail=await res.json().catch(()=>({}))
-            throw Error(detail.error||'未生成交付包，请重试或单独下载。')
+            throw Error(detail.error||'无法确认交付内容，请检查后台版本后重试。')
           }
-          if(res.headers.get('x-sansheng-bundle')!==mode)throw Error('无法确认交付包类型，请重新加载插件后再下载。')
+          if(res.headers.get('x-sansheng-bundle')!==mode||res.headers.get('x-sansheng-word')!==(mode==='records'?'original':'clean-v1'))throw Error('无法确认交付包类型，请重新加载插件后再下载。')
           const blob=await res.blob()
           if(!blob.size||blob.size!==Number(res.headers.get('content-length')))throw Error('交付包下载不完整，请重试。')
           const url=URL.createObjectURL(blob)
           try{
             const link=document.createElement('a')
             link.href=url
-            link.download=mode==='archive'?'内部归档-'+source.id+'-含修订记录.zip':'交付包.zip'
+            link.download=mode==='records'?'内部归档-'+source.id+'-含修订记录.zip':
+              single?'对外定稿-'+displayName(final).replace(/^修订\d+-/,''):'对外交付包.zip'
             link.click()
           }finally{window.setTimeout(()=>URL.revokeObjectURL(url),30000)}
-        }catch(err){fail(err instanceof TypeError?'连接中断，请重试或单独下载。':err.message)}
+        }catch(err){fail(err instanceof TypeError?'连接中断，请重试。':err.message)}
         finally{wait(false);downloading.current=false}
       }
-      const file=f=>h(DeliveryFile,{key:fileChoice(f),source,versions,f,isFinal:f===final,featured:f===final,packaged:{pack,busy,error,count:attachments.length,history:history.includes(f)},
+      const file=f=>h(DeliveryFile,{key:fileChoice(f),source,versions,f,isFinal:f===final,featured:f===final,packaged:{pack,busy,error,wordFiles,count:attachments.length,history:history.includes(f)},
         href:fileURL(source.id,versions.currentIndex,f),label:displayName(f)})
       const list=tab==='history'?history:attachments
       const visible=list.filter(matches)

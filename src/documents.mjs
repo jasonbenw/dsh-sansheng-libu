@@ -12,13 +12,27 @@ const python=tool('python3'), pdf=tool('pdftotext'), office=tool('soffice',['/Ap
 let active=false
 function run(binary,args,input,dir,timeout=45000){
   return new Promise((resolve,reject)=>{
-    const child=execFile(binary,args,{timeout,killSignal:'SIGKILL',cwd:dir,maxBuffer:['patch','preview'].includes(args.at(-1))?5_000_000:2_000_000,encoding:'buffer',
+    const child=execFile(binary,args,{timeout,killSignal:'SIGKILL',cwd:dir,maxBuffer:args.at(-1)==='external'?10_000_000:['patch','preview'].includes(args.at(-1))?5_000_000:2_000_000,encoding:'buffer',
       env:{...(binary===office&&process.platform==='darwin'&&existsSync(join(dir,'fonts.conf'))?
         {FONTCONFIG_FILE:join(dir,'fonts.conf')} : {}),PATH:'/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin',HOME:dir,TMPDIR:dir,LANG:'en_US.UTF-8'}},
       (err,out)=>err?reject(err):resolve(out))
     child.stdin.on('error',()=>{})
     child.stdin.end(input)
   })
+}
+
+// 只由签收后的交付流程使用，不向文档编辑接口开放。
+export async function externalWord(bytes){
+  if(!python)throw Error('缺少 Python 3，无法清理 Word 批注。')
+  const dir=await mkdtemp(join(tmpdir(),'court-copy-'))
+  try{
+    const clean=await run(python,['-I','-S',word,'external'],bytes,dir,15000)
+    if(!matches(clean,'docx'))throw Error()
+    return clean
+  }catch(err){
+    if(err.code===42)throw Error('存在未处理的 Word 修订，请在 Word 中逐处接受或拒绝后重新签收。')
+    throw Error('无法确认 Word 批注已清理，请检查文件格式、签名或嵌入对象。')
+  }finally{await rm(dir,{recursive:true,force:true})}
 }
 
 const modelName='PaddleOCR-VL-1.8-GGUF'
