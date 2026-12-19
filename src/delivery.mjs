@@ -1,5 +1,5 @@
 import { crc32 } from 'node:zlib'
-import { documentJob, externalWord, reviewCopy } from "./documents.mjs"
+import { documentJob, externalWord, reviewCopy, inspectPdf, registeredPdfPage } from "./documents.mjs"
 import { realpath, open, writeFile } from 'node:fs/promises'
 import { join, resolve, sep, basename } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -116,6 +116,21 @@ function deliveryZip(entries){
   return Buffer.concat([...chunks,...directory,end])
 }
 
+export async function reviewDeliveryPage(root,e,{edictId,index,seq,hash,page,finalHash}){
+  const signed=e?.decision?.finalFile
+  if(!signed||e.status!=='done'||e.decision.decision!=='accept'||e.id!==edictId||
+     finalHash!==signed.hash||index!==(e.attempts||[]).length||!Number.isSafeInteger(seq)||seq<1)
+    throw Error('签收版本已变化，请重新检查。')
+  const files=[...(e.artifacts||[]),...revisionsAt(e,index)]
+  const selected=files.find(f=>f.seq===signed.seq&&f.hash===signed.hash&&f.name===signed.name)
+  const file=files.find(f=>f.seq===seq&&f.hash===hash)
+  if(!file||!selected||!/\.pdf$/i.test(file.name)||
+    (file!==selected&&(file.revision||seq===selected.seq&&hash===selected.originalHash)))
+    throw Error('仅可核对当前定稿或附件。')
+  const {data}=await deliveryFile(root,e,index,hash,seq)
+  return registeredPdfPage(data,page)
+}
+
 export async function deliveryBundle(root,e,request){
   const mode=request.mode===undefined?'external':request.mode
   if(!['external','archive','records','final'].includes(mode))throw Error('请选择有效的交付方式')
@@ -193,6 +208,15 @@ export async function deliveryBundle(root,e,request){
         for(const id of result.used)used.add(id)
         issues.push(...result.issues.map(item=>({...item,file})))
         copy=result.data
+      }else if(format==='pdf'){
+        const found=await inspectPdf(copy)
+        const list=found??[{kind:'未自动检查此格式 · PDF 无法解析或超限'}]
+        for(const [i,entry] of list.entries()){
+          const id=createHash('sha256').update(JSON.stringify([scope,i,entry])).digest('hex')
+          if(choices[id]===null)used.add(id)
+          else issues.push({...entry,id,file,seq:f.seq,hash:f.hash,locked:true,
+            where:entry.page?'第 '+entry.page+' / '+entry.pages+' 页':'请先核对内部原件'})
+        }
       }else if(choices[scope]===null)used.add(scope)
       else issues.push({id:scope,file,where:'请先核对内部原件',kind:'未自动检查此格式',locked:true})
       if(issues.length>200)throw Error('待核对项超过 200 处，请先整理原稿。')

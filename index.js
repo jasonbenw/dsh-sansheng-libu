@@ -261,7 +261,7 @@ function toolDefinition(name, description, properties, required, execute) {
   }
 }
 
-import { editions, deliveryFile, deliveryBundle, appendRevision, revisionsAt } from './src/delivery.mjs'
+import { editions, deliveryFile, deliveryBundle, reviewDeliveryPage, appendRevision, revisionsAt } from './src/delivery.mjs'
 import { manage } from './src/access.mjs'
 import { readerTools } from './src/reader.mjs'
 
@@ -743,7 +743,7 @@ export function apply(ctx) {
             const single=body.mode==='final'
             res.writeHead(200,{'content-type':single?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/zip','cache-control':'no-store',
               'x-sansheng-bundle':body.mode||'external',
-              'x-sansheng-word':['records','archive'].includes(body.mode)?'original':'review-v2',
+              'x-sansheng-word':['records','archive'].includes(body.mode)?'original':'review-v3',
               'content-length':data.length,'content-disposition':single?'attachment; filename="final.docx"':'attachment; filename="delivery.zip"'})
             res.end(data)
           }finally{packing=false}
@@ -765,7 +765,14 @@ export function apply(ctx) {
           return
         }
         if(libuPath==='document'){
-          sendJson(res,200,{ok:true,...await documentJob(await readJson(req,7_500_000))})
+          const body=await readJson(req,7_500_000)
+          if(body.action==='review-page'){
+            if(typeof body.edictId!=='string'||!/^[a-zA-Z0-9-]{1,64}$/.test(body.edictId))throw Error('请选择有效奏折')
+            const e=await unifiedStore.getEdict(body.edictId)
+            sendJson(res,200,{ok:true,...await reviewDeliveryPage(engineDataRoot,e,body)})
+            return
+          }
+          sendJson(res,200,{ok:true,...await documentJob(body)})
           return
         }
         try {sendJson(res,200,{ok:true,...await manage(dshHome(''),await readJson(req))})}

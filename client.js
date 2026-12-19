@@ -1815,6 +1815,12 @@ const SSLComponents = {
 .sh-jade .dispatch-review footer{margin-top:14px}
 .sh-jade .dispatch-review small{flex:1 1 180px;color:#54645d}
 @media(max-width:540px){.sh-jade .dispatch-review small{flex-basis:100%}.sh-jade .dispatch-review footer{justify-content:space-between}}
+.sh-jade .dispatch-page{margin:10px 0;max-height:clamp(215px,46vh,590px);overflow:auto;background:#eee9df;border:1px solid #dfd6c7;border-radius:10px;overscroll-behavior:contain}
+.sh-jade .dispatch-page figure{position:relative;margin:0 auto;width:min(100%,720px);line-height:0}
+.sh-jade .dispatch-page figure[data-zoom=true]{width:max(140%,840px)}
+.sh-jade .dispatch-page img{width:100%;height:auto}
+.sh-jade .dispatch-page i{position:absolute;background:#ffce4570;outline:2px solid #b55016;mix-blend-mode:multiply;pointer-events:none}
+.sh-jade .dispatch-review .pdf-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .sh-jade .dispatch-error{background:#fff3e9;color:#923829;padding:8px 12px;margin-top:16px;border-radius:8px}
 .sh-jade .signed-others{padding:16px 24px 24px}
 .sh-jade .dispatch-tabs{border-bottom:1px solid #e2e5de;gap:24px;margin-bottom:16px;flex-wrap:wrap}
@@ -5580,8 +5586,47 @@ const SSLComponents = {
         h('a',{className:'dispatch-download',href,download:f.name,'aria-label':'下载内部原件 '+label,title:'下载内部原件 '+label},h(DeliveryIcon,{type:'download'})))
     }
 
-    function OutboundReview({review,busy,close,submit,error}){
+    function ReviewPage({item,version,onRead,auto}){
+      const [sheet,show]=React.useState(null)
+      const [error,fail]=React.useState('')
+      const [zoom,enlarge]=React.useState(false)
+      const [loading,wait]=React.useState(false)
+      const panel=React.useRef(null)
+      const alive=React.useRef(true)
+      React.useEffect(()=>{alive.current=true;return ()=>{alive.current=false}},[])
+      const locate=()=>{
+        const box=panel.current?.querySelector('i')
+        if(box)box.scrollIntoView?.({block:'center',inline:'center'})
+        else panel.current?.scrollTo?.(0,0)
+      }
+      React.useLayoutEffect(locate,[zoom])
+      const load=async()=>{
+        wait(true);fail('')
+        try{
+          const res=await queueDocument(()=>alive.current?api('/libu/document',{action:'review-page',...version,seq:item.seq,hash:item.hash,page:item.page}):null)
+          if(!alive.current)return
+          if(!res?.image||res.page!==item.page||res.pages!==item.pages)throw Error('页码无法核验，请重新检查。')
+          show(res.image)
+        }catch(err){if(alive.current)fail(err.message)}
+        finally{if(alive.current)wait(false)}
+      }
+      React.useEffect(()=>{if(auto)void load()},[])
+      return h(React.Fragment,null,
+        h('div',{className:'pdf-controls'},
+          sheet?h('button',{className:'orbit-step',onClick:()=>enlarge(!zoom)},zoom?'适合页宽':'放大原页'):
+            h('button',{className:'sh-btn primary',disabled:loading,onClick:load},loading?'读取中…':error?'重试定位':'查看第 '+item.page+' 页'),
+          h('small',null,item.boxes.length?'高亮仅用于定位，原文仍在':'请人工核对图像和文字')),
+        error&&h('div',{role:'alert',className:'dispatch-error'},error),
+        sheet&&h('div',{className:'dispatch-page',ref:panel},
+          h('figure',{'data-zoom':zoom},
+            h('img',{alt:'第 '+item.page+' 页原件',src:'data:image/jpeg;base64,'+sheet,
+              onLoad:()=>{if(alive.current){locate();onRead()}},onError:()=>{show(null);fail('无法显示，请重试。')}}),
+            item.boxes.map(([x,y,w,height],i)=>h('i',{key:i,'aria-hidden':true,style:{left:x+'%',top:y+'%',width:w+'%',height:height+'%'}})))))
+    }
+
+    function OutboundReview({review,busy,close,submit,error,version}){
       const {issues,mode}=review
+      const [seen,read]=React.useState({})
       const [index,focus]=React.useState(0)
       const [decisions,change]=React.useState({})
       const [drafts,edit]=React.useState({})
@@ -5594,7 +5639,8 @@ const SSLComponents = {
         const next={...decisions,[item.id]:choice}
         if(issues.length===1)return submit(mode,next)
         change(next)
-        const i=issues.findIndex(x=>next[x.id]===undefined)
+        const same=item.page?issues.findIndex(x=>x.hash===item.hash&&next[x.id]===undefined):-1
+        const i=same>=0?same:issues.findIndex(x=>next[x.id]===undefined)
         if(i>=0)focus(i)
       }
       return h('section',{className:'dispatch-review',ref:target,tabIndex:-1,'aria-label':'对外检查'},
@@ -5603,10 +5649,11 @@ const SSLComponents = {
         issues.length>1&&h('select',{'aria-label':'定位检查项',className:'sh-select',value:index,disabled:busy,onChange:e=>focus(Number(e.target.value))},
           issues.map((x,i)=>h('option',{key:x.id,value:i},(decisions[x.id]===undefined?'':'✓ ')+(i+1)+' · '+x.file+' · '+x.where+' · '+x.kind))),
         h('p',{'aria-live':'polite'},h('strong',null,item.file),'　'+item.where+(item.position?' · 第 '+item.position+' 字':'')+'　',h('mark',null,item.marker||item.kind)),
+        item.page&&h(ReviewPage,{key:item.id,item,version,auto:issues.some(x=>x.hash===item.hash&&seen[x.id]),onRead:()=>read(old=>old[item.id]?old:{...old,[item.id]:true})}),
         !item.locked&&decisions[item.id]!==null&&h('label',null,'对外替换为',h('input',{className:'sh-input',maxLength:80,disabled:busy,'aria-label':'对外替换文字',autoComplete:'off',
           placeholder:'留空删除命中内容',value:value??'〔已隐去〕',onChange:e=>{edit({...drafts,[item.id]:e.target.value});change({...decisions,[item.id]:undefined})}})),
-        h('footer',null,h('small',null,item.locked?'请人工核对原件。需要修改时，先在原文件处理再签收。':'只改本次下载副本。图片和未识别内容仍需人工检查。'),
-          h('button',{className:'orbit-step',disabled:busy,onClick:()=>decisions[item.id]===null?change({...decisions,[item.id]:undefined}):act(null)},decisions[item.id]===null?'撤销保留':issues.length===1?'保留并下载':'确认保留'),
+        h('footer',null,h('small',null,item.page?'PDF 原样交付。需要修改请取消并处理原稿。':item.locked?'请人工核对原件。需要修改时，先在原文件处理再签收。':'只改本次下载副本。图片和未识别内容仍需人工检查。'),
+          h('button',{className:'orbit-step',disabled:busy||!!item.page&&!seen[item.id],onClick:()=>decisions[item.id]===null?change({...decisions,[item.id]:undefined}):act(null)},decisions[item.id]===null?'撤销保留':issues.length===1?'保留并下载':item.page?'核对并保留':'确认保留'),
           !item.locked&&decisions[item.id]===undefined&&h('button',{className:'sh-btn primary',disabled:busy,onClick:()=>act(value??'〔已隐去〕')},(value===''?'删除':'替换')+(issues.length===1?'并下载':'并继续')),
           !pending.length&&h('button',{className:'sh-btn primary',disabled:busy,onClick:()=>submit(mode,decisions)},busy?'正在复查…':'复查并下载')),
         error&&h('div',{className:'dispatch-error',role:'alert'},error))
@@ -5640,7 +5687,7 @@ const SSLComponents = {
             }
             throw Error(detail.error||'无法确认交付内容，请检查后台版本后重试。')
           }
-          if(res.headers.get('x-sansheng-bundle')!==mode||res.headers.get('x-sansheng-word')!==(mode==='records'?'original':'review-v2'))throw Error('无法确认交付包类型，请重新加载插件后再下载。')
+          if(res.headers.get('x-sansheng-bundle')!==mode||res.headers.get('x-sansheng-word')!==(mode==='records'?'original':'review-v3'))throw Error('无法确认交付包类型，请重新加载插件后再下载。')
           const blob=await res.blob()
           if(!blob.size||blob.size!==Number(res.headers.get('content-length')))throw Error('交付包下载不完整，请重试。')
           const url=URL.createObjectURL(blob)
@@ -5663,7 +5710,7 @@ const SSLComponents = {
         onClick:()=>select(id)},label,h('span',null,items.filter(matches).length))
       return h('section',{className:'signed-delivery','aria-label':'本轮交付成果'},
         h('div',{className:'signed-main'},file(final)),
-        review&&h(OutboundReview,{key:review.issues[0].id,review,busy,submit:pack,error,close:()=>{inspect(null);fail('')}}),
+        review&&h(OutboundReview,{key:review.issues[0].id,version:{edictId:source.id,index:versions.currentIndex,finalHash:final.hash},review,busy,submit:pack,error,close:()=>{inspect(null);fail('')}}),
         files.length>1&&h('div',{className:'signed-others'},
           h('div',{className:'dispatch-tabs'},switcher('attachments','附件',attachments),switcher('history','修订记录',history),
             (Math.max(history.length,attachments.length)>4||query)&&h('input',{type:'search',className:'sh-input','aria-label':'筛选附件与历史稿',placeholder:'按文件名查找',value:query,
