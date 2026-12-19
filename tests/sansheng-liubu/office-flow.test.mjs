@@ -472,7 +472,7 @@ async function bundleSample(id){
 }
 test('完整交付包以签收文件为准，保留原件及其他修订，排除旧轮次',async()=>{
   const {e,request}=await bundleSample('demo-archive')
-  const bytes=await deliveryBundle(tempHome,e,request)
+  const bytes=await deliveryBundle(tempHome,e,{...request,mode:'archive'})
   const result=spawnSync('python3',['-I','-c',`
 import io,sys,zipfile
 with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
@@ -511,6 +511,43 @@ async function verifyBundleResponse(edictId,index,file){
   await h.routes.find(r=>r.kind==='prefix').handler({...panel,method:'POST',url:'/sansheng-api/libu/bundle',
     async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify(pack))}},res)
   assert.equal(res.headers['content-type'],'application/zip',String(res.data).slice(0,80))
+  assert.equal(res.headers['x-sansheng-bundle'],'external')
   assert.equal(res.headers['content-length'],res.data.length)
   assert.equal(res.data.readUInt32LE(0),0x04034b50)
 }
+
+function unpackDelivery(bytes){
+  const result=spawnSync('python3',['-I','-c',`
+import io,sys,json,zipfile
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+ assert z.testzip() is None
+ print(json.dumps([[n,z.read(n).decode()] for n in z.namelist()]))
+`],{input:bytes})
+  assert.equal(result.status,0,result.stderr?.toString())
+  return JSON.parse(result.stdout)
+}
+test('默认交付包只有签收文件和本轮附件，去掉历史稿、清单和内部编号',async()=>{
+  const {e,request}=await bundleSample('external-only')
+  const expected=[['01-定稿/通知.md','签收版本'],['02-附件/活动表.csv','模拟附件']]
+  for(const opts of [request,{...request,mode:'external'}]){
+    assert.deepEqual(unpackDelivery(await deliveryBundle(tempHome,e,opts)),expected)
+  }
+  for(const mode of [null,'internal','',true]){
+    await assert.rejects(deliveryBundle(tempHome,e,{...request,mode}),/交付方式/)
+  }
+})
+test('签收原件后只交付原件和附件，不采纳后续修订',async()=>{
+  const {e,request}=await bundleSample('external-original')
+  const original=e.artifacts[0]
+  e.decision.finalFile=original
+  const bytes=await deliveryBundle(tempHome,e,{...request,hash:original.hash,name:original.name})
+  assert.deepEqual(unpackDelivery(bytes),[['01-定稿/通知.md','初稿'],['02-附件/活动表.csv','模拟附件']])
+})
+test('不同步骤同名附件分别保留，客户端无法指定额外材料',async()=>{
+  const {e,request}=await bundleSample('external-duplicate')
+  e.artifacts.push({...e.artifacts[1],seq:3})
+  const files=unpackDelivery(await deliveryBundle(tempHome,e,{...request,files:['内部记录.txt']}))
+  assert.equal(files.length,3)
+  assert.equal(new Set(files.map(([name])=>name)).size,3)
+  assert.equal(files.filter(([n,v])=>n.startsWith('02-附件/')&&v==='模拟附件').length,2)
+})

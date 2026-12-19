@@ -1783,22 +1783,70 @@ const SSLComponents = {
 .sh-jade .folio-find button{background:#f4f5e9;border:1px solid #32645b42;color:#115249;border-radius:7px;min-height:33px;padding:3px 9px;cursor:pointer;font-size:14px}
 .sh-jade .folio-find select.sh-select{width:10em;max-width:100%;min-width:0;text-overflow:ellipsis;height:35px;padding:3px 6px}
 .sh-jade .revision-nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
-.sh-jade .signed-delivery{min-width:0;overflow-wrap:anywhere;margin:10px 0}
-.sh-jade .signed-main{padding:12px 14px;background:#e9f1e9;border-left:3px solid #26705f;border-radius:8px}
-.sh-jade .signed-main a{font-size:16px;font-weight:bold;color:#125548}
-.sh-jade .signed-others a{color:#30554e;text-decoration-color:#9bb7a9;text-underline-offset:3px}
-.sh-jade .signed-others>.revision-nav{gap:14px}
-.sh-jade .signed-others>div:not(.revision-nav){padding:6px 0;border-bottom:1px solid #30554e1a}
-.sh-jade .signed-others .sh-actions a::before{content:'↓ ';color:#48786d}
-.sh-jade .signed-main .sh-actions small{order:3}
-.sh-jade .signed-main [role=alert]{display:block;color:#982e22}
-.sh-jade .signed-title{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;color:#174e43}
-.sh-jade .signed-delivery .signed-title button{width:auto;padding:7px 12px}
-.sh-jade .signed-delivery .sh-actions>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
-.sh-jade .signed-others{padding:5px 0}
-.sh-jade .signed-others button[aria-pressed=true]{font-weight:bold;border-bottom:2px solid #26705f}
-.sh-jade .signed-others .revision-nav input{width:150px;margin-left:auto}
-.sh-jade .signed-delivery button.sh-btn:not(.primary){background:#fffdf6;color:#174844;border-color:#76938a}
+.sh-jade .signed-delivery{container-type:inline-size;min-width:0;margin:16px 0;background:#fffdf7;border:1px solid #dcded3;border-radius:16px;box-shadow:0 4px 16px #25463b0a;color:#173e39;line-height:1.5}
+.sh-jade .signed-delivery :is(button,a):focus-visible{outline:3px solid #c17934;outline-offset:3px}
+.sh-jade .dispatch-cover{position:relative;isolation:isolate;background:linear-gradient(105deg,#102f30,#26534d 68%,#557f72);border-radius:16px;padding:32px;overflow-wrap:anywhere}
+.sh-jade .dispatch-scene{position:absolute;right:0;bottom:0;height:100%;width:60%;z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 60%);border-radius:0 16px 16px 0}
+.sh-jade .dispatch-copy{max-width:62%;position:relative}
+.sh-jade .dispatch-approved,.sh-jade .dispatch-tools,.sh-jade .dispatch-pack,.sh-jade .dispatch-tools button,.sh-jade .dispatch-tile,.sh-jade .dispatch-open,.sh-jade .dispatch-download,.sh-jade .dispatch-tabs,.sh-jade .dispatch-tabs button{display:flex;align-items:center;gap:8px}
+.sh-jade .dispatch-approved{font:600 12px/1.5 system-ui;color:#f8dfaa;letter-spacing:2px}
+.sh-jade .dispatch-approved i{width:24px;height:1px;background:#e3c89199}
+.sh-jade .dispatch-name{font:600 32px/1.25 "Songti SC","STSong",serif;letter-spacing:1px;color:#fffef4;margin:16px 0 8px}
+.sh-jade .dispatch-info{color:#e5eee8;font:14px/1.6 system-ui}
+.sh-jade .dispatch-tools{flex-wrap:wrap;margin-top:24px;gap:12px}
+.sh-jade .dispatch-tools button,.sh-jade .dispatch-tile button,.sh-jade .dispatch-tabs button{margin:0;cursor:pointer;border:0;box-shadow:none;background:none;padding:0;font:500 14px/1.5 system-ui;min-width:0;width:auto;color:inherit;text-align:left}
+.sh-jade .dispatch-tools button{padding:0 16px;justify-content:center;min-height:44px;color:#fffdf6;border-radius:8px;background:#123d39bf;border:1px solid #a0bcb0;white-space:nowrap}
+.sh-jade .dispatch-pack{position:relative;gap:0}
+.sh-jade .dispatch-pack>button{background:#f5dda9;color:#203d34;border:none;border-radius:8px 0 0 8px;font-weight:600}
+.sh-jade .dispatch-pack>button+button{border-radius:0 8px 8px 0;padding:0 12px;border-left:1px solid #bda874}
+.sh-jade .dispatch-pack>button:hover{background:#ffeac0}
+.sh-jade .dispatch-tools button:disabled{cursor:wait;opacity:.72}
+.sh-jade .dispatch-options{position:absolute;top:calc(100% + 8px);left:0;z-index:5;background:#fffefa;padding:4px;box-shadow:0 8px 24px #061f2040;border-radius:12px;width:208px}
+.sh-jade .dispatch-options :is(button,a){display:flex;align-items:center;justify-content:start;border:none;padding:0 12px;box-sizing:border-box;background:transparent;min-height:44px;font:500 14px/1.5 system-ui;color:#1e413c;width:100%;text-decoration:none;border-radius:8px}
+.sh-jade .dispatch-options :is(button,a):hover,.sh-jade .dispatch-download:hover{background:#edf2eb}
+.sh-jade .dispatch-error{background:#fff3e9;color:#923829;padding:8px 12px;margin-top:16px;border-radius:8px}
+.sh-jade .signed-others{padding:16px 24px 24px}
+.sh-jade .dispatch-tabs{border-bottom:1px solid #e2e5de;gap:24px;margin-bottom:16px;flex-wrap:wrap}
+.sh-jade .dispatch-tabs button{padding:12px 0;border-bottom:2px solid transparent;color:#596a65;border-radius:0}
+.sh-jade .dispatch-tabs button[aria-pressed=true]{border-color:#206756;color:#164b41;font-weight:650}
+.sh-jade .dispatch-tabs button span{color:#36584f;border-radius:12px;padding:0 8px;font-size:12px;background:#e9efe8}
+.sh-jade .dispatch-tabs input{max-width:180px;margin-left:auto;padding:8px;border:1px solid #cdd8ce;background:#fffef9;border-radius:8px;color:#183a37}
+.sh-jade .dispatch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;align-items:start}
+.sh-jade .dispatch-grid>div{min-width:0;border:1px solid #dee4db;border-radius:12px;background:#fffefa;padding:16px}
+.sh-jade .dispatch-grid>div:has(.dispatch-open[aria-expanded=true]){grid-column:1/-1}
+.sh-jade .dispatch-grid>div:hover{border-color:#8bb2a2}
+.sh-jade .dispatch-tile .dispatch-open{flex:1;min-width:0;gap:12px;display:flex;align-items:center;text-decoration:none;color:#1c3c37}
+.sh-jade .dispatch-open>span+span{min-width:0;overflow-wrap:anywhere}
+.sh-jade .dispatch-open b{display:block;font:600 14px/1.5 system-ui;color:#1e413c}
+.sh-jade .dispatch-open b+span{display:block;margin-top:4px;font:12px/1.5 system-ui;color:#586c65}
+.sh-jade .dispatch-icon,.sh-jade .dispatch-download{display:grid;place-items:center;width:40px;height:44px;flex:none;color:#375c83;background:#e9eff8;border-radius:8px}
+.sh-jade .dispatch-icon[data-grid=true]{background:#e1f1e9;color:#23694e}
+.sh-jade .dispatch-icon svg{width:24px;height:24px}
+.sh-jade .dispatch-download{background:none;color:#345e54;width:36px}
+.sh-jade .dispatch-tile .sh-btn{color:#185445;font-size:12px}
+.sh-jade .signed-main>div>.dispatch-cover~*{margin:16px}
+@container (max-width:650px){
+ .sh-jade .dispatch-cover{padding:24px}
+ .sh-jade .dispatch-name{font-size:24px;max-width:76%}
+ .sh-jade .dispatch-copy{max-width:none}
+ .sh-jade .dispatch-scene{width:55%;height:100%;opacity:.6;mask-image:linear-gradient(90deg,transparent,#000)}
+ .sh-jade .dispatch-info{font-size:12px}
+ .sh-jade .dispatch-tabs{gap:12px}
+ .sh-jade .dispatch-tabs input{min-width:0;flex:1;max-width:140px}
+ .sh-jade .signed-others{padding:12px 16px 16px}
+ .sh-jade .dispatch-grid>div{padding:12px}
+}
+@container (max-width:400px){
+ .sh-jade .dispatch-cover{padding:20px 16px}
+ .sh-jade .dispatch-tools{gap:8px}
+ .sh-jade .dispatch-tools button{padding:0 8px;font-size:13px}
+ .sh-jade .dispatch-view svg{display:none}
+ .sh-jade .dispatch-scene{mask-image:linear-gradient(90deg,transparent 10%,#000 100%);opacity:.44}
+ .sh-jade .dispatch-name{max-width:100%}
+ .sh-jade .dispatch-tile{flex-wrap:wrap;gap:4px}
+ .sh-jade .dispatch-tabs input{flex-basis:100%;max-width:100%;margin-bottom:8px}
+}
+
 .sh-jade .revision-nav small{margin:0;color:#30554e}
 .sh-jade dialog.sheet-dialog{padding:0;border:1px solid #d7cbb4;border-radius:13px;background:#fbf9f0;color:#173f40;width:min(830px,96vw);max-width:96vw;max-height:94dvh;margin:auto;position:fixed;inset:0;box-shadow:0 18px 70px #132c3038}
 .sh-jade dialog.sheet-dialog[open]{display:flex;flex-direction:column;height:90dvh;overflow:hidden}
@@ -4767,6 +4815,87 @@ const SSLComponents = {
       history.sort((a,b)=>(b.revision||0)-(a.revision||0))
       return {attachments,history}
     }
+    function DeliveryIcon({type}){
+      const paths={
+        download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+        down:'m6 9 6 6 6-6',
+        eye:'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0',
+        file:'M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6m-6 4h4',
+        grid:'M3 4h18v16H3ZM3 10h18M3 15h18M10 10v10',
+        check:'M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9Zm-13 0 3 3 5-6'
+      }
+      return h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:paths[type]}))
+    }
+    function DeliveryLandscape(){
+      const path=(d,fill,props)=>h('path',{d,fill,...props})
+      const roof=(y,w)=>h('g',{transform:'translate(337 '+y+') scale('+w+' 1)'},
+        path('M-50 0 Q-22 4 0 -17 Q22 4 50 0 Q44 6 21 7 H-21 Q-44 6-50 0','#122f30'),
+        path('M-50 0 Q-22 4 0 -17 Q22 4 50 0','none',{stroke:'#dfbd78',strokeWidth:1.25}),
+        path('M-22 6H22V22H-22Z','#143636'),
+        [-16,-8,0,8,16].map(x=>h('rect',{key:x,x:x-2,y:9,width:4,height:7,fill:'#ecc886'})))
+      return h('svg',{className:'dispatch-scene',viewBox:'0 0 520 248',preserveAspectRatio:'xMaxYMax slice','aria-hidden':true},
+        h('circle',{cx:349,cy:91,r:62,fill:'#f5d598'}),
+        h('circle',{cx:349,cy:91,r:69,stroke:'#e1c289',strokeOpacity:.4,fill:'none'}),
+        path('M0 140 50 82 66 96 93 85 136 117 159 103 175 110 245 69 253 73 259 69 307 107 358 132 450 66 462 72 520 29V248H0Z','#658c7d'),
+        path('M0 140 92 95 155 147 194 156 243 103 259 94 235 135 300 166 412 117 459 78 488 95 520 72V248H0Z','#477568'),
+        path('M0 168Q128 109 228 162T520 113V248H0Z','#87a38b'),
+        path('M95 182 155 152 176 144 214 162 255 176 314 167 391 154 478 103 520 132V248H95Z','#365e55'),
+        path('M158 119h131m-65 6h97m58-48h98m-70-6h28m-25 64h76m-314 51h105','none',{stroke:'#f4dfad',opacity:.6}),
+        path('M212 50q6 0 9 5 1-6 8-8m6-12q5 1 7 4 1-5 7-6m-67 28q4 0 6 4 0-4 6-6','none',{stroke:'#f1d9a6',strokeWidth:1.5}),
+        path('M337 73v20','none',{stroke:'#eccf91',strokeWidth:2}),
+        roof(106,.54),roof(127,.78),roof(149,1),
+        path('M244 177 293 162H383L422 183 520 180V248H0V210Z','#143635'),
+        path('M22 228Q142 168 236 195T466 170L520 164V248H0Z','#0f2e30'),
+        Array.from({length:36},(_,i)=>{
+          const x=124+i*12,scale=.35+Math.abs(Math.sin(i*33))*.72
+          return h('path',{key:i,transform:'translate('+x+' '+(207+Math.sin(x/51)*13-(x>405?36:0))+') scale('+scale+')',fill:'#102f30',d:'M0 -50 -7 -34 -3 -35 -12 -23 -6 -24 -16 -10 -8 -11 -19 2H18L9 -11 16 -10 6 -24 12 -23 3 -35 7 -34Z'})
+        }))
+    }
+    function deliverySize(n){
+      return n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?Math.ceil(n/1024)+' KB':n+' 字节'
+    }
+    function DeliveryCover({source,f,href,readable,office,expanded,toggle,pack,busy,error,count}){
+      const [more,setMore]=React.useState(false)
+      const menu=React.useRef(null),trigger=React.useRef(null)
+      React.useEffect(()=>{
+        if(!more)return
+        const close=e=>{if(!menu.current?.contains(e.target))setMore(false)}
+        document.addEventListener('pointerdown',close)
+        return ()=>document.removeEventListener('pointerdown',close)
+      },[more])
+      const name=f.revision?displayName(f).replace(/^修订\d+-/,''):f.name
+      const type=name.match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toUpperCase()
+      const title=type?name.slice(0,-type.length-1):name
+      return h('div',{className:'dispatch-cover'},
+        h(DeliveryLandscape),
+        h('div',{className:'dispatch-copy'},
+          h('div',{className:'dispatch-approved'},h(DeliveryIcon,{type:'check'}),'已签收',h('i'),'最终定稿'),
+          h('div',{className:'dispatch-name',role:'heading','aria-level':3},title||name),
+          h('div',{className:'dispatch-info'},[type,deliverySize(f.size),count?'随附 '+count+' 份附件':'仅定稿',source.decision?.at&&new Date(source.decision.at).toLocaleDateString('zh-CN')].filter(Boolean).join('　·　')),
+          h('div',{className:'dispatch-tools'},
+            h('div',{className:'dispatch-pack',ref:menu,onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))setMore(false)},
+              onKeyDown:e=>{if(more&&e.key==='Escape'){e.stopPropagation();setMore(false);trigger.current?.focus()}}},
+              h('button',{disabled:busy,onClick:()=>{setMore(false);pack('external')},title:'下载定稿和附件，不含历史稿'},h(DeliveryIcon,{type:'download'}),busy?'正在核验…':'下载交付包'),
+              h('button',{disabled:busy,ref:trigger,'aria-label':'更多下载方式','aria-expanded':more,onClick:()=>setMore(!more)},h(DeliveryIcon,{type:'down'})),
+              more&&h('div',{className:'dispatch-options',onMouseDown:e=>e.preventDefault()},
+                h('a',{href,download:f.name,onClick:()=>setMore(false)},'仅下载定稿'),
+                h('button',{onClick:()=>{setMore(false);pack('archive')}},'内部归档包 · 含修订记录'))),
+            readable&&h('button',{className:'dispatch-view','aria-expanded':expanded,onClick:toggle},h(DeliveryIcon,{type:'eye'}),expanded?'收起正文':office?'查看正文':'预览定稿'),
+            readable&&office&&h(PageProof,{label:name,getFile:()=>chosenBytes(source,f)}))),
+        error&&h('div',{className:'dispatch-error',role:'alert'},error))
+    }
+    function DeliveryTile({f,label,href,readable,expanded,toggle,office,source,history}){
+      const type=label.match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toUpperCase()
+      const grid=['XLS','XLSX','CSV'].includes(type)
+      const meta=[history?(f.revision?'修订 '+f.revision:'原稿'):type,deliverySize(f.size),history&&f.at?new Date(f.at).toLocaleDateString('zh-CN'):null]
+      return h('div',{className:'dispatch-tile'},
+        h(readable?'button':'a',readable?{className:'dispatch-open',onClick:toggle,'aria-expanded':expanded,title:expanded?'收起正文':'查看正文'}:{className:'dispatch-open',href,download:f.name},
+          h('span',{className:'dispatch-icon','data-grid':grid},h(DeliveryIcon,{type:grid?'grid':'file'})),
+          h('span',null,h('b',null,label),h('span',null,meta.filter(Boolean).join(' · ')))),
+        office&&readable&&h(PageProof,{label,getFile:()=>chosenBytes(source,f)}),
+        h('a',{className:'dispatch-download',href,download:f.name,'aria-label':'下载 '+label,title:'下载 '+label},h(DeliveryIcon,{type:'download'})))
+    }
+
     function SignedDelivery({source,versions,files,final,input}){
       const {attachments,history}=packageGroups(files,final)
       const [query,search]=React.useState(()=>files.some(f=>f!==final&&f.name.toLowerCase().includes(input))?input:'')
@@ -4775,51 +4904,47 @@ const SSLComponents = {
       const [busy,wait]=React.useState(false)
       const [error,fail]=React.useState('')
       const downloading=React.useRef(false)
-      const pack=async()=>{
+      const pack=async(mode='external')=>{
         if(downloading.current)return
         downloading.current=true
         wait(true);fail('')
         try{
           const res=await fetch(API+'/libu/bundle',{method:'POST',redirect:'error',cache:'no-store',
             headers:{'content-type':'application/json','x-sansheng-panel':'1'},
-            body:JSON.stringify({edictId:source.id,index:versions.currentIndex,seq:final.seq,name:final.name,hash:final.hash})})
+            body:JSON.stringify({mode,edictId:source.id,index:versions.currentIndex,seq:final.seq,name:final.name,hash:final.hash})})
           if(!res.ok||res.headers.get('content-type')!=='application/zip'){
             const detail=await res.json().catch(()=>({}))
             throw Error(detail.error||'未生成交付包，请重试或单独下载。')
           }
+          if(res.headers.get('x-sansheng-bundle')!==mode)throw Error('无法确认交付包类型，请重新加载插件后再下载。')
           const blob=await res.blob()
           if(!blob.size||blob.size!==Number(res.headers.get('content-length')))throw Error('交付包下载不完整，请重试。')
           const url=URL.createObjectURL(blob)
           try{
             const link=document.createElement('a')
             link.href=url
-            link.download='交付包-'+source.id+'-第'+(versions.currentIndex+1)+'轮'+(history.length?'-含历史稿':'')+'.zip'
+            link.download=mode==='archive'?'内部归档-'+source.id+'-含修订记录.zip':'交付包.zip'
             link.click()
           }finally{window.setTimeout(()=>URL.revokeObjectURL(url),30000)}
         }catch(err){fail(err instanceof TypeError?'连接中断，请重试或单独下载。':err.message)}
         finally{wait(false);downloading.current=false}
       }
-      const file=f=>h(DeliveryFile,{key:fileChoice(f),source,versions,f,isFinal:f===final,featured:f===final,packaged:true,
+      const file=f=>h(DeliveryFile,{key:fileChoice(f),source,versions,f,isFinal:f===final,featured:f===final,packaged:{pack,busy,error,count:attachments.length,history:history.includes(f)},
         href:fileURL(source.id,versions.currentIndex,f),label:displayName(f)})
       const list=tab==='history'?history:attachments
       const visible=list.filter(matches)
       const switcher=(id,label,items)=>items.length>0&&h('button',{className:'orbit-step','aria-pressed':tab===id,
-        onClick:()=>select(id)},label+' '+items.filter(matches).length)
+        onClick:()=>select(id)},label,h('span',null,items.filter(matches).length))
       return h('section',{className:'signed-delivery','aria-label':'本轮交付成果'},
-        h('div',{className:'signed-main'},
-          h('div',{className:'signed-title'},h('strong',null,'最终定稿'),
-            h('button',{className:'sh-btn primary',disabled:busy,onClick:pack},
-              busy?'正在核验文件…':'打包下载'+(history.length?' · 含历史稿':''))),
-          file(final),
-          error&&h('small',{role:'alert'},error)),
+        h('div',{className:'signed-main'},file(final)),
         files.length>1&&h('div',{className:'signed-others'},
-          h('div',{className:'revision-nav'},switcher('attachments','附件',attachments),switcher('history','修订记录',history),
-            (files.length>4||query)&&h('input',{type:'search',className:'sh-input','aria-label':'筛选附件与历史稿',placeholder:'按文件名查找',value:query,
+          h('div',{className:'dispatch-tabs'},switcher('attachments','附件',attachments),switcher('history','修订记录',history),
+            (Math.max(history.length,attachments.length)>4||query)&&h('input',{type:'search',className:'sh-input','aria-label':'筛选附件与历史稿',placeholder:'按文件名查找',value:query,
               onChange:e=>{const q=e.target.value;search(q)
                 const hit=f=>f.name.toLowerCase().includes(q.trim().toLowerCase())
                 if(!list.some(hit))select(attachments.some(hit)?'attachments':'history')
               }})),
-          visible.length?visible.map(file):h('small',{role:'status'},'未找到匹配的文件')))
+          visible.length?h('div',{className:'dispatch-grid'},visible.map(file)):h('small',{role:'status'},'未找到匹配的文件')))
     }
 
 
@@ -4998,8 +5123,10 @@ const SSLComponents = {
       if(tools&&eligible)tools={...tools,submit:(draft,preserve)=>receipt.submit(f,tools.index,draft,preserve)}
       const title=(source?source.id+' · ':'')+(tools?'第 '+(tools.index+1)+' 轮 · 第 '+f.seq+' 步 · ':'')+(preview?.label||label)
       return h('div',null,
+        packaged?h(featured?DeliveryCover:DeliveryTile,{...packaged,source,f,href,label,readable,office,expanded,
+          toggle:()=>{set(null);toggle(!expanded)}}):
         h('div',{className:'sh-actions'},
-          isFinal&&!featured&&h('strong',{className:'sh-final'},'最终定稿'),
+          isFinal&&h('strong',{className:'sh-final'},'最终定稿'),
           selectable&&h('button',{className:chosen?'sh-btn primary':'sh-btn',disabled:ctx.busy,
             'aria-pressed':chosen,title:'选择已保存的文件，不包含暂存修改。签收后生效。',
             onClick:()=>receipt.choose(chosen?'':fileChoice(f))},chosen?(f.revision?'已选修订稿 · 待签收':'已选原件 · 待签收'):'选为定稿'),
@@ -5008,7 +5135,7 @@ const SSLComponents = {
           folio&&h('small',null,'第 '+(folio.index+1)+' 轮'),
           !attachment&&source&&office&&readable&&source.status==='done'&&(folio||versions)&&
             h(PageProof,{label:displayName(f),getFile:()=>chosenBytes(source,f)}),
-          attachment?h('span',null,label):h('a',{href,download:f.name,...(packaged?{title:'校验并下载 · '+label}:{})},(featured?'下载定稿 · ':packaged?'':folio?'下载 · ':'校验并下载 · ')+label),
+          attachment?h('span',null,label):h('a',{href,download:f.name},(folio?'下载 · ':'校验并下载 · ')+label),
           !folio&&readable&&h('button',{className:'sh-btn','aria-expanded':expanded,onClick:()=>{set(null);toggle(!expanded)}},expanded?'收起预览':office?'提取正文':'预览')),
         folio&&!readable&&h('small',null,'暂不支持此格式或大小，请下载查看。'),
         expanded&&(preview?.text?h(React.Fragment,null,!tools&&h(Reading,{text:preview.text}),
