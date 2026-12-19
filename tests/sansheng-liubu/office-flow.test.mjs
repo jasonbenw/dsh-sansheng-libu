@@ -512,7 +512,7 @@ async function verifyBundleResponse(edictId,index,file){
     async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify(pack))}},res)
   assert.equal(res.headers['content-type'],'application/zip',String(res.data).slice(0,80))
   assert.equal(res.headers['x-sansheng-bundle'],'external')
-  assert.equal(res.headers['x-sansheng-word'],'clean-v1')
+  assert.equal(res.headers['x-sansheng-word'],'review-v2')
   assert.equal(res.headers['content-length'],res.data.length)
   assert.equal(res.data.readUInt32LE(0),0x04034b50)
 }
@@ -652,14 +652,23 @@ test('原格式候选稿支持只修批注、继承后再修正文，过期轮�
   await assert.rejects(deliveryBundle(tempHome,e,request),/未签收/)
   e.status='done'
   e.decision={decision:'accept',finalFile:next}
-  const single=await deliveryBundle(tempHome,e,{...request,mode:'final'})
+  async function checked(mode){
+    const result=await deliveryBundle(tempHome,e,{...request,mode})
+    if(mode==='records'||mode==='archive')return result
+    assert.equal(result.issues.length,1)
+    assert.match(result.issues[0].where,/页脚/)
+    const key=result.issues[0].id
+    await assert.rejects(deliveryBundle(tempHome,e,{...request,mode,choices:{[key]:'请勿外传'}}),/复查/)
+    return deliveryBundle(tempHome,e,{...request,mode,choices:{[key]:'公开版'}})
+  }
+  const single=await checked('final')
   const cleanHash=createHash('sha256').update(single).digest('hex')
   assert.notEqual(cleanHash,next.hash)
   const clean={format:'docx',bytes:single.toString('base64')}
   assert.deepEqual((await documentJob({...clean,action:'layout'})).comments,[])
   assert.equal((await documentJob({...clean,action:'read'})).text,text.replace('九点','十点'))
   for(const mode of ['external','archive','records']){
-    const bytes=await deliveryBundle(tempHome,e,{...request,mode})
+    const bytes=await checked(mode)
     const result=spawnSync('python3',['-I','-c',`
 import io,sys,json,hashlib,zipfile
 with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
@@ -737,7 +746,12 @@ test('对外附件也清理，内部历史跨轮保留，旧文件变动不伪�
   e.revisions[0]={...revised,index:0,revision:1,parentHash:old.hash,originalHash:old.hash}
   e.artifacts.push(await put(e.workspace,'附表.DOCX',3,data))
   for(const mode of ['external','records']){
-    const bytes=await deliveryBundle(tempHome,e,{...request,mode})
+    let bytes=await deliveryBundle(tempHome,e,{...request,mode})
+    if(mode==='external'){
+      assert.match(bytes.issues[0].file,/附件/)
+      const choices={[bytes.issues[0].id]:null}
+      bytes=await deliveryBundle(tempHome,e,{...request,mode,choices})
+    }
     const check=spawnSync('python3',['-I','-c',`
 import io,sys,zipfile,hashlib
 with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
@@ -757,4 +771,84 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
   await assert.rejects(deliveryBundle(tempHome,e,{...request,mode:'records'}),/变动/)
   e.artifacts.push(await put(e.workspace,'损坏.docx',4,Buffer.from('损坏')))
   await assert.rejects(deliveryBundle(tempHome,e,request),/损坏.docx/)
+})
+
+test('跨字体页眉与单元格按位置修改，不串改重复项，域结果只能人工核对',async t=>{
+  const sample=complexWord(t)
+  if(!sample)return
+  const {externalWord,reviewCopy}=await import('../../src/documents.mjs')
+  const demo=spawnSync('python3',['-I','-c',`
+import sys,io,zipfile
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+ parts={n:z.read(n).decode() for n in z.namelist()}
+p='word/document.xml'
+parts[p]=parts[p].replace('120','请勿外传').replace('</w:body>','<w:p><w:fldSimple w:instr="REF demo"><w:r><w:t>内部传阅</w:t></w:r></w:fldSimple></w:p></w:body>')
+p='word/header1.xml'
+parts[p]=parts[p].replace('书展筹备组','内部</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>资料')
+out=io.BytesIO()
+with zipfile.ZipFile(out,'w') as z:
+ for n,v in parts.items():z.writestr(n,v)
+sys.stdout.buffer.write(out.getvalue())
+`],{input:sample})
+  assert.equal(demo.status,0)
+  const original=await externalWord(demo.stdout)
+  const opts={scope:'demo',format:'docx',choices:{}}
+  const {issues,data}=await reviewCopy(original,opts)
+  assert.equal(data.length,0)
+  assert.equal(issues.length,5)
+  assert.match(issues[0].where,/表 1 第 3 行第 3 格/)
+  assert.match(issues[1].where,/表 1 第 4 行第 3 格/)
+  assert.ok(issues[2].locked)
+  assert.match(issues[3].where,/页眉/)
+  opts.choices=Object.fromEntries(issues.map(({id},i)=>[id,['120','160',null,'书展',''][i]]))
+  const edited=await reviewCopy(original,opts)
+  assert.deepEqual(edited.issues,[])
+  const check=spawnSync('python3',['-I','-c',`
+import sys,io,zipfile
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+ body=z.read('word/document.xml').decode()
+ assert '请勿外传' not in body and '120' in body and '160' in body and '内部传阅' in body
+ assert 'gridSpan' in body and 'vMerge' in body and 'fldSimple' in body
+ head=z.read('word/header1.xml').decode()
+ assert '书展' in head and '<w:b/>' in head and '资料' not in head
+ assert '内部核阅' not in z.read('word/footer1.xml').decode()
+`],{input:edited.data})
+  assert.equal(check.status,0,check.stderr.toString())
+  opts.choices[issues[2].id]='改域'
+  await assert.rejects(reviewCopy(original,opts),/无法完成/)
+})
+
+test('文本检查只报告类别与位置，允许逐处保留，改动必须复查且不能沿用其他版本',async()=>{
+  const {reviewCopy}=await import('../../src/documents.mjs')
+  const demo=Buffer.from('演示@example.invalid\n内部资料\nexample@example.invalid')
+  const opts={format:'txt',scope:'demo',choices:{}}
+  const {issues}=await reviewCopy(demo,opts)
+  assert.ok(issues.some(i=>i.kind==='电子邮箱'))
+  assert.ok(!JSON.stringify(issues).includes('example.invalid'))
+  assert.match(issues.at(-1).where,/第 3 行/)
+  const {e,request}=await bundleSample('review-stale')
+  await assert.rejects(deliveryBundle(tempHome,e,{...request,choices:{[issues[0].id]:null}}),/范围已变化/)
+  const bytes=Buffer.from('模拟材料')
+  await writeFile(join(e.workspace,'示例.pdf'),bytes)
+  e.artifacts.push({seq:3,name:'示例.pdf',size:bytes.length,hash:createHash('sha256').update(bytes).digest('hex')})
+  const report=await deliveryBundle(tempHome,e,request)
+  assert.equal(report.issues[0].locked,true)
+  assert.match(report.issues[0].kind,/未自动检查/)
+  const choices={[report.issues[0].id]:null}
+  assert.ok(Buffer.isBuffer(await deliveryBundle(tempHome,e,{...request,choices})))
+})
+
+test('对外文件名和正文分开改，复查后不带原标识，已签收文件不动',async()=>{
+  const {e,request}=await bundleSample('review-name')
+  const data=Buffer.from('请勿外传\n演示')
+  const name='内部核阅.txt'
+  await writeFile(join(e.workspace,name),data)
+  e.artifacts.push({seq:3,name,size:data.length,hash:createHash('sha256').update(data).digest('hex')})
+  const {issues}=await deliveryBundle(tempHome,e,request)
+  assert.deepEqual(issues.map(i=>i.where),['文件名','第 1 行'])
+  const choices={[issues[0].id]:'公告',[issues[1].id]:''}
+  const files=unpackDelivery(await deliveryBundle(tempHome,e,{...request,choices}))
+  assert.ok(files.some(([n,s])=>n==='02-附件/公告.txt'&&s==='\n演示'))
+  assert.deepEqual(readFileSync(join(e.workspace,name)),data)
+  await assert.rejects(deliveryBundle(tempHome,e,{...request,choices:{...choices,[issues[0].id]:'a/b'}}),/文件名无效/)
 })

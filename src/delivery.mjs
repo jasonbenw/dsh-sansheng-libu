@@ -1,5 +1,5 @@
 import { crc32 } from 'node:zlib'
-import { documentJob, externalWord } from "./documents.mjs"
+import { documentJob, externalWord, reviewCopy } from "./documents.mjs"
 import { realpath, open, writeFile } from 'node:fs/promises'
 import { join, resolve, sep, basename } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -132,6 +132,11 @@ export async function deliveryBundle(root,e,request){
   const origin=originals.filter(f=>f.seq===signed.seq&&f.hash===(signed.originalHash||signed.hash))
   if(origin.length!==1||originals.some(f=>f.revision)||revisions.some(f=>!f.revision))
     throw Error('无法确认定稿来源，请核对原件')
+  const choices=request.choices??{}
+  const issues=[],used=new Set()
+  if(typeof choices!=='object'||Array.isArray(choices)||Object.keys(choices).length>200||
+     Object.entries(choices).some(([k,v])=>!(/^[a-f0-9]{64}$/.test(k))||v!==null&&(typeof v!=='string'||v.length>80)))
+    throw Error('请重新检查交付内容')
   const entries=[],lines=['交付清单 · 第 '+(index+1)+' 轮','仅「01-最终定稿」为签收版本。修订记录含历史稿，请勿作为定稿发送。','']
   const known=new Map()
   for(const [i,f] of files.entries()){
@@ -171,6 +176,26 @@ export async function deliveryBundle(root,e,request){
       }else if(/\.(docm?|dot[mx]?|rtf)$/i.test(out)){
         throw Error('无法清理此 Word 格式，请另存为 DOCX 并重新签收。')
       }
+      const scope=createHash('sha256').update(JSON.stringify([e.id,index,mode,final.hash,f.seq,f.hash,path])).digest('hex')
+      const format=out.toLowerCase().split('.').pop()
+      const file=f===signed?'签收定稿':'附件 · 第 '+f.seq+' 步'
+      if(out.includes('.')&&['docx','txt','md','csv','log'].includes(format)){
+        const stem=mode==='final'?'':out.slice(0,-format.length-1)
+        const result=await reviewCopy(copy,{scope,format,choices,stem})
+        if(result.stem!==stem){
+          const revised=(result.stem.trim()||(f===signed?'定稿':'附件'))+out.slice(stem.length)
+          if(/[\x00-\x1f\x7f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/.test(revised)||Buffer.byteLength(revised)>220||
+             /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(revised))throw Error('替换后的文件名无效，请换用简短名称。')
+          path=dir+revised
+          while(entries.some(item=>item.path.normalize().toLowerCase()===path.normalize().toLowerCase()))
+            path=dir+(++n)+'-'+revised
+        }
+        for(const id of result.used)used.add(id)
+        issues.push(...result.issues.map(item=>({...item,file})))
+        copy=result.data
+      }else if(choices[scope]===null)used.add(scope)
+      else issues.push({id:scope,file,where:'请先核对内部原件',kind:'未自动检查此格式',locked:true})
+      if(issues.length>200)throw Error('待核对项超过 200 处，请先整理原稿。')
       entries.push({path,data:copy})
       known.set(key,{original:revision?parent.original:f.hash})
       continue
@@ -180,6 +205,8 @@ export async function deliveryBundle(root,e,request){
     known.set(key,{path,original:revision?parent.original:f.hash})
     lines.push(path+' · 第 '+f.seq+' 步'+(revision?' · 修订 '+f.revision+'，源自 '+parent.path:' · 原件'))
   }
+  if(used.size!==Object.keys(choices).length)throw Error('版本或检查范围已变化，请关闭后重新检查。')
+  if(issues.length)return {issues}
   if(mode==='final'){
     if(entries.length!==1||!/\.docx$/i.test(signed.name))throw Error('仅支持下载已签收的 DOCX 副本。')
     return entries[0].data
