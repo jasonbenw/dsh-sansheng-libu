@@ -1727,3 +1727,43 @@ test('本机编排记录只存位置和选择，拦截损坏或缺行的记录',
   store.set('甲','{')
   assert.equal(readLayout('甲',[l]).error,true)
 })
+
+test('重复标题以正文区分跨页位置，同文或倒序时不猜页码',async()=>{
+  const {rebuiltPages}=await import('../../src/documents.mjs')
+  const a='书展说明\n第一批读者走进东侧展厅，沿长廊前往服务台。'
+  const b='书展说明\n第二批读者走进西侧展厅，沿庭院前往服务台。'
+  const source='【第 1 页】\n'+a+'\n【第 8 页】\n'+b
+  assert.deepEqual(rebuiltPages(source,a+'\f续页\f另一页\f'+b),{1:1,8:4})
+  assert.deepEqual(rebuiltPages(source,b+'\f'+a),{})
+  assert.deepEqual(rebuiltPages(source.replace(b,a),a+'\f'+a),{})
+  assert.deepEqual(rebuiltPages(source,a+'\f'+a+'\f'+b),{8:3})
+  assert.deepEqual(rebuiltPages('【第 1 页】\n书展说明\n短文','书展说明\n短文'),{})
+})
+
+test('低清增强只处理单幅整页，收边不改原始数据与边缘内容',async()=>{
+  const {scanDensity,softenSteps,trimScanSpace}=await import('../../src/documents.mjs')
+  const line='1 0 image 410 574 rgb 3 8 jpeg no 1 0 49 49 19K 3%'
+  assert.equal(scanDensity(line,1),574)
+  assert.equal(scanDensity(line,2),0)
+  assert.equal(scanDensity(line+'\n'+line,1),0)
+  assert.equal(scanDensity(line.replace('49 49','300 300'),1),0)
+  const pixels=Buffer.alloc(10000,250),sheet={pixels,w:100,h:100}
+  assert.equal(trimScanSpace(sheet),null)
+  for(let y=10;y<90;y+=5)pixels.fill(55,100*y+8,100*y+92)
+  const before=Buffer.from(pixels)
+  const out=softenSteps(sheet,40)
+  assert.ok(trimScanSpace(out).w<100)
+  assert.deepEqual(before,pixels)
+  pixels[0]=0
+  assert.equal(trimScanSpace(sheet),null)
+  assert.equal(softenSteps(sheet,0),null)
+})
+
+test('低清页脚不把复读乱码替换进中文正文，冲突编号分开核对',async()=>{
+  const {lowFooter}=await import('../../src/documents.mjs')
+  const rows=['阅读材料','内部编号 BOOK-01']
+  assert.equal(lowFooter(rows,'Ame BOOK-01'),1)
+  assert.equal(lowFooter(rows,'Ame BOOK-02'),-1)
+  assert.equal(lowFooter([...rows,rows[1]],'Ame BOOK-01'),-1)
+  assert.equal(lowFooter(['正文末段','附录'],'Ame BOOK-01'),-1)
+})

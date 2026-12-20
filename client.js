@@ -2210,6 +2210,9 @@ const SSLComponents = {
 .sh-jade .word-grid td input:focus{background:white;outline:2px solid #277660}
 .sh-jade .word-notes article,.sh-jade .word-review-note{background:#fffdf8;border:1px solid #d6dfd1;border-radius:12px;margin:10px 0;padding:12px}
 .sh-jade .word-notes blockquote{margin:8px 0;color:#355a51;background:#eef2e9;padding:8px 12px;border-left:3px solid #75a28b}
+.sh-jade .scan-proof{padding:12px 14px;background:#ffffff85;border:1px solid #ffffffc7;border-radius:16px}
+.sh-jade .scan-proof select{font:inherit;background:#fffefa;color:#175a67;border-radius:10px;border:1px solid #175a6733;padding:5px 8px;max-width:100%}
+.sh-jade .scan-proof .scan-link{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 8px;color:#175a67}
 .sh-jade .scan-proof>div,.sh-jade .scan-pictures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px 0}
 .sh-jade .scan-proof figure{margin:0;text-align:center;color:#36574b;font-size:13px}
 .sh-jade .scan-proof img,.sh-jade .scan-pictures img{display:block;width:100%;object-fit:contain;margin:6px 0;max-height:48dvh}
@@ -2265,7 +2268,7 @@ const SSLComponents = {
 .sh-jade .scan-studio .flow-sheet button{scroll-margin:14px 0}
 .sh-jade .scan-studio .flow-sheet{max-height:38dvh}
 .sh-jade .scan-studio .flow-sheet>div:last-child{position:relative}
-@media(max-width:600px){.sh-jade .scan-studio .scan-actions small{flex-basis:100%;font-size:11px}.sh-jade .scan-studio .scan-actions .sh-btn{font-size:12px;padding:6px;flex:1;white-space:nowrap}}
+@media(max-width:600px){.sh-jade .scan-studio .scan-actions small{flex-basis:100%;font-size:11px}.sh-jade .scan-studio .scan-actions .sh-btn{font-size:12px;padding:6px;flex:1;white-space:nowrap}.sh-jade .scan-studio .scan-actions button[title]{flex:1 1 42%}}
 .sh-jade .word-notes textarea{width:100%;padding:10px;font:inherit;resize:vertical;color:#153d35;background:white;border:1px solid #bccfc4;border-radius:8px}
 .sh-jade .word-review-note :is(ins,del){white-space:pre-wrap;display:block;padding:7px 10px;border-radius:6px;margin-top:6px}
 .sh-jade .word-review-note del{background:#fff0e8;color:#803e2d}
@@ -5403,7 +5406,7 @@ const SSLComponents = {
         }catch(err){report(err.message)}
         finally{wait(false)}
       }
-      const output=format=>h('button',{className:'sh-btn',disabled:busy||!draft.trim()||draft.length>100000||format==='docx'&&blocked||format==='pdf'&&notes.dirty,onClick:()=>save(format)},format==='pdf'?'导出 PDF':'导出 Word')
+      const output=format=>h('button',{className:'sh-btn',title:scanReady?(format==='docx'?'保留可编辑内容，换软件可能重新分页':'固定版式，适合跨软件核对'):undefined,disabled:busy||!draft.trim()||draft.length>100000||format==='docx'&&blocked||format==='pdf'&&notes.dirty,onClick:()=>save(format)},scanReady?(format==='pdf'?'导出 PDF · 固定版式':'导出 Word · 可编辑'):format==='pdf'?'导出 PDF':'导出 Word')
       return h('div',{className:'folio-editor'},
         dirty&&h('div',{className:'draft-state'},
           h('small',{role:'status'},local&&notes.local?'草稿已暂存 · 关闭标签页前请导出':'只能临时保留，请在刷新前导出'),
@@ -5425,10 +5428,10 @@ const SSLComponents = {
         visibleProof&&scanReady&&h('section',{className:'scan-proof'},
           scanSource.pages.length>1&&h('select',{'aria-label':'对照原页',value:sourceIndex,disabled:busy,onChange:e=>previewScan(Number(e.target.value))},
             scanSource.pages.map((page,i)=>h('option',{key:page,value:i},'第 '+page+' 页'))),
-          proof.rebuilt.pages!==scanSource.pages.length&&h('label',null,' 重建稿 ',
+          (proof.rebuilt.pages!==scanSource.pages.length||!proof.matched&&proof.rebuilt.pages>1)&&h('label',{className:'scan-link'},'重建稿 ',
             h('select',{'aria-label':'重建稿页码',value:proof.rebuilt.page,disabled:busy,onChange:e=>turnRebuilt(+e.target.value)},
               Array.from({length:proof.rebuilt.pages},(_,i)=>h('option',{key:i,value:i+1},'第 '+(i+1)+' 页'))),
-            h('small',null,proof.matched?' 原页从重建稿第 '+proof.matched+' 页开始，可独立翻看续页。':' 未能唯一定位，请核对重建稿页码。')),
+            h('small',null,proof.matched?' 原页从第 '+proof.matched+' 页开始':' 请手动核对页码')),
           h('div',null,[['原件',proof.original],['重建稿 · 未脱敏',proof.rebuilt]].map(([label,data])=>
             h('figure',{key:label},h('figcaption',null,label+' · '+data.page),h('img',{alt:label,src:'data:image/jpeg;base64,'+data.image}))))),
         section==='flow'&&active&&h(React.Fragment,null,
@@ -5452,7 +5455,7 @@ const SSLComponents = {
             l.foot.map((i,n)=>{
               const setLine=v=>{const copy=lines.slice();copy[i]=v;edit(copy.join('\n'));check({...checked,[i]:null})}
               return h('div',{key:i},
-                l.variants[i]&&lines[i]!==l.variants[i]&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>setLine(l.variants[i])},'采用复读值 · '+l.variants[i]),
+                l.weak?.includes(i)?h('small',null,'复读不清，请对照原页核对这行。'):l.variants[i]&&lines[i]!==l.variants[i]&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>setLine(l.variants[i])},'采用复读值 · '+l.variants[i]),
                 h('div',{style:{display:'flex',alignItems:'center',gap:4,marginTop:6}},
                 h('input',{className:'sh-input',style:{minWidth:0,flex:1},'aria-label':'第 '+l.page+' 页页脚 '+(n+1),disabled:busy,value:lines[i],onChange:e=>setLine(e.target.value)}),
                 lines[i]&&h('button',{className:'orbit-step',disabled:busy,'aria-pressed':checked[i]===lines[i],onClick:()=>check({...checked,[i]:checked[i]===lines[i]?null:lines[i]})},checked[i]===lines[i]?'已核':'核对'),
@@ -5550,7 +5553,7 @@ const SSLComponents = {
           const at=offset+(body[after]??(body.at(-1)??0)+1)
           const pics=pictures||(result.picture?[{...result.picture,at}]:[])
           const styles=result.lineStyles?.length===body.length?Object.fromEntries(body.map((id,i)=>[offset+id,result.lineStyles[i]])):{}
-          layout.push({page,foot,columns,pictures,heading,pics,styles,ids:!result.grid&&ids.length<=300?ids:[],variants:Object.fromEntries(Object.entries(result.variants||{}).map(([i,v])=>[offset+Number(i),v])),first:offset+first,at,picture:result.picture})
+          layout.push({page,foot,columns,pictures,heading,pics,styles,weak:(result.weak||[]).map(i=>offset+i),ids:!result.grid&&ids.length<=300?ids:[],variants:Object.fromEntries(Object.entries(result.variants||{}).map(([i,v])=>[offset+Number(i),v])),first:offset+first,at,picture:result.picture})
         }
         if(result?.grid)tables.push({...result.grid,page,start:start+(header?1:0)})
         if(result?.enhancement)result.enhancement.split(' · ').forEach(n=>notes.add(n))
