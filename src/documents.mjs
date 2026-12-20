@@ -68,6 +68,79 @@ export function tableText(text){
     .replace(/<(fcel|ecel|lcel|ucel|xcel)>/g,'\t').replace(/^\t/,'')).join('\n')
 }
 
+// 保留模型给出的横纵合并关系，空白格独立存在。遇到错列或非矩形合并只显示文本。
+export function scanGrid(text){
+  if(!/^<(fcel|ecel)>/.test(text))return null
+  const rows=text.replace(/<nl>$/,'').split('<nl>')
+  if(rows.length>250)return null
+  const grid=[],owners=[]
+  let width
+  for(const [r,line] of rows.entries()){
+    const tokens=[...line.matchAll(/<([felux]cel)>/g)]
+    width??=tokens.length
+    if(!width||width>64||width!==tokens.length||tokens[0].index!==0)return null
+    grid.push([]);owners.push([])
+    for(const [c,token] of tokens.entries()){
+      const kind=token[1][0],value=line.slice(token.index+token[0].length,tokens[c+1]?.index)
+      if(/[\r\n\t]/.test(value))return null
+      let cell
+      if(kind==='f'||kind==='e'){
+        cell={row:r,col:c,width:1,height:1}
+        grid[r].push(cell)
+      }else{
+        cell=kind==='l'?owners[r][c-1]:owners[r-1]?.[c]
+        if(!cell||value.trim()||kind==='x'&&cell!==owners[r][c-1])return null
+        cell.width=Math.max(cell.width,c-cell.col+1)
+        cell.height=Math.max(cell.height,r-cell.row+1)
+      }
+      owners[r].push(cell)
+    }
+  }
+  for(const cells of grid)for(const cell of cells)
+    for(let y=cell.row;y<cell.row+cell.height;y++)for(let x=cell.col;x<cell.col+cell.width;x++)
+      if(owners[y][x]!==cell)return null
+  return {rows:grid,width}
+}
+
+// 判断独立网格和页面下方孤立的小字行。标题、正文与表格混排时优先保留全文。
+export function pageFeatures({pixels,w,h}){
+  const rows=new Uint32Array(h),cols=new Uint32Array(w)
+  const first=Math.floor(h*.88)
+  let left=w,right=-1,top=h,bottom=-1
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    if(pixels[y*w+x]>=199)continue
+    rows[y]++;cols[x]++
+    if(y>=first){
+      left=Math.min(left,x);right=Math.max(right,x)
+      top=Math.min(top,y);bottom=y
+    }
+  }
+  const footer=right-left>=40&&bottom-top>=5&&bottom-top<=Math.min(44,h*.035)&&
+    top>=first+4&&!rows.slice(top-8,top).some(n=>n>2)?{left,right,top,bottom}:null
+  const bands=(values,threshold)=>values.reduce((num,n,i)=>num+Number(n>=threshold&&(!i||values[i-1]<threshold)),0)
+  const a=rows.findIndex(n=>n>w*.45),b=rows.findLastIndex(n=>n>w*.45)
+  const table=a>=0&&b-a>h*.15&&bands(rows,w*.45)>=3&&bands(cols,(b-a)*.65)>=3&&
+    !rows.slice(0,Math.max(0,a-4)).some(n=>n>5)&&!rows.slice(b+5,footer?.top??h).some(n=>n>5)
+  return {footer,table}
+}
+
+async function readFooter(dir,bytes,page,box){
+  const x=Math.max(0,box.left-12)*3,y=Math.max(0,box.top-12)*3
+  const args=['-f',String(page),'-l',String(page),'-singlefile','-gray','-scale-to','4800',
+    '-x',String(x),'-y',String(y),'-W',String((box.right-box.left+25)*3),'-H',String((box.bottom-box.top+25)*3),'-',join(dir,'footer')]
+  await run(raster,args,bytes,dir,15000)
+  const result=await run(probe,['stdin','stdout','--psm','7','-l','eng+chi_sim'],await readFile(join(dir,'footer.pgm')),dir,6000)
+  const line=result.toString().replace(/\s+/g,' ').trim()
+  return line.length<=400&&/[\p{L}\d]{2}/u.test(line)?line:''
+}
+
+export function footerResult(body,line){
+  const compact=s=>s.replace(/\s/g,'')
+  if(!line||compact(body).includes(compact(line)))return body
+  return body+'\n\n〔页脚候选，需核对〕\n'+line
+}
+
+
 // 纠偏只使用临时灰度图。置信不足、彩色照片或解码失败时保留原始输入。
 function scanPixels(raw){
   const pgm=/^P5\s+(\d+)\s+(\d+)\s+255\s/.exec(raw.subarray(0,64).toString('ascii'))
@@ -432,7 +505,10 @@ async function scanInput(dir,format,bytes,page,image,table){
   if(format==='pdf'){
     const args=['-f',String(page),'-l',String(page),'-singlefile','-scale-to','1600','-gray','-',join(dir,'scan')]
     await run(raster,args,bytes,dir)
-    return orientScan(await readFile(join(dir,'scan.pgm')),dir,table)
+    const raw=await readFile(join(dir,'scan.pgm'))
+    const features=pageFeatures(scanPixels(raw))
+    const scan=await orientScan(raw,dir,table||features.table)
+    return {...scan,...features}
   }
   if(process.platform==='darwin'&&existsSync('/usr/bin/sips')){
     const target=join(dir,'scan.bmp')
@@ -445,9 +521,11 @@ async function scanInput(dir,format,bytes,page,image,table){
 async function recognize(dir,bytes,format,page,table){
   const image=join(dir,'page.'+(format==='pdf'?'png':format))
   if(format!=='pdf')await writeFile(image,bytes)
-  let input=image,enhancement=''
+  let input=image,enhancement='',box=null
   try{
     const scan=await scanInput(dir,format,bytes,page,image,table)
+    if(scan?.table)table=true
+    if(scan?.footer&&!scan.flat&&!scan.turn)box=scan.footer
     if(!scan||scan.uncertain)enhancement='方向待核对'
     if(scan?.png){
       const target=join(dir,'normalized.png')
@@ -464,7 +542,12 @@ async function recognize(dir,bytes,format,page,table){
     '-c','4096','-n','1600','-p',table?'Table Recognition:':'OCR:'],null,dir,120000)
   const text=output.toString('utf8').trim()
   if(!text||text.length>10000)throw Error()
-  return {text:table?tableText(text):text,enhancement}
+  const grid=table?scanGrid(text):null
+  const body=table?tableText(text):text
+  let line=''
+  if(box&&probe)try{line=await readFooter(dir,bytes,page,box)}catch{ /* 保留正文，提示人工核对 */ }
+  const note=box?(line?'页脚需核对':'请检查小字页脚'):''
+  return {text:footerResult(body,line),grid,enhancement:[enhancement,table&&!grid?'表格结构待核对':'',note].filter(Boolean).join(' · ')}
 }
 
 // PDF 有文字层也可能缺字。对照中文位置和实际灰度像素，排除大面积空白。
@@ -602,14 +685,15 @@ export async function documentJob({action,format,text,bytes,comments=[],confirm,
     if(!info||!raster)throw Error('本机缺少 PDF 分页工具，请下载后核对')
     if(format==='docx'&&(!office||!python))throw Error('本机缺少 LibreOffice 或 Python，请下载后核对')
   }
+  const counting=action==='scan-count'&&format==='pdf'
   const ocr=action==='ocr'
-  if(!layout&&(!(ocr?['jpg','png','pdf']:['docx','pdf']).includes(format)||!['read','write','ocr','preview'].includes(action)))throw Error('文件格式不支持')
+  if(!layout&&!counting&&(!(ocr?['jpg','png','pdf']:['docx','pdf']).includes(format)||!['read','write','ocr','preview'].includes(action)))throw Error('文件格式不支持')
   if(ocr){
     if(confirm!==true||!Number.isSafeInteger(page)||page<1||page>5000||typeof table!=='boolean')throw Error('请确认本机识别和正确页码')
     if(!engine||!existsSync(model)||!existsSync(vision))throw Error('请检查本机 PaddleOCR-VL-1.8 主模型、视觉投影与 llama-mtmd-cli')
     if(format==='pdf'&&!raster)throw Error('缺少 pdftoppm，请改用单页图片')
   }
-  const reading=action==='read'||preview||layout
+  const reading=action==='read'||preview||layout||counting
   const patching=!reading&&!ocr&&format==='docx'&&bytes!==undefined
   if(!Array.isArray(comments)||comments.length>500||comments.length&&(!patching||JSON.stringify(comments).length>80000))throw Error('批注仅支持原格式 Word，请核对修改数量和长度')
   if(reading||ocr||patching){
@@ -618,7 +702,7 @@ export async function documentJob({action,format,text,bytes,comments=[],confirm,
     if(bytes.length<5||bytes.length>5_000_000||!matches(bytes,format))throw Error('请核对文件格式和大小')
   }
   if(!reading&&!ocr&&(typeof text!=='string'||!text.trim()||text.length>100000||/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/.test(text)))throw Error('请提供十万字以内的有效正文')
-  if(!preview&&reading&&format==='pdf'&&!pdf)throw Error('本机缺少 pdftotext，请改用文字摘录')
+  if(!counting&&!preview&&reading&&format==='pdf'&&!pdf)throw Error('本机缺少 pdftotext，请改用文字摘录')
   if(!preview&&!ocr&&!python&&(format==='docx'||!swift))throw Error('本机缺少 Python 3，请改用文字摘录')
   if(!reading&&!ocr&&format==='pdf'&&!office&&!swift)throw Error('本机缺少 LibreOffice，请先导出 Word')
   if(active)throw Error('有文档正在处理，请稍后重试')
@@ -626,6 +710,13 @@ export async function documentJob({action,format,text,bytes,comments=[],confirm,
   let dir
   try{
     dir=await mkdtemp(join(tmpdir(),'court-doc-'))
+    if(counting){
+      if(!info)throw Error()
+      const summary=(await run(info,['-'],bytes,dir,12000)).toString()
+      const pages=Number(/^Pages:\s+(\d+)/m.exec(summary)?.[1])
+      if(!Number.isSafeInteger(pages)||pages<1)throw Error()
+      return {pages}
+    }
     if(preview)return await previewPage(dir,bytes,format,page,locate===true)
     if(ocr)return await recognize(dir,bytes,format,page,table)
     if(layout)return JSON.parse((await run(python,['-I','-S',word,'layout'],bytes,dir)).toString('utf8'))
