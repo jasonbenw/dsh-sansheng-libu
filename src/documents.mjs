@@ -618,9 +618,13 @@ export function pageArt(rgb,w,h,grid){
     return {header:{fill,ink:style(head.start,head.end)}}
   }
   const drawings=inkBands(rows,w*.24,3).filter(b=>b.end-b.start>=h*.11&&b.end-b.start<h*.55)
-  if(!drawings.length||drawings.length>4)return {}
+  if(drawings.length>4)return {}
   const pictures=[]
   const textBands=bands.filter(b=>b.end-b.start>3&&!drawings.some(d=>b.start<=d.end&&b.end>=d.start))
+  const lineStyles=textBands.length<=300?textBands.map(b=>({
+    ink:style(b.start,b.end),size:Math.min(42,Math.max(18,Math.round(1720*(b.end-b.start+1)/h)))
+  })):undefined
+  if(!drawings.length)return {lineStyles}
   const title=textBands[0]
   let total=0,split=null
   for(const {start,end} of drawings){
@@ -658,12 +662,12 @@ export function pageArt(rgb,w,h,grid){
         size:title?Math.max(24,Math.min(50,Math.round(1500*(title.end-title.start+1)/h))):24})
     }
   }
-  if(pictures.length===1)return {picture:pictures[0]}
+  if(pictures.length===1)return {picture:pictures[0],lineStyles}
   // 对称双栏才推断阅读顺序。栏间有文字、行数不符时保留原始文字顺序。
   let columns
   if(split>w*.35&&split<w*.65){
     const groups=[[],[]]
-    let headings=0
+    let headings=0,tail=0
     for(const b of textBands){
       const pair=[]
       for(let side=0;side<2;side++){
@@ -682,14 +686,15 @@ export function pageArt(rgb,w,h,grid){
         pair.push({ink:common.sort(([a],[b])=>light(a)-light(b))[0][0],
           size:Math.min(36,Math.max(18,Math.round(1720*(b.end-b.start+1)/h)))})
       }
-      if(pair.length===2)groups[Number(b.start>drawings[0].end)].push(pair)
+      if(pair.length===2&&!tail)groups[Number(b.start>drawings[0].end)].push(pair)
       else if(!groups[0].length&&b.end<drawings[0].start)headings++
+      else if(b.start>drawings[0].end&&groups[1].length)tail++
       else return {pictures}
     }
     if(headings<=2&&groups.every(g=>g.length&&g.length<=20)){
       const top=Math.min(...pictures.map(p=>p.y))
       const below=textBands.find(b=>b.start>drawings[0].end)
-      columns={headings,groups,spacing:pictures.map(p=>({
+      columns={headings,groups,tail,split:Math.round(split*100/w),spacing:pictures.map(p=>({
         before:Math.round(460+16838*(p.y-top)),
         after:Math.round(16838*(below.start/h-p.y-p.height/h))
       }))}
@@ -774,7 +779,7 @@ async function recognize(dir,bytes,format,page,table,review=false){
   }
   const marker=lines.indexOf('〔页脚候选，需核对〕')
   if(marker>=0)for(let i=marker+1;i<lines.length;i++)if(lines[i]&&!footerLines.includes(i))footerLines.push(i)
-  return {text:content,grid,variants,picture:art.picture,pictures:art.pictures,columns:art.columns,footerLines:footerLines.sort((a,b)=>a-b),enhancement:[enhancement,table&&!grid?'表格结构待核对':'',note].filter(Boolean).join(' · ')}
+  return {text:content,grid,variants,lineStyles:art.lineStyles,picture:art.picture,pictures:art.pictures,columns:art.columns,footerLines:footerLines.sort((a,b)=>a-b),enhancement:[enhancement,table&&!grid?'表格结构待核对':'',note].filter(Boolean).join(' · ')}
 }
 
 // PDF 有文字层也可能缺字。对照中文位置和实际灰度像素，排除大面积空白。

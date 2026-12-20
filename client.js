@@ -2215,6 +2215,57 @@ const SSLComponents = {
 .sh-jade .scan-proof img,.sh-jade .scan-pictures img{display:block;width:100%;object-fit:contain;margin:6px 0;max-height:48dvh}
 .sh-jade .scan-pictures img{height:120px}
 @media(max-width:600px){.sh-jade .scan-proof>div{grid-template-columns:100%;max-height:55dvh;overflow:auto;scroll-snap-type:y proximity}.sh-jade .scan-proof figure{scroll-snap-align:start}}
+.sh-jade .scan-studio .sh-side[open]{width:min(1040px,97vw);margin:auto;height:95dvh;inset:0;border-radius:22px;background:linear-gradient(150deg,#eae3de,#f7f5ef 48%,#dce9e6);color:#175a67;box-shadow:0 28px 110px #0a233e66}
+.sh-jade .scan-studio .sh-side::backdrop{background:#10253387;backdrop-filter:blur(7px)}
+.sh-jade .scan-studio .sh-side-inner{gap:10px;padding:0 24px 26px}
+.sh-jade .scan-studio .sh-side-inner>header{background:#eeeae4ee;backdrop-filter:blur(16px);padding:10px 0;border:0}
+.sh-jade .scan-studio .sh-side-inner>header h2{font:500 19px var(--qc-serif);letter-spacing:.17em;color:#175a67}
+.sh-jade .scan-banner{position:relative;isolation:isolate;overflow:hidden;border-radius:16px;background:#123d47;min-height:126px;display:flex;align-items:center}
+.sh-jade .scan-banner img,.sh-jade .scan-banner:after{position:absolute;inset:0;height:100%;width:100%;object-fit:cover;object-position:65% 49%;z-index:-2}
+.sh-jade .scan-banner:after{content:"";background:linear-gradient(98deg,#092f39f7,#0d3845bb 40%,#18344815);z-index:-1}
+.sh-jade .scan-banner>div{padding:20px 28px;min-width:0}
+.sh-jade .scan-banner strong{display:block;font:500 clamp(21px,3vw,32px)/1.32 var(--qc-serif);margin:7px 0;color:#fffdf4;overflow-wrap:anywhere}
+.sh-jade .scan-studio .scan-banner small{color:#eef8f4;font:12px/1.45 system-ui}
+.sh-jade .scan-studio .word-tabs{position:sticky;top:56px;z-index:3;box-shadow:0 7px 22px #173f4012,inset 0 1px 1px white;border:1px solid #ffffffac;background:#f7faf5d9;backdrop-filter:blur(18px);border-radius:24px;gap:2px;margin:0 0 12px}
+.sh-jade .scan-studio .word-tabs button{border-radius:22px;color:#175a67;white-space:nowrap;padding:4px 8px}
+.sh-jade .scan-studio .word-tabs button[aria-pressed=true]{color:white;background:#175a67}
+.sh-jade .flow-desk{min-width:0;border:0;margin:0;padding:0;color:#175a67}
+.sh-jade .flow-bar,.sh-jade .flow-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0}
+.sh-jade .flow-desk :is(button,select){font:inherit;color:inherit;border:1px solid #175a6730;cursor:pointer;border-radius:10px;background:#ffffffb3;padding:7px 12px}
+.sh-jade .flow-desk button:disabled{opacity:.45;cursor:default}
+.sh-jade .flow-desk label{display:flex;align-items:center;gap:6px}
+.sh-jade .flow-desk input{accent-color:#175a67}
+.sh-jade .flow-desk input[type=range]{width:104px}
+.sh-jade .flow-sheet{display:grid;gap:12px;background:#fffefa;padding:20px;margin:6px 0;border-radius:12px;box-shadow:0 6px 26px #173f4010;max-height:46dvh;overflow:auto}
+.sh-jade .flow-sheet>div{min-width:0;display:flex;flex-direction:column;gap:3px}
+.sh-jade .flow-sheet small{color:#54777b;letter-spacing:.12em;padding:0 6px 4px}
+.sh-jade .flow-sheet button{background:transparent;border-color:transparent;text-align:left;overflow-wrap:anywhere;line-height:1.4;white-space:normal;padding:4px 6px}
+.sh-jade .flow-sheet button:is(:hover,[aria-pressed=true]){border-color:#44878d;background:#e2f1ef}
+.sh-jade .flow-sheet img{display:block;max-width:100%;max-height:90px;border-radius:4px}
+.sh-jade .scan-studio .scan-proof img{background:white;box-shadow:0 8px 24px #153f4014;max-height:61dvh}
+@media(prefers-reduced-motion:no-preference){
+.sh-jade .scan-studio .scan-banner img{animation:folio-dive 1.1s ease-out}
+.sh-jade .flow-sheet,.sh-jade .scan-proof{animation:folio-lift .28s ease-out}
+@keyframes folio-dive{from{transform:scale(1.14) translateY(3%)}}
+@keyframes folio-lift{from{opacity:.5;transform:translateY(7px)}}}
+@media(max-width:630px){
+.sh-jade .scan-studio .sh-side[open]{width:100%;height:100dvh;border-radius:0}
+.sh-jade .scan-studio .sh-side-inner{padding:0 12px 24px}
+.sh-jade .scan-studio .word-tabs button{padding:5px;font-size:13px}
+.sh-jade .flow-sheet{gap:6px;padding:10px;font-size:13px}
+.sh-jade .scan-banner>div{padding:16px}
+.sh-jade .flow-desk input[type=range]{width:65px}
+.sh-jade .flow-desk :is(button,select){padding:6px;font-size:13px}
+.sh-jade .flow-tools,.sh-jade .flow-bar{gap:5px}}
+.sh-jade .scan-studio .folio-editor>.scan-actions{position:sticky;bottom:6px;z-index:2;background:#f9f9f4ef;backdrop-filter:blur(16px);border:1px solid #fff;border-radius:16px;box-shadow:0 4px 18px #153d3717;padding:8px;display:flex;gap:7px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.sh-jade .scan-studio .scan-actions small{margin-right:auto;color:#265860}
+.sh-jade .scan-studio .scan-actions .sh-btn{margin:0;font-size:13px;border-radius:10px}
+.sh-jade .scan-studio .scan-actions .sh-btn:last-child{background:#175a67;color:white}
+.sh-jade .scan-studio .flow-sheet button:hover:not([aria-pressed=true]){background:#f6f4ee;border-color:transparent}
+.sh-jade .scan-studio .flow-sheet button{scroll-margin:14px 0}
+.sh-jade .scan-studio .flow-sheet{max-height:38dvh}
+.sh-jade .scan-studio .flow-sheet>div:last-child{position:relative}
+@media(max-width:600px){.sh-jade .scan-studio .scan-actions small{flex-basis:100%;font-size:11px}.sh-jade .scan-studio .scan-actions .sh-btn{font-size:12px;padding:6px;flex:1;white-space:nowrap}}
 .sh-jade .word-notes textarea{width:100%;padding:10px;font:inherit;resize:vertical;color:#153d35;background:white;border:1px solid #bccfc4;border-radius:8px}
 .sh-jade .word-review-note :is(ins,del){white-space:pre-wrap;display:block;padding:7px 10px;border-radius:6px;margin-top:6px}
 .sh-jade .word-review-note del{background:#fff0e8;color:#803e2d}
@@ -5009,6 +5060,97 @@ const SSLComponents = {
       }catch{}
       return null
     }
+    function initialFlow(l){
+      const {ids,pics,columns}=l
+      const lanes=columns?[[],[],[]]:[[],[]],styles={...l.styles}
+      if(columns){
+        let offset=0
+        columns.groups.forEach((group,k)=>{
+          for(let side=0;side<2;side++){
+            if(k)lanes[side].push('p'+side)
+            group.forEach((pair,i)=>{
+              const id=ids[offset+side*group.length+i]
+              lanes[side].push(id);styles[id]=pair[side]
+            })
+          }
+          offset+=group.length*2
+        })
+        lanes[2]=ids.slice(offset)
+      }else{
+        lanes[0]=ids.slice()
+        pics.forEach((pic,i)=>{
+          const j=lanes[0].findIndex(id=>typeof id==='number'&&id>=pic.at)
+          lanes[0].splice(j<0?lanes[0].length:j,0,'p'+i)
+        })
+      }
+      const width=columns?.split||50
+      return {ids,lanes,styles,widths:columns?[width,100-width]:[100],wrap:{},font:'sans'}
+    }
+
+    function scanPayload(l,flow,images,single){
+      const enabled=i=>images[l.picture?l.page:l.page+'-'+i]
+      const {pics,ids,styles,...page}=l
+      if(!flow)return {...page,styles,columns:single[l.page]?null:l.columns,
+        pictures:l.pictures?.filter(pic=>enabled(pic.side)),picture:images[l.page]?l.picture:undefined}
+      const pictures=pics.flatMap((pic,i)=>enabled(i)?[{...pic,ref:'p'+i,wrap:flow.wrap['p'+i]||'inline'}]:[])
+      const lanes=flow.lanes.map(list=>list.filter(ref=>typeof ref==='number'||pictures.some(pic=>pic.ref===ref)))
+      return {page:l.page,first:l.first,heading:l.heading,foot:l.foot,pictures,flow:{...flow,lanes}}
+    }
+
+    function FlowDesk({item,lines,flow,change,images,include,disabled}){
+      const [picked,pick]=React.useState(null)
+      const value=flow||initialFlow(item)
+      const {lanes,widths,wrap}=value
+      const ref=lanes.flat().includes(picked)?picked:lanes.flat()[0]
+      const col=lanes.findIndex(a=>a.includes(ref)),pos=lanes[col]?.indexOf(ref)
+      const photo=typeof ref==='string',index=photo?Number(ref.slice(1)):null
+      const key=i=>item.picture?item.page:item.page+'-'+i
+      const update=patch=>change({...value,...patch})
+      const board=React.useRef(null)
+      const focusAfterMove=React.useRef(false)
+      React.useLayoutEffect(()=>{
+        if(!focusAfterMove.current)return
+        focusAfterMove.current=false
+        const node=board.current?.querySelector('[aria-pressed=true]')
+        node?.scrollIntoView?.({block:'nearest',inline:'nearest'})
+      },[flow])
+      const move=(to,at)=>{
+        focusAfterMove.current=true
+        const next=lanes.map(a=>a.filter(x=>x!==ref))
+        next[to].splice(at,0,ref);update({lanes:next})
+      }
+      const count=n=>{
+        focusAfterMove.current=true
+        const body=lanes.slice(0,-1).flat()
+        const next=Array.from({length:n},(_,i)=>body.slice(Math.ceil(body.length*i/n),Math.ceil(body.length*(i+1)/n)))
+        update({widths:[[100],[50,50],[34,33,33]][n-1],lanes:[...next,lanes.at(-1)]})
+      }
+      const laneName=i=>i===widths.length?'栏后通排':'第 '+(i+1)+' 栏'
+      const chip=(label,fn,off=false)=>h('button',{type:'button',onClick:fn,disabled:off},label)
+      const option=(v,label)=>h('option',{key:v,value:v},label)
+      return h('fieldset',{className:'flow-desk',disabled},
+        h('div',{className:'flow-bar'},
+          h('select',{'aria-label':'栏数',value:widths.length,onChange:e=>count(+e.target.value)},['单栏','双栏','三栏'].map((s,i)=>option(i+1,s))),
+          widths.slice(0,-1).map((w,i)=>h('label',{key:i},w+'%',h('input',{type:'range','aria-label':laneName(i)+'宽度',min:20,max:w+widths[i+1]-20,value:w,onChange:e=>{
+            const a=widths.slice();a[i]=+e.target.value;a[i+1]+=w-a[i];update({widths:a})
+          }}))),
+          h('select',{'aria-label':'正文字体',value:value.font,onChange:e=>update({font:e.target.value})},option('sans','黑体风格'),option('serif','宋体风格')),
+          chip('还原版式',()=>{change(null);pick(null)},!flow)),
+        h('div',{className:'flow-sheet',ref:board,style:{gridTemplateColumns:widths.map(w=>'minmax(95px,'+w+'fr)').join(' ')}},
+          lanes.map((list,i)=>h('div',{key:i,style:i===widths.length?{gridColumn:'1/-1'}:{}},
+            h('small',null,laneName(i)),list.map(id=>{
+              const img=typeof id==='string',n=img?Number(id.slice(1)):null
+              return h('button',{type:'button',key:id,'aria-pressed':ref===id,onClick:()=>pick(id),
+                style:{color:'#'+(value.styles[id]?.ink||'19474b'),fontSize:value.styles[id]?.size>32?'1.16em':undefined,fontFamily:value.font==='serif'?'var(--qc-serif)':'inherit'}},
+                img?h(React.Fragment,null,h('img',{src:'data:image/png;base64,'+item.pics[n].png,alt:''}),'图 '+(n+1)+(images[key(n)]?'':' · 未选入')):lines[id]||'空行')
+            })))),
+        h('div',{className:'flow-tools'},h('select',{'aria-label':'移至栏位',value:col,onChange:e=>move(+e.target.value,lanes[+e.target.value].length)},lanes.map((_,i)=>option(i,laneName(i)))),
+          chip('前移',()=>move(col,pos-1),pos===0),chip('后移',()=>move(col,pos+1),pos===lanes[col]?.length-1),
+          photo&&h('label',null,h('input',{type:'checkbox',checked:!!images[key(index)],onChange:e=>include({...images,[key(index)]:e.target.checked})}),' 选入图 '+(index+1)),
+          photo&&h('select',{'aria-label':'图文环绕',value:wrap[ref]||'inline',onChange:e=>update({wrap:{...wrap,[ref]:e.target.value}})},option('inline','独占一行'),option('left','图左文右'),option('right','图右文左'))),
+        h('small',null,photo?'环绕需紧接正文，图后没有文字时将独占一行。':'选中段落或插图调整顺序。实际排版请看原件对照。'))
+    }
+
     function Editor({text,base,useDraft,manuscript,jump,submit,word,pdf,saveText,saving,scanTables,scanLayout,scanSource}){
       const [formatting,keep]=React.useState(true)
       const [review,track]=React.useState(null)
@@ -5036,13 +5178,17 @@ const SSLComponents = {
       const part=selection?.expected===draft?selection:null
       const [checked,check]=React.useState({})
       const [images,include]=React.useState({})
+      const [flows,setFlows]=React.useState({})
+      const editable=scanLayout?.filter(l=>l.ids?.length)||[]
+      const [chosen,choosePage]=React.useState(0)
+      const active=editable[chosen]||editable[0]
       const [proof,setProof]=React.useState(null)
       const [sourceIndex,setIndex]=React.useState(0)
       const [single,setSingle]=React.useState({})
       const lines=draft.split('\n')
       const pending=scanLayout?.reduce((n,l)=>n+l.foot.filter(i=>lines[i]&&checked[i]!==lines[i]).length,0)
       const scanReady=(scanTables?.length>0||scanLayout?.length>0)&&gridAligned(scanTables||[],draft,text)
-      const section=scanReady&&!part&&['scan','art'].includes(tab)?tab:structured&&formatting&&!part&&aligned?tab:'body'
+      const section=scanReady&&!part&&['scan','art','flow'].includes(tab)?tab:structured&&formatting&&!part&&aligned?tab:'body'
       const find=usePassage(draft)
       const field=React.useRef(null)
       const selectPart=hit=>{
@@ -5077,8 +5223,7 @@ const SSLComponents = {
         finally{wait(false)}
       }
       const prepare=format=>queueDocument(()=>api('/libu/document',{action:'write',format,text:draft,
-        ...(scanReady?{scanTables:tableGroups(scanTables||[],text).flatMap(g=>g.items.map((t,i)=>({...t,continuation:!!(i&&g.inferred&&t.rows[0].length===t.width)}))),scanLayout:scanLayout?.length?scanLayout.map(l=>({...l,columns:single[l.page]?null:l.columns,
-            pictures:l.pictures?.filter(pic=>images[l.page+'-'+pic.side]),picture:images[l.page]?l.picture:undefined})):undefined}:{}),
+        ...(scanReady?{scanTables:tableGroups(scanTables||[],text).flatMap(g=>g.items.map((t,i)=>({...t,continuation:!!(i&&g.inferred&&t.rows[0].length===t.width)}))),scanLayout:scanLayout?.length?scanLayout.map(l=>scanPayload(l,flows[l.page],images,single)):undefined}:{}),
         ...(format==='docx'&&word&&formatting?{bytes:wordBytes(word),comments:changes}:{})}))
       const previewScan=async(index)=>{
         if(busy)return
@@ -5090,12 +5235,14 @@ const SSLComponents = {
           const out=await prepare('pdf')
           const rebuilt=await render(out.bytes,index+1)
           setIndex(index)
-          setProof({original,rebuilt,draft,images,single})
+          const selected=editable.findIndex(item=>item.page===scanSource.pages[index])
+          if(selected>=0)choosePage(selected)
+          setProof({original,rebuilt,draft,images,single,flows})
           report('')
         }catch(err){report('对照未完成，请核对分页或下载查看。'+err.message)}
         finally{wait(false)}
       }
-      const visibleProof=proof&&proof.draft===draft&&proof.images===images&&proof.single===single
+      const visibleProof=proof&&proof.draft===draft&&proof.images===images&&proof.single===single&&proof.flows===flows
       const save=async format=>{
         if(busy)return
         wait(true);report('')
@@ -5125,9 +5272,10 @@ const SSLComponents = {
         (scanTables?.length>0||scanLayout?.length>0)&&!part&&h('div',{className:'word-tabs'},
           h('button',{'aria-pressed':section==='body',onClick:()=>selectTab('body')},'正文'),
           scanTables?.length>0&&h('button',{'aria-pressed':section==='scan',onClick:()=>selectTab('scan'),disabled:!scanReady},'表格'),
-          scanLayout?.length>0&&h('button',{'aria-pressed':section==='art',disabled:!scanReady,onClick:()=>selectTab('art')},
+          editable.length>0&&h('button',{'aria-pressed':section==='flow',disabled:!scanReady,onClick:()=>selectTab('flow')},'编排'),
+          scanLayout?.some(l=>l.foot.length||l.pics?.length)&&h('button',{'aria-pressed':section==='art',disabled:!scanReady,onClick:()=>selectTab('art')},
             (scanLayout.some(l=>l.picture||l.pictures?.length)?'图文与页脚':'页脚')+(pending?' '+pending:'')),
-          scanReady&&scanSource&&h('button',{disabled:busy,'aria-pressed':!!visibleProof,onClick:()=>visibleProof?setProof(null):previewScan(sourceIndex)},visibleProof?'收起对照':'原件对照'),
+          scanReady&&scanSource&&h('button',{disabled:busy,'aria-pressed':!!visibleProof,onClick:()=>visibleProof?setProof(null):previewScan(section==='flow'&&active?scanSource.pages.indexOf(active.page):sourceIndex)},visibleProof?'收起对照':'原件对照'),
           !scanReady&&h('small',null,'行列已改变，将按文字导出。')),
         visibleProof&&scanReady&&h('section',{className:'scan-proof'},
           scanSource.pages.length>1&&h('select',{'aria-label':'对照原页',value:sourceIndex,disabled:busy,onChange:e=>previewScan(Number(e.target.value))},
@@ -5135,11 +5283,16 @@ const SSLComponents = {
           proof.rebuilt.pages!==scanSource.pages.length&&h('small',null,'重建后页数有变化，按顺序展示，请核对分页。'),
           h('div',null,[['原件',proof.original],['重建稿 · 未脱敏',proof.rebuilt]].map(([label,data])=>
             h('figure',{key:label},h('figcaption',null,label+' · '+data.page),h('img',{alt:label,src:'data:image/jpeg;base64,'+data.image}))))),
+        section==='flow'&&active&&h(React.Fragment,null,
+          editable.length>1&&h('select',{'aria-label':'编排原页',value:chosen,disabled:busy,onChange:e=>{choosePage(+e.target.value);setProof(null)}},
+            editable.map((l,i)=>h('option',{key:l.page,value:i},'第 '+l.page+' 页'))),
+          h(FlowDesk,{key:active.page,item:single[active.page]?{...active,columns:null}:active,lines,images,include,disabled:busy,flow:flows[active.page],
+            change:f=>setFlows({...flows,[active.page]:f})})),
         section==='art'&&h('div',{className:'word-notes'},
           h('small',null,'未移除的页脚随正文导出。插图须勾选，可能含敏感内容。'),
-          h('div',null,scanLayout.map(l=>h('article',{key:l.page},
+          h('div',null,scanLayout.filter(l=>l.foot.length||l.pics?.length).map(l=>h('article',{key:l.page},
             h('strong',null,'第 '+l.page+' 页'),
-            l.columns&&h('label',{style:{marginLeft:12}},h('input',{type:'checkbox',checked:!single[l.page],disabled:busy,onChange:e=>setSingle({...single,[l.page]:!e.target.checked})}),' 双栏排版 · 请核对栏序'),
+            l.columns&&!flows[l.page]&&h('label',{style:{marginLeft:12}},h('input',{type:'checkbox',checked:!single[l.page],disabled:busy,onChange:e=>setSingle({...single,[l.page]:!e.target.checked})}),' 双栏排版 · 请核对栏序'),
             l.pictures&&h('div',{className:'scan-pictures'},l.pictures.map(pic=>{
               const key=l.page+'-'+pic.side
               return h('label',{key},h('img',{alt:'插图 '+(pic.side+1),src:'data:image/png;base64,'+pic.png}),
@@ -5174,7 +5327,7 @@ const SSLComponents = {
         h('details',null,h('summary',null,'载入另一份文档对比'),
           h('input',{type:'file',accept:'.docx,.pdf','aria-label':'选择修订文档',disabled:busy,onChange:e=>{compare(e.target.files[0]);e.target.value=''}})),
         h('textarea',{ref:field,className:'sh-input','aria-label':part?'修订段落':'修订正文',rows:part?4:8,value,disabled:busy||saving,onChange:e=>edit(e.target.value)})),
-        h(Difference,{scope:manuscript.key,tables:aligned&&formatting?structure?.tables:null,before:base||text,after:decision?.after??draft,choices:decision?.choices,busy,
+        (!scanReady||dirty)&&h(Difference,{scope:manuscript.key,tables:aligned&&formatting?structure?.tables:null,before:base||text,after:decision?.after??draft,choices:decision?.choices,busy,
           proofs:{删:(!base||base===text)&&(word||pdf)&&(()=>proofFile({word,pdf})),
             增:!blocked&&draft.trim()&&draft.length<=100000&&(async()=>({format:'docx',bytes:(await prepare('docx')).bytes}))},
           decide:base&&base!==text?null:result=>{
@@ -5183,8 +5336,9 @@ const SSLComponents = {
         draft.length>100000&&h('small',null,'正文超过十万字，请缩短后导出。'),
         word&&h('label',{className:'revision-nav'},h('input',{type:'checkbox',checked:formatting,disabled:busy||notes.dirty,onChange:e=>{keep(e.target.checked);report('')}}),'保留 Word 原格式'),
         word&&formatting?h('small',null,notes.dirty?'批注修改仅随原格式 Word 保存，不纳入纯文字稿或模型追问。':structured?'保留表格、批注与页眉页脚。PDF 另行排版。':'支持段内改字和普通正文段落增删。保留图片、页眉页脚和文档属性，PDF 另行排版。'):
-        h('small',null,scanReady?(scanLayout?.some(l=>l.picture||l.pictures?.length)?'插图请在「图文与页脚」勾选。导出未经脱敏。':'按识别结构导出，请核对版式。'):submit?'候选稿另存完整正文，办公文档转为 Word，不保留图片、表格样式和签章。':'导出完整正文，重新排版，不保留图片、表格样式和签章。'),
-        h('div',{className:'sh-actions'},
+        !scanReady&&h('small',null,submit?'候选稿另存完整正文，办公文档转为 Word，不保留图片、表格样式和签章。':'导出完整正文，重新排版，不保留图片、表格样式和签章。'),
+        h('div',{className:scanReady?'sh-actions scan-actions':'sh-actions'},
+          scanReady&&h('small',null,'已选 '+Object.values(images).filter(Boolean).length+' 幅图 · 未脱敏'),
           saveText&&bodyDirty&&!notes.dirty&&h('button',{className:'sh-btn primary',disabled:busy||saving||draft.trim().length<2||draft.length>100000,
             title:'另存为工作包中的纯文字交付记录，不覆盖原文件',onClick:async()=>{
               wait(true)
@@ -5231,20 +5385,23 @@ const SSLComponents = {
         const header=pages.length>1?'【第 '+page+' 页】\n':''
         const part=header+(result?.text||'〔此页未识别〕')
         const offset=start+(header?1:0)
-        if(result?.picture||result?.pictures?.length||result?.footerLines?.length){
+        if(result?.picture||result?.pictures?.length||result?.footerLines?.length||result?.text?.trim().includes('\n')&&!result.grid&&file.name.toLowerCase().endsWith('.pdf')){
           const rows=result.text.split('\n')
           const foot=(result.footerLines||[]).map(i=>offset+i)
           const body=rows.map((v,i)=>v.trim()&&v!=='〔页脚候选，需核对〕'&&!foot.includes(i+offset)?i:-1).filter(i=>i>=0)
           const first=body[0]??0
           const after=result.picture?.before||0
           const spec=result.columns
-          const ids=spec?body.slice(spec.headings).map(i=>offset+i):[]
-          const columns=spec&&ids.length===spec.groups.reduce((n,g)=>n+2*g.length,0)?{ids,groups:spec.groups,spacing:spec.spacing}:null
+          const ids=body.slice(spec?.headings??(result.picture?.before?1:0)).map(i=>offset+i)
+          const columns=spec&&ids.length-(spec.tail||0)===spec.groups.reduce((n,g)=>n+2*g.length,0)?{ids:ids.slice(0,ids.length-(spec.tail||0)),groups:spec.groups,spacing:spec.spacing,split:spec.split}:null
           const pictures=result.pictures?.map((pic,side)=>({...pic,side,
             at:offset+(body[columns?spec.headings+2*spec.groups[0].length:pic.before]??(body.at(-1)??0)+1)}))
           const title=result.picture||pictures?.[0]
           const heading=title?.before&&(!spec||spec.headings)?{size:title.size,ink:title.ink}:null
-          layout.push({page,foot,columns,pictures,heading,variants:Object.fromEntries(Object.entries(result.variants||{}).map(([i,v])=>[offset+Number(i),v])),first:offset+first,at:offset+(body[after]??(body.at(-1)??0)+1),picture:result.picture})
+          const at=offset+(body[after]??(body.at(-1)??0)+1)
+          const pics=pictures||(result.picture?[{...result.picture,at}]:[])
+          const styles=result.lineStyles?.length===body.length?Object.fromEntries(body.map((id,i)=>[offset+id,result.lineStyles[i]])):{}
+          layout.push({page,foot,columns,pictures,heading,pics,styles,ids:!result.grid&&ids.length<=300?ids:[],variants:Object.fromEntries(Object.entries(result.variants||{}).map(([i,v])=>[offset+Number(i),v])),first:offset+first,at,picture:result.picture})
         }
         if(result?.grid)tables.push({...result.grid,page,start:start+(header?1:0)})
         if(result?.enhancement)result.enhancement.split(' · ').forEach(n=>notes.add(n))
@@ -5335,11 +5492,13 @@ const SSLComponents = {
         }catch(error){report(/\.pdf$/i.test(file.name)?'':error.message)}
         finally{wait(false)}
       }
-      return h(SidePanel,{className:'sh-documents',title:'打开 Word、PDF 或扫描件'},
-        h('small',null,'本机处理，文件不超过 5 MB。'),
-        doc?h(React.Fragment,null,h('p',null,doc.label),
+      return h(SidePanel,{className:'sh-documents'+(doc?.ocr?' scan-studio':''),trigger:'打开 Word、PDF 或扫描件',title:doc?.ocr?'图文核阅':'打开 Word、PDF 或扫描件'},
+        !doc&&h('small',null,'本机处理，文件不超过 5 MB。'),
+        doc?h(React.Fragment,null,doc.ocr?h('div',{className:'scan-banner'},
+          h('img',{src:API+'/libu/palace.webp',alt:''}),h('div',null,h('small',null,'奏 折 阁   /   本 机 识 别'),h('strong',null,doc.label),
+          h('small',null,(doc.enhancement||'机器识别结果')+' · 请核对专名与数字'))):h('p',null,doc.label),
           doc.pdf&&file&&h('button',{className:'orbit-step',onClick:()=>{set(null);report('')}},'识别扫描页'),
-          doc.ocr&&h('small',null,(doc.enhancement||'机器识别结果')+' · 请核对数字、专名及表格列。'),
+
           h(DocumentEditor,{doc}),
           h(ContinueWork,{label:doc.label,text:doc.text,manual:false}),
           h('button',{className:'sh-btn',onClick:()=>{set(null);pick(null);report('')}},'关闭文档')):
