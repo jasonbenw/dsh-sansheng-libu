@@ -2454,7 +2454,7 @@ const SSLComponents = {
 
 [data-sansheng].sh-jade[data-page]{min-height:0;background:#efe6d0}
 .sh-jade .ink-scroll{position:sticky;top:0;height:100dvh;margin-bottom:-100dvh;overflow:hidden;pointer-events:none;isolation:isolate;z-index:-2;background:linear-gradient(#eedcc0,#fdf6dd 60%,#80a7a0)}
-.sh-jade .ink-scroll canvas{position:absolute;inset:0;width:100%;height:100%}
+.sh-jade .ink-scroll>canvas:first-child{position:absolute;inset:0;width:100%;height:100%}
 .sh-jade .ink-haze,.sh-jade .ink-lake{position:absolute;inset:0 -30%;background:radial-gradient(ellipse 32% 8% at 26% 42%,#fff5dbcc,transparent),radial-gradient(ellipse 24% 7% at 71% 31%,#fff9e5ab,transparent)}
 .sh-jade .ink-haze.near{top:31%;opacity:.9;scale:-1 1}
 .sh-jade .ink-lake{top:66%;background:radial-gradient(ellipse 8% 1% at 44% 53%,#fff6d6,transparent),radial-gradient(ellipse 14% .7% at 60% 64%,#fff5da,transparent),radial-gradient(ellipse 6% 1% at 50% 72%,#fffad7,transparent)}
@@ -2466,7 +2466,7 @@ const SSLComponents = {
  .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .jg-flight{left:15%;top:16%;width:11%}
 }
 @container imperial (max-width:700px){
- .sh-jade .ink-scroll canvas{width:160%;left:-28%}
+ .sh-jade .ink-scroll>canvas:first-child{width:160%;left:-28%}
 }
 @media(prefers-reduced-motion:no-preference){
  .sh-jade .ink-haze{animation:ink-float 21s ease-in-out infinite alternate}
@@ -2481,12 +2481,46 @@ body>#root>[data-sansheng].sh-jade[data-page]{min-height:100dvh}
 .sh-jade .sh-panorama .jg-flight .jg-far,.sh-jade .court-banner .jg-far{fill:#324943}
 .sh-jade .sh-panorama .jg-flight svg,.sh-jade .court-banner .jg-flight svg{stroke:#273b3b;stroke-width:1.35;filter:drop-shadow(0 1px 2px #35362238)}
 .sh-jade .sh-split .court-banner .jg-flight{width:52px}
-@media(prefers-reduced-motion:no-preference){
- .sh-jade .court-banner .jg-flight{animation:ink-pass 18s linear -7s infinite}
- .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .jg-flight{animation:ink-court 23s linear -9s infinite}
+/* 云从殿前过，行舟停在正文之外。 */
+.sh-jade:has(.sh-receipt,.sh-results[data-reading=true],.task-case,dialog[open]) .ink-scroll:after{content:"";position:absolute;inset:0;background:#f9f2de59}
+.sh-jade .ink-vapor{position:absolute;pointer-events:none;width:84%;height:24%;left:-23%;top:41%;opacity:.71}
+.sh-jade .ink-vapor.far{left:42%;top:23%;opacity:.58;scale:-1 1}
+.sh-jade .ink-boat{position:absolute;width:clamp(74px,8cqw,148px);top:85%;left:33%;opacity:.86;pointer-events:none}
+.sh-jade .sh-panorama .ink-boat,.sh-jade .sh-panorama .ink-vapor{display:none}
+.sh-jade[data-page=朝堂]:has(.sh-compose) .ink-scroll .ink-boat{display:none}
+.sh-jade .sh-panorama .jg-flight svg+svg{margin:-9% 0 0 -41%;width:44%}
+.sh-jade .sh-panorama .jg-flight svg{width:62%}
+@container imperial (min-width:901px){
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama img{mask-image:linear-gradient(transparent 5%,black 30%,black 55%,transparent 75%)}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama:after{background:linear-gradient(transparent 57%,#113e4430 68%,#10353cce 98%),radial-gradient(ellipse 28% 24% at 10% 83%,#123239b0,transparent)}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .ink-vapor{display:block;top:53%;left:-18%;width:80%;height:23%;opacity:.86}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .ink-boat{display:block;z-index:1;left:32%;width:8.5%;top:83%}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .jg-flight{top:14%;width:9%;left:18%}
+ .sh-jade[data-page=朝堂] .sh-body .sh-center>.sh-panel.sh-compose{background:linear-gradient(135deg,#fffdf6fa,#fffaf1ef);box-shadow:0 20px 65px #1034383b,inset 0 0 0 5px #ffffff30}
 }
-@keyframes ink-pass{from{left:-18%;translate:0 10%}to{left:110%;translate:0 -16%}}
-@keyframes ink-court{0%{left:-12%;translate:0 40%}48%{left:24%;translate:0 -6%}100%{left:66%;translate:0 80%}}
+@media(prefers-reduced-motion:no-preference){
+ .sh-jade .ink-vapor{animation:water-mist 26s ease-in-out -8s infinite alternate}
+ .sh-jade .ink-vapor.far{animation-duration:41s;animation-delay:-23s}
+ .sh-jade .ink-boat{animation:water-cross 30s ease-in-out -11s infinite alternate}
+ .sh-jade .ink-boat .water-trace{animation:water-wake 5s ease-in-out infinite alternate}
+ .sh-jade .court-banner .jg-flight{left:0;animation:sky-cross 24s linear -14s infinite}
+ .sh-jade .court-banner{container-type:inline-size}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .jg-flight{animation:sky-court 24s linear -10s infinite}
+ .sh-jade .sh-panorama .jg-wing{animation-duration:3.8s}
+ .sh-jade .sh-panorama .jg-far{animation-duration:3.8s}
+ .sh-jade:has(.sh-receipt,.sh-results[data-reading=true],.task-case,dialog[open],textarea:focus:not(:placeholder-shown)) :is(.ink-scroll,.sh-panorama,.court-banner) *{animation-play-state:paused!important}
+}
+@keyframes water-mist{from{transform:translate3d(-12%,-5%,0)}to{transform:translate3d(18%,4%,0)}}
+@keyframes water-cross{from{transform:translate3d(-32%,2%,0)}to{transform:translate3d(37%,-4%,0)}}
+@keyframes water-wake{from{opacity:.35;transform:scaleX(.88)}to{opacity:.95;transform:scaleX(1.05)}}
+@keyframes sky-cross{from{transform:translate3d(-110%,12%,0)}to{transform:translate3d(110cqw,-10%,0)}}
+@keyframes sky-court{
+ 0%{transform:translate3d(-34cqw,40%,0) scale(.82);opacity:0}
+ 16%{opacity:1}
+ 50%{transform:translate3d(4cqw,-12%,0) scale(.97)}
+ 82%{opacity:1}
+ 100%{transform:translate3d(36cqw,12%,0) scale(.68);opacity:0}
+}
 
 `
 
@@ -3892,6 +3926,42 @@ body>#root>[data-sansheng].sh-jade[data-page]{min-height:100dvh}
           h('path',{className:'jg-wing',d:'M50 36Q37 34 19 11L8 7 11 15 4 12 12 24 4 22Q15 42 36 41Z'}),
           h('circle',{cx:85,cy:21,r:2,stroke:'none',fill:'#b64128'}))))}
     // 固定种子绘制青绿山水。山石、松林和纸纹只画一次，动景由合成层承载。
+    // 小尺寸雾层只在挂载时绘制，避免逐帧计算纹理。
+    const Vapor=React.memo(function Vapor({far=false}){
+      const ref=React.useRef(null)
+      React.useEffect(()=>{
+        if(!window.CanvasRenderingContext2D)return
+        const g=ref.current?.getContext('2d')
+        if(!g)return
+        g.clearRect(0,0,800,160)
+        let seed=far?43:163
+        const noise=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+        for(let i=0;i<260;i++){
+          const x=50+noise()*700
+          const y=81+Math.sin(x/86)*12+Math.cos(x/28)*5+(noise()-.5)*34
+          const w=Math.min(x,800-x,22+noise()*125)
+          g.save();g.translate(x,y);g.scale(w,5+noise()*26)
+          const puff=g.createRadialGradient(0,0,0,0,0,1)
+          puff.addColorStop(0,'#fff9e780');puff.addColorStop(1,'#fff9e700')
+          g.globalAlpha=.26*Math.sin(Math.PI*x/800)
+          g.fillStyle=puff;g.fillRect(-1,-1,2,2);g.restore()
+        }
+      },[far])
+      return h('canvas',{ref,width:800,height:160,className:'ink-vapor'+(far?' far':'')})
+    })
+
+    function RiverBoat(){
+      return h('svg',{className:'ink-boat',viewBox:'0 0 184 88',fill:'#193837'},
+        h('path',{className:'water-trace',d:'M1 64L126 62 55 66ZM100 70L181 67 146 71ZM33 76L109 73 73 77Z',fill:'#ffe9b7'}),
+        h('path',{d:'M26 47Q76 61 162 46L145 60Q104 64 42 58Z'}),
+        h('path',{d:'M39 51Q88 60 150 50',stroke:'#d6ac68',strokeWidth:2,fill:'none'}),
+        h('path',{d:'M51 51L62 33Q75 27 109 33L119 52Z',fill:'#594736'}),
+        h('path',{d:'M43 41L60 29Q79 24 110 31L125 42Q83 33 43 41Z',fill:'#273c37'}),
+        h('path',{d:'M56 42L102 40 105 50 54 51Z',fill:'#e6ba72'}),
+        h('path',{d:'M70 39V51M85 39V51M103 39V51M120 12L154 71',fill:'none',stroke:'#302f21',strokeWidth:2}),
+        h('path',{d:'M124 50L128 30 134 23 139 30 142 49ZM128 23L136 16 145 23Z'}))
+    }
+
     const InkScroll=React.memo(function InkScroll(){
       const sheet=React.useRef(null)
       React.useEffect(()=>{
@@ -3940,7 +4010,8 @@ body>#root>[data-sansheng].sh-jade[data-page]{min-height:100dvh}
             const x=i+rand()*5,b=y[i],l=(floor-b)*rand()
             const tone=y[Math.max(start,i-9)]>b?'#ffedbd33':'#0f414027'
             g.beginPath();g.moveTo(x,b)
-            g.bezierCurveTo(x+18,b+l*.22,x-30,b+l*.69,x-48,b+l)
+            const lean=Math.sin(i*.022)*32
+            g.bezierCurveTo(x+18+lean,b+l*.22,x-30+lean,b+l*.69,x-48,b+l)
             g.strokeStyle=tone;g.lineWidth=rand()*3;g.stroke()
             for(let j=0;j<6;j++)stroke(x,b+j*2,x+rand()*6,b+j*2-3,'#113e391f',rand()*3)
           }
@@ -3956,6 +4027,13 @@ body>#root>[data-sansheng].sh-jade[data-page]{min-height:100dvh}
         ridge([[0,138],[87,242],[156,204],[252,521],[347,463],[565,678],[825,730]],735,'#225957','#eedfc0',24)
         ridge([[955,730],[1336,540],[1449,586],[1590,364],[1686,432],[1800,265]],735,'#20615c','#e4e4c9',32)
         g.fillStyle=wash(710,H,'#f9edd3','#77a8a0');g.fillRect(0,710,W,H-710)
+        // 水面倒影逐行错开，远岸以雾色化开。
+        g.save()
+        for(let y=0;y<250;y+=2){
+          g.globalAlpha=.28*(1-y/250)
+          g.drawImage(sheet.current,0,708-y, W,2,Math.sin(y*1.6)*(2+y*.035),710+y,W,2)
+        }
+        g.restore()
         for(let i=0;i<2600;i++){
           const x=rand()*W,y=710+rand()*370
           stroke(x,y,x+rand()*95,y,rand()>.4?'#fff6dc52':'#20545415',rand()*1.7)
@@ -3974,13 +4052,13 @@ body>#root>[data-sansheng].sh-jade[data-page]{min-height:100dvh}
       return h('div',{className:'ink-scroll','aria-hidden':true},
         h('canvas',{ref:sheet,width:1800,height:1080}),
         h('div',{className:'ink-haze'}),h('div',{className:'ink-haze near'}),
-        h('div',{className:'ink-lake'}))
+        h('div',{className:'ink-lake'}),h(Vapor),h(Vapor,{far:true}),h(RiverBoat))
     })
 
     function Palace(){
       return h('div',{className:'sh-panorama','aria-hidden':true},
         h('img',{src:API+'/libu/palace.webp',alt:'',decoding:'async'}),
-        h('div',{className:'jg-mist'}),
+        h('div',{className:'jg-mist'}),h(Vapor),h(RiverBoat),
         h(Cranes),
         h(Pine,{side:'left'}),h(Pine,{side:'right'}))
     }
@@ -8128,7 +8206,7 @@ body>#root>[data-sansheng].sh-jade[data-page]{min-height:100dvh}
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.53','data-page':tab },
+      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.54','data-page':tab },
         h('style', null, CSS),
         h(InkScroll),
         h('header', { className: 'sh-head' },

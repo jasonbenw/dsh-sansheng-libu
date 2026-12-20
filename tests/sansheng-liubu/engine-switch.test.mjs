@@ -263,6 +263,8 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   await click(button('停止预演'))
   assert.equal(container.querySelector('.sh-scroll-sheet').previousElementSibling.textContent,'御笔拟旨')
   assert.ok(container.querySelector('.ink-scroll[aria-hidden=true] canvas'))
+  assert.equal(container.querySelectorAll('.ink-scroll .ink-vapor').length,2)
+  assert.ok(container.querySelector('.sh-panorama[aria-hidden=true] .ink-boat'))
   assert.equal(container.querySelector('.palace-mark')?.getAttribute('aria-hidden'),'true')
   assert.ok(container.querySelector('.court-compose-tools .sh-settings span[title]'))
   const body=container.querySelector('[aria-label="圣旨正文"]')
