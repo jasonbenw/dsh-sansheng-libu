@@ -183,8 +183,13 @@ export function flattenSheet({pixels,w,h}){
   if(Math.min(w,h)<200)return null
   const corners=[0,w-1,w*(h-1),w*h-1].map(i=>pixels[i])
   const dark=Math.max(...corners)
-  if(dark>170)return null
-  const threshold=Math.max(159,dark+42)
+  if(dark>228||dark-Math.min(...corners)>46)return null
+  // 浅色桌面上的柔边纸张，以纸面亮度和四角背景的中点为界。
+  let light=0
+  for(let y=h>>2;y<.75*h;y+=8)for(let x=w>>2;x<.75*w;x+=8)
+    light=Math.max(light,pixels[y*w+x])
+  if(light-dark<26)return null
+  const threshold=Math.max(159,(light+dark)/2)
   const p=Array(4),min=[Infinity,Infinity,Infinity,Infinity]
   for(let y=2;y<h-2;y+=2){
     for(let x=2;x<w-2;x+=2){
@@ -207,7 +212,7 @@ export function flattenSheet({pixels,w,h}){
     let hits=0
     for(let k=1;k<40;k++){
       const sample=t=>pixels[Math.round(y+dy*k/40+t*dx/len)*w+Math.round(x+dx*k/40-t*dy/len)]
-      if(sample(d)>=threshold&&sample(-d)<threshold)hits++
+      if(sample(d)>=threshold&&sample(-d)<threshold&&sample(d)-sample(-d)>=18)hits++
     }
     if(hits<33)return null
   }
@@ -264,12 +269,107 @@ export function bestTurn(scores){
   return scores[first]>=6&&scores[first]>scores[second]*1.45+2?first:null
 }
 
+// 用文字行的集中程度选择优先探测的轴。稀疏页、表格和方向不明的页面仍比较四向。
+export function scanAxis({pixels,w,h}){
+  const rows=new Uint32Array(h),cols=new Uint32Array(w)
+  let ink=0
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    if(pixels[y*w+x]<150){rows[y]++;cols[x]++;ink++}
+  }
+  if(ink<500||ink>w*h*.24)return null
+  const power=a=>a.reduce((s,n)=>s+n*n,0)*a.length
+  const r=power(rows),c=power(cols)
+  return r>c*1.5?0:c>r*1.5?1:null
+}
+
+// 只增强仍有笔画的高亮区域。限制增益，避免将空白区的压缩噪声变成文字。
+export function recoverLight({pixels,w,h}){
+  const step=Math.max(20,Math.round(Math.max(w,h)/30))
+  const cols=Math.ceil(w/step),rows=Math.ceil(h/step)
+  const gain=new Float32Array(cols*rows).fill(1)
+  let faint=0,normal=0
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+    const hist=new Uint32Array(256)
+    let count=0
+    for(let j=y*step;j<Math.min(h,(y+1)*step);j+=2)
+      for(let i=x*step;i<Math.min(w,(x+1)*step);i+=2){hist[pixels[j*w+i]]++;count++}
+    let n=0,low=0
+    while(low<255&&(n+=hist[low])<count*.045)low++
+    if(low<110)normal++
+    if(low<161||low>245||hist[255]+hist[254]+hist[253]<count*.32)continue
+    let deep=0,mid=0
+    for(let v=0;v<145;v++)deep+=hist[v]
+    for(let v=155;v<247;v++)mid+=hist[v]
+    if(deep>count*.005||mid<count*.09)continue
+    gain[y*cols+x]=Math.min(4,148/(255-low))
+    faint++
+  }
+  if(faint<10||normal<6)return null
+  const connected=gain.some((g,i)=>g>1&&i%cols>=2&&gain[i-1]>1&&gain[i-2]>1)
+  if(!connected)return null
+  const out=Buffer.from(pixels)
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const a=Math.max(0,x/step-.5),b=Math.max(0,y/step-.5)
+    const c=Math.floor(a),r=Math.floor(b),u=a-c,v=b-r
+    const i=r*cols+c,j=c+1<cols?i+1:i,k=r+1<rows?cols:0
+    const g=((1-u)*gain[i]+u*gain[j])*(1-v)+((1-u)*gain[i+k]+u*gain[j+k])*v
+    const pos=y*w+x
+    out[pos]=Math.max(0,255-Math.round((255-pixels[pos])*g))
+  }
+  return {pixels:out,w,h}
+}
+
+// 仅当多个文字行支持同一弧度时沿列平移。扩展画布保留首尾内容。
+export function straightenRows({pixels,w,h}){
+  if(Math.min(w,h)<240)return null
+  const stride=Math.max(2,Math.floor(w/420)),points=[]
+  const shape=x=>(2*x/(w-1)-1)**2
+  const bands=new Set()
+  for(let y=0;y<h;y+=stride)for(let x=0;x<w;x+=stride){
+    if(pixels[y*w+x]<155){
+      points.push([shape(x),y,x-(w-1)/2])
+      bands.add(Math.floor(6*y/h))
+    }
+  }
+  if(points.length<300||bands.size<3||points.length*stride*stride>w*h*.2)return null
+  const limit=Math.floor(Math.min(.15*h,.12*w)),bin=Math.max(2,Math.round(h/380))
+  function score(offset,slope=0){
+    const rows=new Uint32Array(h+2*w+1)
+    let sum=0
+    for(const [f,y,dx] of points){
+      const row=Math.floor((y+w-offset*f-slope*dx)/bin)
+      sum+=2*rows[row]+1
+      rows[row]++
+    }
+    return sum
+  }
+  const zero=score(0)
+  let best=zero,offset=0
+  for(let i=-20;i<=20;i++){
+    const delta=Math.round(i*limit/20),value=score(delta)
+    if(value>best){best=value;offset=delta}
+  }
+  if(best<zero*1.24||Math.abs(offset)<.022*h||Math.abs(offset)===limit)return null
+  // 左对齐短行的单侧弧线可能近似直线。弧线没有明显胜过整体倾斜时先走纠偏。
+  for(let half=-24;half<=24;half++){
+    if(score(0,Math.tan(half*Math.PI/360))*1.08>=best)return null
+  }
+  const height=h+Math.abs(offset),out=Buffer.alloc(w*height,255)
+  for(let x=0;x<w;x++){
+    const shift=Math.max(offset,0)-Math.round(offset*shape(x))
+    for(let y=0;y<h;y++)out[(y+shift)*w+x]=pixels[y*w+x]
+  }
+  return {pixels:out,w,h:height}
+}
+
+
 // 仅读取本机方向探测的置信度，不记录识别内容。候选差距小则不旋转。
 async function direction(sheet,dir){
   if(!probe||Math.min(sheet.w,sheet.h)<96)return null
-  const scores=[]
+  const scores=[0,0,0,0],axis=scanAxis(sheet)
+  const order=axis===1?[1,3,0,2]:[0,2,1,3]
   try{
-    for(let i=0;i<4;i++){
+    for(const i of order){
       const tsv=await run(probe,['stdin','stdout','-l','eng+chi_sim','--psm','6','tsv'],pgm(turnSheet(sheet,i)),dir,4000)
       let score=0
       for(const line of tsv.toString().split('\n')){
@@ -278,55 +378,88 @@ async function direction(sheet,dir){
         const chars=fields[11]?.match(/[\p{L}\p{N}]/gu)?.length||0
         score+=Math.min(14,chars)*(+fields[10]/100)**2
       }
-      scores.push(score)
+      scores[i]=score
+      if(axis!==null&&i===order[1]&&Math.max(...scores)>=16&&bestTurn(scores)!==null)
+        return bestTurn(scores)
     }
     return bestTurn(scores)
   }catch{return null}
 }
 
-async function orientScan(raw,dir){
+// 只缩小字行充足、行距清晰的稀疏大字页。小字、密集页及表格保留工作分辨率。
+export function largePrint(sheet){
+  const {pixels,w,h}=sheet
+  if(w<1350||h<700)return false
+  let lines=0,height=0,gap=0
+  for(let y=0;y<=h;y++){
+    let count=0
+    if(y<h)for(let x=0;x<w;x++)if(pixels[y*w+x]<221)count++
+    if(count>=3){
+      if(!height&&lines&&gap<12)return false
+      height++;gap=0
+    }else{
+      if(height){
+        if(height<38||height>112)return false
+        lines++;height=0
+      }
+      gap++
+    }
+  }
+  return lines>=3&&lines<=12
+}
+
+
+async function orientScan(raw,dir,table){
   const original=scanPixels(raw),flat=flattenSheet(original)
   const page=flat||original,turn=await direction(thumbnail(page),dir)
   // 未能确认纸面有可读文字时，保留完整画面，避免裁去外围信息。
   if(flat&&turn===null)return {uncertain:true}
-  const sheet=turnSheet(page,turn)
-  const fine=prepareScan(pgm(sheet))
-  if(!flat&&!turn&&!fine)return {uncertain:turn===null}
-  return {...fine,png:fine?.png||grayPng(sheet.pixels,sheet.w,sheet.h),flat:!!flat,turn,uncertain:turn===null}
+  const upright=turnSheet(page,turn)
+  const bright=recoverLight(upright)
+  const curve=turn===null?null:straightenRows(bright||upright)
+  const sheet=curve||bright||upright
+  const fine=curve?null:prepareScan(pgm(sheet))
+  if(!table&&!fine&&turn!==null&&largePrint(sheet)){
+    const small=thumbnail(sheet)
+    return {bright:!!bright,curve:!!curve,flat:!!flat,turn,png:grayPng(small.pixels,small.w,small.h)}
+  }
+  if(!flat&&!turn&&!fine&&!bright&&!curve)return {uncertain:turn===null}
+  return {...fine,bright:!!bright,curve:!!curve,png:fine?.png||grayPng(sheet.pixels,sheet.w,sheet.h),flat:!!flat,turn,uncertain:turn===null}
 }
 
 
-async function scanInput(dir,format,bytes,page,image){
+async function scanInput(dir,format,bytes,page,image,table){
   if(format==='pdf'){
     const args=['-f',String(page),'-l',String(page),'-singlefile','-scale-to','1600','-gray','-',join(dir,'scan')]
     await run(raster,args,bytes,dir)
-    return orientScan(await readFile(join(dir,'scan.pgm')),dir)
+    return orientScan(await readFile(join(dir,'scan.pgm')),dir,table)
   }
   if(process.platform==='darwin'&&existsSync('/usr/bin/sips')){
     const target=join(dir,'scan.bmp')
     await run('/usr/bin/sips',['-s','format','bmp','-Z','1600',image,'--out',target],null,dir,15000)
-    return orientScan(await readFile(target),dir)
+    return orientScan(await readFile(target),dir,table)
   }
   return null
 }
 
 async function recognize(dir,bytes,format,page,table){
   const image=join(dir,'page.'+(format==='pdf'?'png':format))
-  if(format==='pdf'){
-    await run(raster,['-f',String(page),'-l',String(page),'-singlefile','-scale-to','1600','-png','-',join(dir,'page')],bytes,dir)
-    if(!existsSync(image))throw Error()
-  }else await writeFile(image,bytes)
+  if(format!=='pdf')await writeFile(image,bytes)
   let input=image,enhancement=''
   try{
-    const scan=await scanInput(dir,format,bytes,page,image)
+    const scan=await scanInput(dir,format,bytes,page,image,table)
     if(!scan||scan.uncertain)enhancement='方向待核对'
     if(scan?.png){
       const target=join(dir,'normalized.png')
       await writeFile(target,scan.png,{flag:'wx',mode:0o600})
       input=target
-      enhancement=[scan.flat&&"已校正透视",scan.turn&&(scan.turn===2?"已纠正倒置":"已纠正侧转"),enhancement,scan.angle?'已纠偏 '+Math.abs(scan.angle)+'°':'',scan.enhance?'已增强对比度':''].filter(Boolean).join(' · ')
+      enhancement=[scan.bright&&'已增强淡字，请核对反光处',scan.curve&&'已拉直弯曲行',scan.flat&&"已校正透视",scan.turn&&(scan.turn===2?"已纠正倒置":"已纠正侧转"),enhancement,scan.angle?'已纠偏 '+Math.abs(scan.angle)+'°':'',scan.enhance?'已增强对比度':''].filter(Boolean).join(' · ')
     }
   }catch{ enhancement='原图识别，请核对方向' }
+  if(input===image&&format==='pdf'){
+    await run(raster,['-f',String(page),'-l',String(page),'-singlefile','-scale-to','1600','-png','-',join(dir,'page')],bytes,dir)
+    if(!existsSync(image))throw Error()
+  }
   const output=await run(engine,['--jinja','-m',model,'--mmproj',vision,'--image',input,'--no-warmup','--temp','0',
     '-c','4096','-n','1600','-p',table?'Table Recognition:':'OCR:'],null,dir,120000)
   const text=output.toString('utf8').trim()
