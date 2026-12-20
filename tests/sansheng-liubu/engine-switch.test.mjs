@@ -1558,3 +1558,49 @@ test('扫描表重建为可编辑 Word，合并、转义和空格保留，重叠
   table.rows[0][1].col=0
   await assert.rejects(make(table))
 })
+
+test('无表头续页只在相邻列宽、数据类型及行数支持时合看，可随时分开',()=>{
+  const group=new Function(sliceReader('function tableGroups(','function ScanTable(')+';return tableGroups')()
+  const rows=Array.from({length:3},()=>[{col:0,height:1},{col:1,height:1},{col:2,height:1}])
+  const a={width:3,page:1,rows,start:0,widths:[100,120,100]},b={...a,page:2,start:3}
+  const text='区域\t人数\t组别\n东区\t11\t甲\n南区\t12\t乙\n西区\t14\t丙\n北区\t15\t丁\n中区\t17\t甲'
+  assert.equal(group([a,b],text)[0].inferred,true)
+  assert.equal(group([a,b],text,true).length,2)
+  assert.equal(group([a,{...b,widths:[80,150,90]}],text).length,2)
+  assert.equal(group([a,{...b,page:3}],text).length,2)
+  assert.equal(group([a,b],text.replace('14','未报')).length,2)
+})
+
+test('图文取样限制在独立色块，表头配色不转成图片',async()=>{
+  const {pageArt}=await import('../../src/documents.mjs')
+  const w=300,h=400,rgb=Buffer.alloc(w*h*3,255)
+  const paint=(x,y,width,height,color)=>{
+    for(let row=y;row<y+height;row++)rgb.fill(Buffer.from(color,'hex'),(row*w+x)*3,(row*w+x+width)*3)
+  }
+  paint(40,32,64,15,'124967')
+  assert.equal(pageArt(rgb,w,h,null).picture,undefined)
+  paint(38,134,216,108,'cce8eb')
+  const {picture}=pageArt(rgb,w,h,null)
+  assert.deepEqual([picture.before,picture.width,picture.height,picture.ink],[1,216,108,'124967'])
+  assert.ok(picture.png.startsWith('iVBOR'))
+  assert.equal(pageArt(rgb,w,h,{}).header.fill,'cce8eb')
+  paint(38,263,216,64,'cce8eb')
+  assert.equal(pageArt(rgb,w,h,null).picture,undefined)
+})
+
+test('页脚按原页定位，候选值与图片不混入追问正文',()=>{
+  const merge=new Function(sliceReader('function scanDocument(','function Scan(')+';return scanDocument')()
+  const r=merge({name:'书展.pdf'},[1,2],new Map([[1,{text:'首页'}],[2,{text:'标题\n说明\n编号.02',footerLines:[2],variants:{2:'编号-02'},picture:{before:1,png:'abc'}}]]))
+  const item=r.layout[0]
+  assert.equal(r.text.split('\n')[item.at],'说明')
+  assert.equal(r.text.split('\n')[item.foot[0]],'编号.02')
+  assert.equal(item.variants[item.foot[0]],'编号-02')
+  assert.ok(!r.text.includes('abc'))
+})
+
+test('混排导出拒绝错误坐标和无效图片',async()=>{
+  const {documentJob}=await import('../../src/documents.mjs')
+  const write=item=>documentJob({action:'write',format:'docx',text:'书展',scanTables:[],scanLayout:[item]})
+  await assert.rejects(write({foot:[-1]}))
+  await assert.rejects(write({foot:[],at:0,picture:{width:20,height:20,png:'abc'}}))
+})

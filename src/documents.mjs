@@ -226,7 +226,7 @@ function scanPixels(raw){
   return {pixels,w,h}
 }
 
-function grayPng(pixels,w,h){
+function grayPng(pixels,w,h,channels=1){
   const chunk=(tag,data)=>{
     const out=Buffer.alloc(12+data.length)
     out.writeUInt32BE(data.length)
@@ -236,9 +236,10 @@ function grayPng(pixels,w,h){
     return out
   }
   const head=Buffer.alloc(13)
-  head.writeUInt32BE(w);head.writeUInt32BE(h,4);head[8]=8
-  const rows=Buffer.alloc((w+1)*h)
-  for(let y=0;y<h;y++)pixels.copy(rows,y*(w+1)+1,y*w,(y+1)*w)
+  head.writeUInt32BE(w);head.writeUInt32BE(h,4);head[8]=8;head[9]=channels===3?2:0
+  const stride=w*channels
+  const rows=Buffer.alloc((stride+1)*h)
+  for(let y=0;y<h;y++)pixels.copy(rows,y*(stride+1)+1,y*stride,(y+1)*stride)
   return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',head),
     chunk('IDAT',deflateSync(rows)),chunk('IEND',Buffer.alloc(0))])
 }
@@ -585,7 +586,66 @@ async function scanInput(dir,format,bytes,page,image,table){
   return null
 }
 
-async function recognize(dir,bytes,format,page,table){
+// 只在正向 PDF 的独立色块上取样，坐标始终对应原页；扫描图不随文字自动外发。
+export function pageArt(rgb,w,h,grid){
+  const rows=new Uint32Array(h),left=new Int32Array(h).fill(w),right=new Int32Array(h)
+  for(let y=0;y<h*.87;y++)for(let x=0;x<w;x++){
+    const i=3*(y*w+x)
+    if(Math.min(rgb[i],rgb[i+1],rgb[i+2])>232)continue
+    rows[y]++
+    left[y]=Math.min(left[y],x);right[y]=Math.max(right[y],x)
+  }
+  const bands=inkBands(rows,3,2)
+  const style=(start,end)=>{
+    const counts=new Map()
+    for(let i=start*w*3;i<(end+1)*w*3;i+=3){
+      const r=rgb[i],g=rgb[i+1],b=rgb[i+2]
+      if(r+g+b>355||Math.max(r,g,b)-Math.min(r,g,b)<22)continue
+      const key=rgb.toString('hex',i,i+3)
+      counts.set(key,1+(counts.get(key)||0))
+    }
+    let ink='222222',best=2
+    for(const [key,count] of counts)if(count>best){ink=key;best=count}
+    return ink
+  }
+  if(grid){
+    const head=inkBands(rows,w*.5,2)[0]
+    if(!head||head.end-head.start<h*.025)return {}
+    const y=head.start+Math.round((head.end-head.start)*.25)
+    const x=left[y]+Math.round((right[y]-left[y])*.04)
+    const fill=rgb.toString('hex',3*(y*w+x),3*(y*w+x+1))
+    if(!/^[a-f0-9]{6}$/.test(fill)||Math.min(...Buffer.from(fill,'hex'))<110)return {}
+    return {header:{fill,ink:style(head.start,head.end)}}
+  }
+  const drawings=inkBands(rows,w*.24,3).filter(b=>b.end-b.start>=h*.11&&b.end-b.start<h*.55)
+  if(drawings.length!==1)return {}
+  const {start,end}=drawings[0]
+  const x=Math.min(...left.slice(start,end+1)),r=Math.max(...right.slice(start,end+1))
+  const width=r-x+1,height=end-start+1
+  if(width<.25*w||width>.95*w||x<3||r>=w-3)return {}
+  const out=Buffer.alloc(width*height*3)
+  for(let i=0;i<height;i++){
+    const pos=((start+i)*w+x)*3
+    rgb.copy(out,i*width*3,pos,pos+width*3)
+  }
+  const png=grayPng(out,width,height,3)
+  if(png.length>300000)return {}
+  const before=bands.filter(b=>b.end<start&&b.end-b.start>3)
+  const title=before[0]
+  return {picture:{png:png.toString('base64'),width,height,ratio:width/w,before:before.length,
+    ink:title?style(title.start,title.end):'222222',
+    size:title?Math.max(24,Math.min(50,Math.round(1150*(title.end-title.start)/h))):24}}
+}
+
+async function pdfArt(dir,bytes,page,grid){
+  const data=await run(raster,['-singlefile','-f',String(page),'-l',String(page),'-scale-to','780','-'],bytes,dir)
+  const header=/^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(data.subarray(0,70).toString('ascii'))
+  if(!header||data.length-header[0].length!==3*header[1]*header[2])return {}
+  return pageArt(data.subarray(header[0].length),+header[1],+header[2],grid)
+}
+
+
+async function recognize(dir,bytes,format,page,table,review=false){
   const image=join(dir,'page.'+(format==='pdf'?'png':format))
   if(format!=='pdf')await writeFile(image,bytes)
   let input=image,enhancement='',boxes=[],features=null
@@ -626,7 +686,34 @@ async function recognize(dir,bytes,format,page,table){
   }
   const line=found.join('\n')
   const note=boxes.length?(found.length===boxes.length?'页脚需核对':'请检查小字页脚'):''
-  return {text:footerResult(body,line),grid,enhancement:[enhancement,table&&!grid?'表格结构待核对':'',note].filter(Boolean).join(' · ')}
+  const variants={}
+  const key=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+  const original=body.split('\n')
+  const extra=found.filter(value=>{
+    if(review||key(value).length<8)return true
+    const i=original.findLastIndex(v=>!v.includes('\t')&&key(value)===key(v))
+    if(i<0)return true
+    if(value.replace(/\s/g,'')!==original[i].replace(/\s/g,''))variants[i]=value
+    return false
+  })
+  const content=footerResult(body,extra.join('\n'))
+  let art={}
+  if(!review&&format==='pdf'&&!features?.turn&&!features?.flat){
+    try{art=await pdfArt(dir,bytes,page,grid)}catch{ /* 取样失败仍可核对文字 */ }
+  }
+  if(grid&&art.header)grid.header=art.header
+  const lines=content.split('\n')
+  const footerLines=[]
+  for(const value of found){
+    const match=key(value)
+    if(match.length<3)continue
+    for(let i=lines.length-1;i>=0;i--){
+      if(!lines[i].includes('\t')&&key(lines[i])===match&&!footerLines.includes(i))footerLines.push(i)
+    }
+  }
+  const marker=lines.indexOf('〔页脚候选，需核对〕')
+  if(marker>=0)for(let i=marker+1;i<lines.length;i++)if(lines[i]&&!footerLines.includes(i))footerLines.push(i)
+  return {text:content,grid,variants,picture:art.picture,footerLines:footerLines.sort((a,b)=>a-b),enhancement:[enhancement,table&&!grid?'表格结构待核对':'',note].filter(Boolean).join(' · ')}
 }
 
 // PDF 有文字层也可能缺字。对照中文位置和实际灰度像素，排除大面积空白。
@@ -678,7 +765,7 @@ export async function inspectScan(bytes,page){
   let dir
   try{
     dir=await mkdtemp(join(tmpdir(),'court-scan-'))
-    const {text,enhancement}=await recognize(dir,bytes,'pdf',page,false)
+    const {text,enhancement}=await recognize(dir,bytes,'pdf',page,false,true)
     const risks=await run(python,['-I','-S',word,'scan-risks'],Buffer.from(text),dir)
     return {page,kinds:JSON.parse(risks.toString()),enhancement}
   }catch{throw Error('本机识别未完成，请人工核对。')}
@@ -760,7 +847,7 @@ export async function registeredPdfPage(bytes,page){
   finally{active=false;if(dir)await rm(dir,{recursive:true,force:true})}
 }
 
-export async function documentJob({action,format,text,bytes,comments=[],scanTables,confirm,locate=false,page=1,table=false}){
+export async function documentJob({action,format,text,bytes,comments=[],scanTables,scanLayout,confirm,locate=false,page=1,table=false}){
   const layout=action==='layout'&&format==='docx'
   const preview=action==='preview'
   if(preview){
@@ -777,8 +864,9 @@ export async function documentJob({action,format,text,bytes,comments=[],scanTabl
     if(format==='pdf'&&!raster)throw Error('缺少 pdftoppm，请改用单页图片')
   }
   const reading=action==='read'||preview||layout||counting
+  if(scanLayout!==undefined&&(!Array.isArray(scanLayout)||!scanLayout.length||scanLayout.length>10||!Array.isArray(scanTables)))throw Error('请重新核对扫描版式')
   if(scanTables!==undefined){
-    if(action!=='write'||bytes!==undefined||!Array.isArray(scanTables)||!scanTables.length||scanTables.length>10||
+    if(action!=='write'||bytes!==undefined||!Array.isArray(scanTables)||(!scanTables.length&&!scanLayout)||scanTables.length>10||
         !python||format==='pdf'&&!office)throw Error('表格导出需要 Python，PDF 另需本机 LibreOffice。')
   }
   const patching=!reading&&!ocr&&format==='docx'&&bytes!==undefined
@@ -826,7 +914,7 @@ export async function documentJob({action,format,text,bytes,comments=[],scanTabl
       return {bytes:output.toString('base64')}
     }
     const doc=scanTables?
-      await run(python,['-I','-S',word,'scan-write'],Buffer.from(JSON.stringify({text,tables:scanTables})),dir):
+      await run(python,['-I','-S',word,'scan-write'],Buffer.from(JSON.stringify({text,tables:scanTables,layout:scanLayout})),dir):
       await run(python,['-I','-S',word,'write'],Buffer.from(text),dir)
     if(format==='docx')return {bytes:doc.toString('base64')}
     // 只转换程序生成的纯文字稿，原始附件不会交给办公软件。
