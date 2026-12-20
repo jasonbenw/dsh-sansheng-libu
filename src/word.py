@@ -36,6 +36,48 @@ def extract(data):
     return ''.join(parts).strip().encode('utf-8')
 
 
+def rgb(value):
+    if not isinstance(value,str) or not re.fullmatch('[0-9a-fA-F]{6}',value):
+        raise ValueError()
+    return value.upper()
+
+
+def picture_xml(pic, number):
+    import base64, struct, zlib
+    width, height = pic['width'], pic['height']
+    if not all(type(n) is int and 1 <= n <= 780 for n in (width,height)):
+        raise ValueError()
+    data = base64.b64decode(pic['png'], validate=True)
+    # 接收插件生成的单一 RGB 数据块，重建图像，不带入外部链接与附加信息。
+    header = struct.pack('>IIBBBBB',width,height,8,2,0,0,0)
+    if data[12:29]!=b'IHDR'+header or data[37:41]!=b'IDAT' or len(data)>300000:
+        raise ValueError()
+    length = int.from_bytes(data[33:37],'big')
+    expected = height*(width*3+1)
+    dec=zlib.decompressobj()
+    raw=dec.decompress(data[41:41+length],expected+1)
+    if len(raw)!=expected or not dec.eof or any(raw[::width*3+1]):
+        raise ValueError()
+    def chunk(tag,v):
+        return struct.pack('>I',len(v))+tag+v+struct.pack('>I',zlib.crc32(tag+v))
+    png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',header)+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b'')
+    cx=int(5700000*max(.1,min(1,pic['ratio']*1.28)))
+    cy=int(cx*height/width)
+    if cy>5500000:
+        cx,cy=int(cx*5500000/cy),5500000
+    size=f'cx="{cx}" cy="{cy}"'
+    xml=f"""<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing>
+    <wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="{R}">
+    <wp:extent {size}/><wp:docPr id="{number}" name="插图{number}"/>
+    <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>
+    <pic:nvPicPr><pic:cNvPr id="{number}" name="插图{number}"/><pic:cNvPicPr/></pic:nvPicPr>
+    <pic:blipFill><a:blip r:embed="rId{number}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
+    <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext {size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>
+    </pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"""
+    return xml,png
+
+
+
 def table_xml(table, lines):
     """只接受有限的网格坐标，文字取自已核对的正文，不接受外部 XML。"""
     width, rows = table['width'], table['rows']
@@ -64,6 +106,8 @@ def table_xml(table, lines):
     sizes = ''.join(f'<w:gridCol w:w="{n}"/>' for n in widths)
     xml = [f'<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>{edges}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>{sizes}</w:tblGrid>']
     head = max(1, min(len(rows)-1, max(cell[3] for cell in grid[0])))
+    if table.get('continuation') is True:
+        head = 0
     for r, row in enumerate(grid):
         values = lines[table['start']+r].split('\t')
         if len(values) != width:
@@ -80,17 +124,22 @@ def table_xml(table, lines):
             size = sum(widths[c:c+dx])
             span = f'<w:gridSpan w:val="{dx}"/>' if dx > 1 else ''
             merge = ('<w:vMerge w:val="restart"/>' if r == y else '<w:vMerge/>') if dy > 1 else ''
+            theme=table.get('header') if r<head else None
+            shade,ink='',''
+            if theme:
+                shade='<w:shd w:val="clear" w:fill="'+rgb(theme['fill'])+'"/>'
+                ink='<w:color w:val="'+rgb(theme['ink'])+'"/><w:b/>'
             value = escape(values[x])
-            xml.append(f'<w:tc><w:tcPr><w:tcW w:w="{size}" w:type="dxa"/>{span}{merge}<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:spacing w:before="80" w:after="80"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Unicode MS" w:eastAsia="Arial Unicode MS"/></w:rPr><w:t xml:space="preserve">{value}</w:t></w:r></w:p></w:tc>')
+            xml.append(f'<w:tc><w:tcPr><w:tcW w:w="{size}" w:type="dxa"/>{span}{merge}{shade}<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:spacing w:before="80" w:after="80"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Unicode MS" w:eastAsia="Arial Unicode MS"/>{ink}</w:rPr><w:t xml:space="preserve">{value}</w:t></w:r></w:p></w:tc>')
         xml.append('</w:tr>')
     return ''.join(xml) + '</w:tbl>'
 
 
 
-def create(text, tables=None):
+def create(text, tables=None, layout=None):
     out = io.BytesIO()
     paragraphs = []
-    lines = text.split('\n') if tables else text.splitlines()
+    lines = text.split('\n') if tables or layout else text.splitlines()
     blocks = {}
     until = 0
     for t in tables or []:
@@ -101,24 +150,75 @@ def create(text, tables=None):
         until = start + len(t['rows'])
         for k in range(start + 1, until):
             blocks[k] = ''
+    media,drawings,titles,feet=[],{}, {},set()
+    for page in layout or []:
+        for n in page['foot']:
+            if type(n) is not int or not 0<=n<len(lines) or n in blocks:
+                raise ValueError()
+            feet.add(n)
+        pic=page.get('picture')
+        if pic:
+            pos=page['at']
+            if type(pos) is not int or not 0<=pos<=len(lines) or pos in drawings or pos in blocks:
+                raise ValueError()
+            drawings[pos],png=picture_xml(pic,len(media)+2)
+            media.append(png)
+            titles[page['first']]=pic
+    footers=[]
+    def section(n):
+        ref=f'<w:footerReference w:type="default" r:id="footer{n}"/>' if feet else ''
+        return f'<w:sectPr>{ref}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1200" w:bottom="1600" w:left="1440" w:right="1440" w:footer="580"/></w:sectPr>'
+    if feet:
+        footers.append([])
     for i, line in enumerate(lines):
+        if feet and re.fullmatch(r'【第 \d+ 页】',line):
+            if i:
+                if len(footers)>=10:
+                    raise ValueError()
+                paragraphs.append('<w:p><w:pPr>'+section(len(footers))+'</w:pPr></w:p>')
+                footers.append([])
+            continue
+        if i in feet:
+            if line.strip():
+                footers[-1].append('<w:p><w:pPr><w:spacing w:after="40"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Unicode MS" w:eastAsia="Arial Unicode MS"/><w:sz w:val="18"/><w:color w:val="454545"/></w:rPr><w:t>'+escape(line)+'</w:t></w:r></w:p>')
+            continue
+        if i in drawings:
+            paragraphs.append(drawings[i])
         if i in blocks:
             paragraphs.append(blocks[i])
             continue
+        if layout and line=='〔页脚候选，需核对〕':
+            continue
         title = i == 0 and len(line) <= 48
         style = '<w:pStyle w:val="Title"/>' if title else ''
-        if tables and i and re.fullmatch(r'【第 \d+ 页】', line):
+        if (tables or layout) and i and re.fullmatch(r'【第 \d+ 页】', line):
             style = '<w:pageBreakBefore/>'
+        ink=''
+        if i in titles:
+            pic=titles[i]
+            size=int(max(22,min(50,pic['size'])))
+            ink=f'<w:b/><w:sz w:val="{size}"/><w:color w:val="'+rgb(pic['ink'])+'"/>'
         runs = '<w:tab/>'.join('<w:t xml:space="preserve">'+escape(t)+'</w:t>' for t in line.split('\t'))
-        paragraphs.append('<w:p><w:pPr>'+style+'<w:spacing w:after="140" w:line="380" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Unicode MS" w:eastAsia="Arial Unicode MS" w:hAnsi="Arial Unicode MS"/></w:rPr>'+runs+'</w:r></w:p>')
+        paragraphs.append('<w:p><w:pPr>'+style+'<w:spacing w:after="140" w:line="380" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Unicode MS" w:eastAsia="Arial Unicode MS" w:hAnsi="Arial Unicode MS"/>'+ink+'</w:rPr>'+runs+'</w:r></w:p>')
+    if len(lines) in drawings:
+        paragraphs.append(drawings[len(lines)])
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.writestr('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>')
+        types=''.join(f'<Override PartName="/word/footer{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' for i in range(1,len(footers)+1))
+        z.writestr('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'+types+'</Types>')
         def link(path, kind, target):
             z.writestr(path, f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{R}/{kind}" Target="{target}"/></Relationships>')
         link('_rels/.rels','officeDocument','word/document.xml')
-        link('word/_rels/document.xml.rels','styles','styles.xml')
+        rels=f'<Relationship Id="rId1" Type="{R}/styles" Target="styles.xml"/>'
+        for n,content in enumerate(footers,1):
+            rels+=f'<Relationship Id="footer{n}" Type="{R}/footer" Target="footer{n}.xml"/>'
+            z.writestr(f'word/footer{n}.xml',f'<w:ftr xmlns:w="{W}">'+(''.join(content) or '<w:p/>')+'</w:ftr>')
+        for n,image in enumerate(media,2):
+            z.writestr(f'word/media/scan{n}.png',image)
+            rels+=f'<Relationship Id="rId{n}" Type="{R}/image" Target="media/scan{n}.png"/>'
+        z.writestr('word/_rels/document.xml.rels',f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>')
         z.writestr('word/styles.xml', f'<w:styles xmlns:w="{W}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Arial Unicode MS" w:hAnsi="Arial Unicode MS" w:eastAsia="Arial Unicode MS"/><w:sz w:val="24"/><w:lang w:eastAsia="zh-CN"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:color w:val="000000"/><w:sz w:val="36"/></w:rPr></w:style></w:styles>')
-        z.writestr('word/document.xml', f'<w:document xmlns:w="{W}"><w:body>'+''.join(paragraphs)+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>')
+        last=section(len(footers)) if feet else '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr>'
+        z.writestr('word/document.xml', f'<w:document xmlns:w="{W}" xmlns:r="{R}"><w:body>'+''.join(paragraphs)+last+'</w:body></w:document>')
     return out.getvalue()
 
 
@@ -916,7 +1016,7 @@ elif sys.argv[1] == 'preview':
     output = patch(data, extract(data).decode('utf-8'))
 elif sys.argv[1] == 'scan-write':
     req = json.loads(data)
-    output = create(req['text'], req['tables'])
+    output = create(req['text'], req['tables'], req.get('layout'))
 elif sys.argv[1] == 'layout':
     output = json.dumps(patch(data, '', inspect=True), ensure_ascii=False).encode('utf-8')
 elif sys.argv[1] == 'patch':
