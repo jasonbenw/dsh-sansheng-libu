@@ -1694,3 +1694,36 @@ test('纯文字页面按行取色，没检测到图时仍可自由编排',async(
   assert.deepEqual(make.initialFlow(page).lanes,[[0,1],[]])
   assert.deepEqual(page.styles[1],art.lineStyles[1])
 })
+
+test('中文续页只定位唯一的页首，重复页首保留手动核对',async()=>{
+  const {rebuiltPages}=await import('../../src/documents.mjs')
+  const src='【第 2 页】\n山水画册与亲子工坊\n说明\n【第 6 页】\n春日书展与城市阅读\n正文'
+  assert.deepEqual(rebuiltPages(src,'山水画册与亲子工坊\f续页\f春日书展 与城市阅读\f'),{2:1,6:3})
+  assert.deepEqual(rebuiltPages(src,'山水画册与亲子工坊\f山水画册与亲子工坊\f春日书展与城市阅读'),{6:3})
+  assert.deepEqual(rebuiltPages(src,'完全不同的文档'),{})
+})
+
+test('中文页脚复读仅合并尾部唯一易混字符，不猜测实际编号',async()=>{
+  const {footerVariant}=await import('../../src/documents.mjs')
+  const rows=['说明','内部编号 BOOK-01']
+  assert.equal(footerVariant(rows,'内 部 编号 BOOK-O1'),1)
+  assert.equal(footerVariant(rows,'内部编号 BOOK-02'),-1)
+  assert.equal(footerVariant([...rows,rows[1]],'内部编号 BOOK-O1'),-1)
+  assert.equal(footerVariant(['内部编号\tBOOK-01'],'内部编号 BOOK-O1'),-1)
+})
+
+test('本机编排记录只存位置和选择，拦截损坏或缺行的记录',()=>{
+  const slice=sliceReader('function initialFlow(','function FlowDesk(')
+  const store=new Map()
+  const {layoutRecord,readLayout}=new Function('window',slice+';return {layoutRecord,readLayout}')({localStorage:{getItem:k=>store.get(k)}})
+  const l={page:4,ids:[2,4],foot:[7],pics:[{at:2,png:'图片内容'}],picture:true}
+  const f={ids:[2,4],widths:[60,40],lanes:[[4,'p0'],[2],[]],font:'serif',wrap:{p0:'right'},text:'模拟原文'}
+  const data=layoutRecord([l],{flows:{4:f},images:{4:true},single:{},chosen:0})
+  store.set('甲',JSON.stringify(data))
+  assert.doesNotMatch(store.get('甲'),/模拟原文|图片内容/)
+  assert.deepEqual(readLayout('甲',[l]).flows[4].lanes,f.lanes)
+  assert.deepEqual(readLayout('乙',[l]),{})
+  assert.equal(readLayout('甲',[{...l,ids:[2,5]}]).error,true)
+  store.set('甲','{')
+  assert.equal(readLayout('甲',[l]).error,true)
+})

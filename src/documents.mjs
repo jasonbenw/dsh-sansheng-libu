@@ -198,6 +198,22 @@ async function readFooter(dir,bytes,page,box,original){
   return line.length<=400&&/[\p{L}\d]{2}/u.test(line)?line:''
 }
 
+// 仅在尾部唯一编号有一个易混字符时并列核对，不自动修改原读数。
+export function footerVariant(lines,value){
+  const key=v=>v.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+  const needle=key(value)
+  if(needle.length<8||!/\d/.test(needle))return -1
+  const matches=[]
+  for(let i=Math.max(0,lines.length-6);i<lines.length;i++){
+    if(lines[i].includes('\t'))continue
+    const word=key(lines[i])
+    if(word.length!==needle.length)continue
+    const diff=[...word].map((c,j)=>c+needle[j]).filter(pair=>pair[0]!==pair[1])
+    if(diff.length===1&&['0o','o0','1l','l1','i1','1i'].includes(diff[0]))matches.push(i)
+  }
+  return matches.length===1?matches[0]:-1
+}
+
 export function footerResult(body,line){
   const compact=s=>s.replace(/\s/g,'')
   line=line.split('\n').filter(s=>s.trim()&&!compact(body).includes(compact(s))).join('\n')
@@ -757,7 +773,8 @@ async function recognize(dir,bytes,format,page,table,review=false){
   const original=body.split('\n')
   const extra=found.filter(value=>{
     if(review||key(value).length<8)return true
-    const i=original.findLastIndex(v=>!v.includes('\t')&&key(value)===key(v))
+    let i=original.findLastIndex(v=>!v.includes('\t')&&key(value)===key(v))
+    if(i<0&&found.length===1)i=footerVariant(original,value)
     if(i<0)return true
     if(value.replace(/\s/g,'')!==original[i].replace(/\s/g,''))variants[i]=value
     return false
@@ -769,7 +786,7 @@ async function recognize(dir,bytes,format,page,table,review=false){
   }
   if(grid&&art.header)grid.header=art.header
   const lines=content.split('\n')
-  const footerLines=[]
+  const footerLines=Object.keys(variants).map(Number)
   for(const value of found){
     const match=key(value)
     if(match.length<3)continue
@@ -913,6 +930,23 @@ export async function registeredPdfPage(bytes,page){
   finally{active=false;if(dir)await rm(dir,{recursive:true,force:true})}
 }
 
+// 仅当原页起始文字在重建稿中唯一出现且页序一致时提供跳转。
+export function rebuiltPages(text,extracted){
+  const compact=s=>s.replace(/\s/g,'')
+  const pages=extracted.split('\f').map(compact)
+  const marks=[...text.matchAll(/^【第 (\d+) 页】\n/gm)]
+  const starts={}
+  let previous=0
+  for(const [i,m] of marks.entries()){
+    const body=text.slice(m.index+m[0].length,marks[i+1]?.index)
+    const first=compact(body.trim().split('\n')[0]).slice(0,20)
+    if(first.length<5)continue
+    const hits=pages.flatMap((page,k)=>page.startsWith(first)?[k+1]:[])
+    if(hits.length===1&&hits[0]>previous)starts[m[1]]=previous=hits[0]
+  }
+  return starts
+}
+
 export async function documentJob({action,format,text,bytes,comments=[],scanTables,scanLayout,confirm,locate=false,page=1,table=false}){
   const layout=action==='layout'&&format==='docx'
   const preview=action==='preview'
@@ -1001,7 +1035,11 @@ export async function documentJob({action,format,text,bytes,comments=[],scanTabl
       }
     }
     if(output.length>5000000||!output.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error()
-    return {bytes:output.toString('base64')}
+    let starts
+    if(scanLayout&&pdf&&locate===true){
+      try{starts=rebuiltPages(text,(await run(pdf,['-layout','-','-'],output,dir)).toString())}catch{ /* 可手动选页 */ }
+    }
+    return {bytes:output.toString('base64'),...(starts?{starts}:{})}
   }catch(error){
     if(preview&&error.message==='预览可能缺少中文字体，请下载原文件核对。')throw error
     if(preview)throw Error('无法生成该页预览。请检查文件结构和页码，或下载文件核对。')
