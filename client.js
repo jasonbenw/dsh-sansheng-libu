@@ -4886,27 +4886,47 @@ const SSLComponents = {
       return {format:previewType(file).format,bytes:wordBytes(bytes)}
     }
 
-    function ScanTable({tables,draft,update,disabled}){
-      const [number,choose]=React.useState(0)
-      const lines=draft.split('\n'),table=tables[number]
-      return h('section',{className:'word-grid'},
-        tables.length>1&&h('select',{'aria-label':'选择扫描表格',value:number,onChange:e=>choose(+e.target.value)},
-          tables.map((t,i)=>h('option',{key:i,value:i},'第 '+t.page+' 页'))),
-        h('div',null,h('table',{'aria-label':'第 '+table.page+' 页扫描表格'},h('tbody',null,table.rows.map((row,r)=>
-          h('tr',{key:r},row.map(cell=>{
-            const i=table.start+r,values=lines[i].split('\t')
-            return h('td',{key:cell.col,colSpan:cell.width,rowSpan:cell.height},
-              h('input',{disabled,value:values[cell.col],title:values[cell.col],
-                'aria-label':'第 '+(r+1)+' 行第 '+(cell.col+1)+' 列',
-                onChange:e=>{
-                  values[cell.col]=e.target.value.replace(/\t/g,' ')
-                  const next=lines.slice()
-                  next[i]=values.join('\t')
-                  update(next.join('\n'))
-                }}))
-          })))))),
-        h('small',null,'请对照原页检查合并和空格。修改同步到正文，导出为文字。'))
+    function tableGroups(tables,source){
+      const lines=source.split('\n'),groups=[]
+      for(const t of tables){
+        const depth=Math.max(1,...t.rows[0].map(c=>c.height))
+        const labels=lines.slice(t.start,t.start+depth).map(s=>s.trim())
+        const signature=labels.join('').replace(/\s/g,'').length>=3&&t.width>=2&&depth<t.rows.length?
+          JSON.stringify([t.width,t.rows.slice(0,depth),labels]):null
+        const last=groups.at(-1)
+        if(signature&&last?.signature===signature&&last.items.at(-1).page+1===t.page)last.items.push(t)
+        else groups.push({signature,items:[t]})
+      }
+      return groups
     }
+
+    function ScanTable({tables,draft,text,update,disabled}){
+      const [number,choose]=React.useState(0)
+      const groups=React.useMemo(()=>tableGroups(tables,text),[tables,text])
+      const lines=draft.split('\n'),group=groups[number]||groups[0]
+      const label=g=>g.items.length>1?'第 '+g.items[0].page+'–'+g.items.at(-1).page+' 页 · 同表头续表':
+        '第 '+g.items[0].page+' 页'+(g.items[0].borderless?' · 无框表格':'')
+      return h('section',{className:'word-grid'},
+        groups.length>1?h('select',{'aria-label':'选择扫描表格',value:number,onChange:e=>choose(+e.target.value)},
+          groups.map((g,i)=>h('option',{key:i,value:i},label(g)))):h('small',null,label(group)),
+        h('div',null,group.items.map(table=>h('table',{key:table.page,'aria-label':'第 '+table.page+' 页扫描表格'},
+          group.items.length>1&&h('caption',{style:{textAlign:'left',padding:'8px 0'}},'第 '+table.page+' 页'),
+          h('tbody',null,table.rows.map((row,r)=>
+            h('tr',{key:r},row.map(cell=>{
+              const i=table.start+r,values=lines[i].split('\t')
+              return h('td',{key:cell.col,colSpan:cell.width,rowSpan:cell.height},
+                h('input',{disabled,value:values[cell.col],title:values[cell.col],
+                  'aria-label':'第 '+(r+1)+' 行第 '+(cell.col+1)+' 列',
+                  onChange:e=>{
+                    values[cell.col]=e.target.value.replace(/\t/g,' ')
+                    const next=lines.slice()
+                    next[i]=values.join('\t')
+                    update(next.join('\n'))
+                  }}))
+            }))))))),
+        h('small',null,'逐页核对合并与空格。修改仅作用于当前单元格。'))
+    }
+
 
     function gridAligned(tables,draft,text){
       const lines=draft.split('\n')
@@ -5031,6 +5051,7 @@ const SSLComponents = {
         finally{wait(false)}
       }
       const prepare=format=>queueDocument(()=>api('/libu/document',{action:'write',format,text:draft,
+        ...(scanReady?{scanTables}:{}),
         ...(format==='docx'&&word&&formatting?{bytes:wordBytes(word),comments:changes}:{})}))
       const save=async format=>{
         if(busy)return
@@ -5061,8 +5082,8 @@ const SSLComponents = {
         scanTables?.length>0&&!part&&h('div',{className:'word-tabs'},
           h('button',{'aria-pressed':section==='body',onClick:()=>selectTab('body')},'正文'),
           h('button',{'aria-pressed':section==='scan',onClick:()=>selectTab('scan'),disabled:!scanReady},'表格'),
-          !scanReady&&h('small',null,'正文行列已改变，请在正文核对。')),
-        section==='scan'&&h(ScanTable,{tables:scanTables,draft,update:edit,disabled:busy}),
+          !scanReady&&h('small',null,'行列已改变，将按文字导出。')),
+        section==='scan'&&h(ScanTable,{tables:scanTables,draft,text,update:edit,disabled:busy}),
         section==='tables'&&h(WordGrid,{tables:structure.tables,draft,update:edit,disabled:busy||saving}),
         section==='notes'&&h(WordNotes,{items:structure.comments,draft,changes:changes||[],update:notes.update,disabled:busy||saving}),
         section==='body'&&h(React.Fragment,null,
@@ -5088,7 +5109,7 @@ const SSLComponents = {
         draft.length>100000&&h('small',null,'正文超过十万字，请缩短后导出。'),
         word&&h('label',{className:'revision-nav'},h('input',{type:'checkbox',checked:formatting,disabled:busy||notes.dirty,onChange:e=>{keep(e.target.checked);report('')}}),'保留 Word 原格式'),
         word&&formatting?h('small',null,notes.dirty?'批注修改仅随原格式 Word 保存，不纳入纯文字稿或模型追问。':structured?'保留表格、批注与页眉页脚。PDF 另行排版。':'支持段内改字和普通正文段落增删。保留图片、页眉页脚和文档属性，PDF 另行排版。'):
-        h('small',null,submit?'候选稿另存完整正文，办公文档转为 Word，不保留图片、表格样式和签章。':'导出完整正文，重新排版，不保留图片、表格样式和签章。'),
+        h('small',null,scanReady?'按识别结构导出表格，保留合并、框线类型和分页标记。请核对版式。':submit?'候选稿另存完整正文，办公文档转为 Word，不保留图片、表格样式和签章。':'导出完整正文，重新排版，不保留图片、表格样式和签章。'),
         h('div',{className:'sh-actions'},
           saveText&&bodyDirty&&!notes.dirty&&h('button',{className:'sh-btn primary',disabled:busy||saving||draft.trim().length<2||draft.length>100000,
             title:'另存为工作包中的纯文字交付记录，不覆盖原文件',onClick:async()=>{

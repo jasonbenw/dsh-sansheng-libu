@@ -102,6 +102,43 @@ export function scanGrid(text){
   return {rows:grid,width}
 }
 
+// 合并同一行内的笔画断点，不跨越真实行距。
+function inkBands(values,threshold,gap){
+  const out=[]
+  for(let i=0;i<values.length;i++)if(values[i]>=threshold){
+    const last=out.at(-1)
+    if(last&&i-last.end<=gap+1)last.end=i
+    else out.push({start:i,end:i})
+  }
+  return out
+}
+
+// 无框表格要求多行具有一致的留白分栏，避免把普通分段或双栏正文当作表格。
+function openColumns(pixels,w,h,rows,stop){
+  const lines=inkBands(rows.subarray(0,stop),4,4)
+  if(lines.length<4||lines.length>100)return null
+  const counts=new Uint32Array(w)
+  for(const {start,end} of lines){
+    if(end-start<5||end-start>h*.12)return null
+    for(let y=start;y<=end;y++)for(let x=0;x<w;x++)if(pixels[y*w+x]<175)counts[x]++
+  }
+  const columns=inkBands(counts,2,Math.ceil(w*.04))
+  if(columns.length<3||columns.length>24||columns.at(-1).end-columns[0].start<w*.5)return null
+  for(const {start,end} of lines){
+    let filled=0
+    for(const col of columns){
+      let n=0
+      for(let y=start;y<=end&&n<12;y++)for(let x=col.start;x<=col.end&&n<12;x++)
+        if(pixels[y*w+x]<175)n++
+      if(n>=12)filled++
+    }
+    if(filled<Math.max(2,columns.length-1))return null
+  }
+  const edges=[0,...columns.slice(1).map((col,i)=>Math.round((columns[i].end+col.start)/2)),w]
+  return edges.slice(1).map((x,i)=>x-edges[i])
+}
+
+
 // 判断独立网格和页面下方孤立的小字行。标题、正文与表格混排时优先保留全文。
 export function pageFeatures({pixels,w,h}){
   const rows=new Uint32Array(h),cols=new Uint32Array(w)
@@ -115,28 +152,56 @@ export function pageFeatures({pixels,w,h}){
       top=Math.min(top,y);bottom=y
     }
   }
-  const footer=right-left>=40&&bottom-top>=5&&bottom-top<=Math.min(44,h*.035)&&
+  const parts=inkBands(rows.subarray(first),3,3)
+  const footer=right-left>=40&&parts.length>0&&parts.length<=4&&
+    parts.every(({start,end})=>end-start>=4&&end-start<=Math.min(44,h*.035))&&
     top>=first+4&&!rows.slice(top-8,top).some(n=>n>2)?{left,right,top,bottom}:null
+  const footers=footer?parts.map(({start,end})=>{
+    let left=w,right=-1
+    for(let y=first+start;y<=first+end;y++)for(let x=0;x<w;x++)if(pixels[y*w+x]<199){
+      left=Math.min(left,x);right=Math.max(right,x)
+    }
+    return {left,right,top:first+start,bottom:first+end}
+  }):[]
   const bands=(values,threshold)=>values.reduce((num,n,i)=>num+Number(n>=threshold&&(!i||values[i-1]<threshold)),0)
   const a=rows.findIndex(n=>n>w*.45),b=rows.findLastIndex(n=>n>w*.45)
   const table=a>=0&&b-a>h*.15&&bands(rows,w*.45)>=3&&bands(cols,(b-a)*.65)>=3&&
     !rows.slice(0,Math.max(0,a-4)).some(n=>n>5)&&!rows.slice(b+5,footer?.top??h).some(n=>n>5)
-  return {footer,table}
+  const open=table?null:openColumns(pixels,w,h,rows,footer?.top??h)
+  const borders=table?inkBands(cols,(b-a)*.65,3).map(v=>v.start):[]
+  const yGrid=table?inkBands(rows,w*.45,3).map(v=>v.start):[]
+  const heights=table?yGrid.slice(1).map((y,i)=>y-yGrid[i]):[]
+  return {footer,footers,heights,table:table||!!open,borderless:!!open,
+    widths:open||borders.slice(1).map((x,i)=>x-borders[i])}
+
 }
 
-async function readFooter(dir,bytes,page,box){
-  const x=Math.max(0,box.left-12)*3,y=Math.max(0,box.top-12)*3
-  const args=['-f',String(page),'-l',String(page),'-singlefile','-gray','-scale-to','4800',
-    '-x',String(x),'-y',String(y),'-W',String((box.right-box.left+25)*3),'-H',String((box.bottom-box.top+25)*3),'-',join(dir,'footer')]
-  await run(raster,args,bytes,dir,15000)
-  const result=await run(probe,['stdin','stdout','--psm','7','-l','eng+chi_sim'],await readFile(join(dir,'footer.pgm')),dir,6000)
+async function readFooter(dir,bytes,page,box,original){
+  let input
+  if(original){
+    const {w,h,pixels}=original
+    const x=Math.max(0,box.left-10),y=Math.max(0,box.top-10)
+    const width=(Math.min(w,box.right+11)-x)*3,height=(Math.min(h,box.bottom+11)-y)*3
+    const out=Buffer.alloc(width*height)
+    for(let r=0;r<height;r++)for(let c=0;c<width;c++)
+      out[r*width+c]=pixels[(y+Math.floor(r/3))*w+x+Math.floor(c/3)]
+    input=pgm({pixels:out,w:width,h:height})
+  }else{
+    const x=Math.max(0,box.left-12)*3,y=Math.max(0,box.top-12)*3
+    const args=['-f',String(page),'-l',String(page),'-singlefile','-gray','-scale-to','4800',
+      '-x',String(x),'-y',String(y),'-W',String((box.right-box.left+25)*3),'-H',String((box.bottom-box.top+25)*3),'-',join(dir,'footer')]
+    await run(raster,args,bytes,dir,15000)
+    input=await readFile(join(dir,'footer.pgm'))
+  }
+  const result=await run(probe,['stdin','stdout','--psm','7','-l','eng+chi_sim'],input,dir,6000)
   const line=result.toString().replace(/\s+/g,' ').trim()
   return line.length<=400&&/[\p{L}\d]{2}/u.test(line)?line:''
 }
 
 export function footerResult(body,line){
   const compact=s=>s.replace(/\s/g,'')
-  if(!line||compact(body).includes(compact(line)))return body
+  line=line.split('\n').filter(s=>s.trim()&&!compact(body).includes(compact(s))).join('\n')
+  if(!line)return body
   return body+'\n\n〔页脚候选，需核对〕\n'+line
 }
 
@@ -513,7 +578,9 @@ async function scanInput(dir,format,bytes,page,image,table){
   if(process.platform==='darwin'&&existsSync('/usr/bin/sips')){
     const target=join(dir,'scan.bmp')
     await run('/usr/bin/sips',['-s','format','bmp','-Z','1600',image,'--out',target],null,dir,15000)
-    return orientScan(await readFile(target),dir,table)
+    const raw=await readFile(target),original=scanPixels(raw)
+    const features=pageFeatures(original)
+    return {...await orientScan(raw,dir,table||features.table),...features,original}
   }
   return null
 }
@@ -521,11 +588,12 @@ async function scanInput(dir,format,bytes,page,image,table){
 async function recognize(dir,bytes,format,page,table){
   const image=join(dir,'page.'+(format==='pdf'?'png':format))
   if(format!=='pdf')await writeFile(image,bytes)
-  let input=image,enhancement='',box=null
+  let input=image,enhancement='',boxes=[],features=null
   try{
     const scan=await scanInput(dir,format,bytes,page,image,table)
+    features=scan
     if(scan?.table)table=true
-    if(scan?.footer&&!scan.flat&&!scan.turn)box=scan.footer
+    if(scan?.footer&&!scan.flat&&!scan.turn)boxes=scan.footers
     if(!scan||scan.uncertain)enhancement='方向待核对'
     if(scan?.png){
       const target=join(dir,'normalized.png')
@@ -544,9 +612,20 @@ async function recognize(dir,bytes,format,page,table){
   if(!text||text.length>10000)throw Error()
   const grid=table?scanGrid(text):null
   const body=table?tableText(text):text
-  let line=''
-  if(box&&probe)try{line=await readFooter(dir,bytes,page,box)}catch{ /* 保留正文，提示人工核对 */ }
-  const note=box?(line?'页脚需核对':'请检查小字页脚'):''
+  if(grid){
+    if(features?.widths?.length===grid.width&&features.heights?.length===grid.rows.length)grid.heights=features.heights
+    grid.borderless=!!features?.borderless
+    if(features?.widths?.length===grid.width)grid.widths=features.widths
+  }
+  const found=[]
+  if(probe)for(const box of boxes){
+    try{
+      const result=await readFooter(dir,bytes,page,box,features.original)
+      if(result)found.push(result)
+    }catch{ /* 其他页脚仍可独立复读 */ }
+  }
+  const line=found.join('\n')
+  const note=boxes.length?(found.length===boxes.length?'页脚需核对':'请检查小字页脚'):''
   return {text:footerResult(body,line),grid,enhancement:[enhancement,table&&!grid?'表格结构待核对':'',note].filter(Boolean).join(' · ')}
 }
 
@@ -628,13 +707,17 @@ export async function inspectPdf(bytes){
 }
 
 
+async function officeFonts(dir){
+    if(process.platform==='darwin')await writeFile(join(dir,'fonts.conf'),
+      '<fontconfig><dir>/System/Library/Fonts</dir><dir>/Library/Fonts</dir><cachedir>~/.cache/fonts</cachedir><alias><family>sans-serif</family><prefer><family>Hiragino Sans GB</family><family>Arial Unicode MS</family></prefer></alias></fontconfig>')
+}
+
 // 预览只在本机临时目录生成，浏览器持有 PDF，翻页不重复运行 Office。
 async function previewPage(dir,bytes,format,page,locate){
   let pdfBytes=bytes
   if(format==='docx'){
     const verified=await run(python,['-I','-S',word,'preview'],bytes,dir)
-    if(process.platform==='darwin')await writeFile(join(dir,'fonts.conf'),
-      '<fontconfig><dir>/System/Library/Fonts</dir><dir>/Library/Fonts</dir><cachedir>~/.cache/fonts</cachedir><alias><family>sans-serif</family><prefer><family>Hiragino Sans GB</family><family>Arial Unicode MS</family></prefer></alias></fontconfig>')
+    await officeFonts(dir)
     const source=join(dir,'review.docx')
     await writeFile(source,verified,{flag:'wx'})
     await run(office,['-env:UserInstallation='+pathToFileURL(join(dir,'profile')).href,
@@ -677,7 +760,7 @@ export async function registeredPdfPage(bytes,page){
   finally{active=false;if(dir)await rm(dir,{recursive:true,force:true})}
 }
 
-export async function documentJob({action,format,text,bytes,comments=[],confirm,locate=false,page=1,table=false}){
+export async function documentJob({action,format,text,bytes,comments=[],scanTables,confirm,locate=false,page=1,table=false}){
   const layout=action==='layout'&&format==='docx'
   const preview=action==='preview'
   if(preview){
@@ -694,6 +777,10 @@ export async function documentJob({action,format,text,bytes,comments=[],confirm,
     if(format==='pdf'&&!raster)throw Error('缺少 pdftoppm，请改用单页图片')
   }
   const reading=action==='read'||preview||layout||counting
+  if(scanTables!==undefined){
+    if(action!=='write'||bytes!==undefined||!Array.isArray(scanTables)||!scanTables.length||scanTables.length>10||
+        !python||format==='pdf'&&!office)throw Error('表格导出需要 Python，PDF 另需本机 LibreOffice。')
+  }
   const patching=!reading&&!ocr&&format==='docx'&&bytes!==undefined
   if(!Array.isArray(comments)||comments.length>500||comments.length&&(!patching||JSON.stringify(comments).length>80000))throw Error('批注仅支持原格式 Word，请核对修改数量和长度')
   if(reading||ocr||patching){
@@ -731,20 +818,34 @@ export async function documentJob({action,format,text,bytes,comments=[],confirm,
       const result=await run(python,['-I','-S',word,'patch'],Buffer.from(JSON.stringify({text,comments})),dir)
       return {bytes:result.toString('base64'),preserved:true}
     }
-    if(format==='pdf'&&swift){
+    if(format==='pdf'&&swift&&!scanTables){
       const target=join(dir,'draft.pdf')
       await run(swift,[fileURLToPath(new URL('./text-pdf.swift',import.meta.url)),target],Buffer.from(text),dir)
       const output=await readFile(target)
       if(output.length>5000000)throw Error()
       return {bytes:output.toString('base64')}
     }
-    const doc=await run(python,['-I','-S',word,'write'],Buffer.from(text),dir)
+    const doc=scanTables?
+      await run(python,['-I','-S',word,'scan-write'],Buffer.from(JSON.stringify({text,tables:scanTables})),dir):
+      await run(python,['-I','-S',word,'write'],Buffer.from(text),dir)
     if(format==='docx')return {bytes:doc.toString('base64')}
     // 只转换程序生成的纯文字稿，原始附件不会交给办公软件。
+    if(scanTables)await officeFonts(dir)
     const file=join(dir,'draft.docx')
     await writeFile(file,doc)
     await run(office,['-env:UserInstallation='+pathToFileURL(join(dir,'profile')).href,'--headless','--norestore','--convert-to','pdf','--outdir',dir,file],null,dir)
     const output=await readFile(join(dir,'draft.pdf'))
+    if(scanTables&&pdf&&raster&&info&&/[一-鿿]/.test(text)){
+      const pages=Number(/^Pages:\s+(\d+)/m.exec((await run(info,['-'],output,dir)).toString())?.[1])
+      if(!pages||pages>30)throw Error()
+      for(let n=1;n<=pages;n++){
+        const range=['-f',String(n),'-l',String(n)]
+        const bbox=(await run(pdf,['-bbox',...range,'-','-'],output,dir)).toString()
+        if(!/[一-鿿]/.test(bbox))continue
+        const image=await run(raster,[...range,'-scale-to','960','-singlefile','-gray','-'],output,dir)
+        if(missingInk(bbox,image))throw Error('表格可能缺少中文字体，请使用 Word 导出。')
+      }
+    }
     if(output.length>5000000||!output.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error()
     return {bytes:output.toString('base64')}
   }catch(error){
@@ -752,6 +853,8 @@ export async function documentJob({action,format,text,bytes,comments=[],confirm,
     if(preview)throw Error('无法生成该页预览。请检查文件结构和页码，或下载文件核对。')
     if(layout)throw Error('无法安全读取表格或批注，请下载原件核对。')
     if(patching)throw Error('无法保留原格式。请检查表格、标题、制表符、域或修订痕迹，或取消保留格式后生成纯文字稿。')
+    if(scanTables&&error.message?.startsWith('表格可能缺少'))throw error
+    if(scanTables)throw Error('表格导出未完成，请核对合并关系、行列和本机转换工具。')
     if(ocr)throw Error('本机识别失败，请检查页码、图像、模型兼容性和可用内存。')
     throw Error(reading?'正文无法提取，请检查扫描件、加密、损坏或超长文档。可改用文字摘录。':'生成文档失败，请检查本机工具或缩短正文后重试。')
   }finally{
