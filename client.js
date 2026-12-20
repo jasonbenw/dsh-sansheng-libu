@@ -2452,6 +2452,42 @@ const SSLComponents = {
  .sh-jade .sh-receipt .proof-tools button{flex:none}
 }
 
+[data-sansheng].sh-jade[data-page]{min-height:0;background:#efe6d0}
+.sh-jade .ink-scroll{position:sticky;top:0;height:100dvh;margin-bottom:-100dvh;overflow:hidden;pointer-events:none;isolation:isolate;z-index:-2;background:linear-gradient(#eedcc0,#fdf6dd 60%,#80a7a0)}
+.sh-jade .ink-scroll canvas{position:absolute;inset:0;width:100%;height:100%}
+.sh-jade .ink-haze,.sh-jade .ink-lake{position:absolute;inset:0 -30%;background:radial-gradient(ellipse 32% 8% at 26% 42%,#fff5dbcc,transparent),radial-gradient(ellipse 24% 7% at 71% 31%,#fff9e5ab,transparent)}
+.sh-jade .ink-haze.near{top:31%;opacity:.9;scale:-1 1}
+.sh-jade .ink-lake{top:66%;background:radial-gradient(ellipse 8% 1% at 44% 53%,#fff6d6,transparent),radial-gradient(ellipse 14% .7% at 60% 64%,#fff5da,transparent),radial-gradient(ellipse 6% 1% at 50% 72%,#fffad7,transparent)}
+.sh-jade[data-page] .sh-body .outcome-nav{background:#fff9eac9;backdrop-filter:blur(14px);justify-self:start;border-radius:24px;padding:4px}
+@container imperial (min-width:901px){
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama{background:transparent;mask-image:linear-gradient(90deg,#000 25%,transparent 64%)}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama img{mask-image:linear-gradient(transparent 5%,black 30%,black 58%,transparent 86%)}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama:after{background:linear-gradient(transparent 56%,#0b363bd4 91%)}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .jg-flight{left:15%;top:16%;width:11%}
+}
+@container imperial (max-width:700px){
+ .sh-jade .ink-scroll canvas{width:160%;left:-28%}
+}
+@media(prefers-reduced-motion:no-preference){
+ .sh-jade .ink-haze{animation:ink-float 21s ease-in-out infinite alternate}
+ .sh-jade .ink-haze.near{animation-duration:34s;animation-delay:-17s}
+ .sh-jade .ink-lake{animation:ink-glint 8s ease-in-out infinite alternate}
+}
+@keyframes ink-float{from{translate:-12% -2%}to{translate:13% 3%}}
+@keyframes ink-glint{from{opacity:.35;translate:-3% 0}to{opacity:1;translate:4% 1%}}
+
+body>#root>[data-sansheng].sh-jade[data-page]{min-height:100dvh}
+.sh-jade .court-banner .jg-flight{position:absolute;top:12%;left:75%;width:86px;pointer-events:none;z-index:-1}
+.sh-jade .sh-panorama .jg-flight .jg-far,.sh-jade .court-banner .jg-far{fill:#324943}
+.sh-jade .sh-panorama .jg-flight svg,.sh-jade .court-banner .jg-flight svg{stroke:#273b3b;stroke-width:1.35;filter:drop-shadow(0 1px 2px #35362238)}
+.sh-jade .sh-split .court-banner .jg-flight{width:52px}
+@media(prefers-reduced-motion:no-preference){
+ .sh-jade .court-banner .jg-flight{animation:ink-pass 18s linear -7s infinite}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .jg-flight{animation:ink-court 23s linear -9s infinite}
+}
+@keyframes ink-pass{from{left:-18%;translate:0 10%}to{left:110%;translate:0 -16%}}
+@keyframes ink-court{0%{left:-12%;translate:0 40%}48%{left:24%;translate:0 -6%}100%{left:66%;translate:0 80%}}
+
 `
 
     async function api(path, body, signal) {
@@ -3848,17 +3884,104 @@ const SSLComponents = {
             fill:['#133e40','#294f47','#315a50','#37655a','#547763'][n],
             d:'M0 12Q-10 8 -32 6L-18 4 -29 0 -15 1 -24 -5 -10 0 -14 -10 -5 -3 -6 -14 0 -4 6 -13 5 -3 19 -10 11 -1 24 -5 15 2 31 1 21 6 29 9Z'})))))
     })
-    function Palace(){
-      return h('div',{className:'sh-panorama','aria-hidden':true},
-        h('img',{src:API+'/libu/palace.webp',alt:'',decoding:'async'}),
-        h('div',{className:'jg-mist'}),
-        h('div',{className:'jg-flight'},[0,1].map(i=>h('svg',{key:i,viewBox:'0 0 100 66',fill:'#fff9e7',stroke:'#5f5540',strokeWidth:.9},
+    function Cranes(){return h('div',{className:'jg-flight'},[0,1].map(i=>h('svg',{key:i,viewBox:'0 0 100 66',fill:'#fff9e7',stroke:'#5f5540',strokeWidth:.9},
           h('path',{d:'M4 48L40 36 9 51',fill:'none',stroke:'#433b32',strokeWidth:1.4}),
           h('path',{className:'jg-far',d:'M48 38Q50 10 28 6L35 14 25 10 32 20Q32 34 48 38Z'}),
           h('path',{d:'M25 42Q33 31 51 31L82 23Q89 18 97 21L88 24 55 35Q48 43 25 42Z'}),
           h('path',{d:'M53 34L83 22 90 22 83 25Z',fill:'#293636'}),
           h('path',{className:'jg-wing',d:'M50 36Q37 34 19 11L8 7 11 15 4 12 12 24 4 22Q15 42 36 41Z'}),
-          h('circle',{cx:85,cy:21,r:2,stroke:'none',fill:'#b64128'})))),
+          h('circle',{cx:85,cy:21,r:2,stroke:'none',fill:'#b64128'}))))}
+    // 固定种子绘制青绿山水。山石、松林和纸纹只画一次，动景由合成层承载。
+    const InkScroll=React.memo(function InkScroll(){
+      const sheet=React.useRef(null)
+      React.useEffect(()=>{
+        if(!window.CanvasRenderingContext2D)return
+        const g=sheet.current?.getContext('2d')
+        if(!g)return
+        let seed=1751
+        const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+        const W=1800,H=1080
+        const wash=(a,b,c,d)=>{
+          const v=g.createLinearGradient(0,a,0,b)
+          v.addColorStop(0,c);v.addColorStop(1,d);return v
+        }
+        const stroke=(x,y,u,v,color,size=1)=>{
+          g.strokeStyle=color;g.lineWidth=size;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()
+        }
+        const pine=(x,y,h,ink)=>{
+          const lean=(rand()-.5)*h*.45
+          stroke(x,y,x+lean,y-h,ink,h*.042)
+          for(let k=0;k<7;k++){
+            const t=.28+k*.11,side=k%2?1:-1
+            const a=x+lean*t,b=y-t*h,u=a+side*h*(1.18-t)*(.16+rand()*.34)
+            stroke(a,b,u,b-h*.1,ink,h*.026)
+            for(let j=0;j<20;j++){
+              const z=(rand()-.5)*h*.41
+              stroke(u+z,b-h*.1,u+z*.9,b-h*(.11+rand()*.09)+Math.abs(z)*.24,ink,h*.032)
+            }
+          }
+        }
+        const ridge=(peaks,floor,ink,fog,trees)=>{
+          const y=[]
+          const fracture=(x,a,u,b)=>{
+            y[x]=a;y[u]=b
+            if(u-x<2)return
+            const mid=(u+x)>>1,h=(a+b)/2+(rand()-.5)*Math.pow(u-x,.77)*1.22
+            fracture(x,a,mid,h);fracture(mid,h,u,b)
+          }
+          peaks.slice(1).forEach(([u,b],i)=>fracture(...peaks[i],u,b))
+          const start=peaks[0][0],end=peaks.at(-1)[0]
+          g.save();g.beginPath();g.moveTo(start,floor)
+          for(let i=start;i<=end;i++)g.lineTo(i,y[i])
+          g.lineTo(end,floor);g.closePath();g.clip()
+          g.fillStyle=wash(Math.min(...peaks.map(p=>p[1])),floor,ink,fog)
+          g.fillRect(0,0,W,H)
+          for(let i=start;i<end;i+=2){
+            const x=i+rand()*5,b=y[i],l=(floor-b)*rand()
+            const tone=y[Math.max(start,i-9)]>b?'#ffedbd33':'#0f414027'
+            g.beginPath();g.moveTo(x,b)
+            g.bezierCurveTo(x+18,b+l*.22,x-30,b+l*.69,x-48,b+l)
+            g.strokeStyle=tone;g.lineWidth=rand()*3;g.stroke()
+            for(let j=0;j<6;j++)stroke(x,b+j*2,x+rand()*6,b+j*2-3,'#113e391f',rand()*3)
+          }
+          g.restore()
+          if(trees)for(let i=start;i<end;i+=4+Math.floor(rand()*15)){
+            if(floor-y[i]>26&&rand()<.8)pine(i,y[i]+8,trees*(.2+rand()*.9),ink)
+          }
+        }
+        g.fillStyle=wash(0,690,'#ead8b8','#fff7e4');g.fillRect(0,0,W,H)
+        g.fillStyle='#d76a45ad';g.beginPath();g.arc(614,177,55,0,Math.PI*2);g.fill()
+        ridge([[0,226],[167,105],[317,314],[457,245],[685,479],[906,331],[1120,441],[1450,253],[1663,124],[1800,258]],690,'#85a79d','#fff6e3',0)
+        ridge([[0,415],[235,266],[338,378],[442,335],[667,543],[1130,495],[1333,378],[1458,428],[1560,285],[1800,180]],713,'#507e79','#faf2db',15)
+        ridge([[0,138],[87,242],[156,204],[252,521],[347,463],[565,678],[825,730]],735,'#225957','#eedfc0',24)
+        ridge([[955,730],[1336,540],[1449,586],[1590,364],[1686,432],[1800,265]],735,'#20615c','#e4e4c9',32)
+        g.fillStyle=wash(710,H,'#f9edd3','#77a8a0');g.fillRect(0,710,W,H-710)
+        for(let i=0;i<2600;i++){
+          const x=rand()*W,y=710+rand()*370
+          stroke(x,y,x+rand()*95,y,rand()>.4?'#fff6dc52':'#20545415',rand()*1.7)
+        }
+        ridge([[0,485],[103,537],[211,712],[298,678],[416,830],[678,877]],885,'#143f40','#658b77',55)
+        ridge([[1100,914],[1386,844],[1451,788],[1537,813],[1721,550],[1800,608]],925,'#164443','#5e856e',62)
+        ridge([[0,782],[214,901],[383,1030],[544,1080]],1080,'#123937','#1b4944',95)
+        ridge([[1400,1080],[1575,992],[1760,816],[1800,853]],1080,'#173d38','#21514b',106)
+        const paper=g.getImageData(0,0,W,H)
+        for(let p=0;p<paper.data.length;p+=4){
+          const grain=(rand()-.5)*16
+          for(let c=0;c<3;c++)paper.data[p+c]+=grain
+        }
+        g.putImageData(paper,0,0)
+      },[])
+      return h('div',{className:'ink-scroll','aria-hidden':true},
+        h('canvas',{ref:sheet,width:1800,height:1080}),
+        h('div',{className:'ink-haze'}),h('div',{className:'ink-haze near'}),
+        h('div',{className:'ink-lake'}))
+    })
+
+    function Palace(){
+      return h('div',{className:'sh-panorama','aria-hidden':true},
+        h('img',{src:API+'/libu/palace.webp',alt:'',decoding:'async'}),
+        h('div',{className:'jg-mist'}),
+        h(Cranes),
         h(Pine,{side:'left'}),h(Pine,{side:'right'}))
     }
 
@@ -8005,8 +8128,9 @@ const SSLComponents = {
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.52','data-page':tab },
+      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.53','data-page':tab },
         h('style', null, CSS),
+        h(InkScroll),
         h('header', { className: 'sh-head' },
           h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, '三省六部'))), h('div', { className: 'sh-actions' }, h(QuickJump,{items:shortcuts,visit:jump}),h('button',{className:'sh-btn',onClick:()=>setChatOpen(true)},'临朝议事'),
             h('button',{className:'sh-btn','aria-label':'刷新',title:'刷新',onClick:()=>void reload()},'↻'))),
@@ -8019,7 +8143,7 @@ const SSLComponents = {
         h('main', { className: 'sh-body'+(sections[parent]?' sh-split':'') },
           tab!=='朝堂'&&h('section',{className:'court-banner','data-place':parent,'aria-label':'栏目概览'},
             h('img',{key:parent,className:'court-scenery',src:API+'/libu/palace.webp',alt:'',decoding:'async'}),
-            h('div',{className:'court-intro'},
+            h(Cranes),h('div',{className:'court-intro'},
               h('h2',null,tabItems.find(([id])=>id===parent)?.[1]),
               project&&['pending','memorials','risk','值房','史馆','成效与国库'].includes(tab)&&
                 h('div',{className:'court-scope'},state.projects.length===1?h('span',null,project.title):
