@@ -214,6 +214,17 @@ export function footerVariant(lines,value){
   return matches.length===1?matches[0]:-1
 }
 
+// 主识别与复读的中文标签不同时，只把同一短编号列作待核对选项。
+export function lowFooter(lines,value){
+  const i=lines.findLastIndex(v=>v.trim())
+  const line=lines[i]?.trim()
+  if(!line||line.length>48||value.length>48||line.includes('\t')||!/[一-鿿]{2}/.test(line))return -1
+  const code=line.match(/([A-Za-z]{2,10}[-_]\d{2,12})$/)?.[1]
+  if(!code||lines.filter(v=>v.includes(code)).length!==1)return -1
+  const read=value.trim().split(/\s+/).at(-1).replace(/[!Il]$/,'1')
+  return read.toUpperCase()===code.toUpperCase()?i:-1
+}
+
 export function footerResult(body,line){
   const compact=s=>s.replace(/\s/g,'')
   line=line.split('\n').filter(s=>s.trim()&&!compact(body).includes(compact(s))).join('\n')
@@ -583,14 +594,67 @@ async function orientScan(raw,dir,table){
 }
 
 
+// 只有整页单幅低分辨率扫描才平滑放大后的阶梯边缘。原页和取样坐标保持不变。
+export function scanDensity(list,page){
+  const items=list.split('\n').map(line=>line.trim().split(/\s+/)).filter(row=>+row[0]===page&&row[2]==='image')
+  if(items.length!==1)return 0
+  const row=items[0],w=+row[3],h=+row[4],x=+row[12],y=+row[13]
+  if(!(x>=30&&y>=30&&x<=115&&y<=115&&w/x>=4&&h/y>=4&&Math.max(w,h)<=1300))return 0
+  return Math.max(w,h)
+}
+
+export function softenSteps({pixels,w,h},native){
+  if(!(native>0&&native<Math.max(w,h)*.72)||pixels.length!==w*h)return null
+  const out=Buffer.from(pixels)
+  // 低通平滑后补回笔画局部反差。平坦背景不改变，避免压掉淡字。
+  const temp=Buffer.from(pixels)
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x
+    temp[i]=(pixels[i-1]+pixels[i]*2+pixels[i+1]+2)>>2
+  }
+  for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
+    const i=y*w+x,v=(temp[i-w]+temp[i]*2+temp[i+w])/4
+    const surround=(temp[i-3]+temp[i+3]+temp[i-3*w]+temp[i+3*w])/4
+    out[i]=Math.max(0,Math.min(255,Math.round(v+.28*(v-surround))))
+  }
+  return {pixels:out,w,h}
+}
+
+// 仅缩掉四周连续空白，给小字更多识别面积。坐标和页脚复读仍使用整页。
+export function trimScanSpace({pixels,w,h}){
+  let x0=w,x1=-1,y0=h,y1=-1
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(pixels[y*w+x]<225){
+    x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)
+  }
+  const pad=Math.ceil(Math.max(w,h)*.02)
+  if(x1-x0<w*.6||y1-y0<h*.6||Math.min(x0,y0,w-1-x1,h-1-y1)<pad)return null
+  const width=x1-x0+1+2*pad,height=y1-y0+1+2*pad
+  const out=Buffer.alloc(width*height)
+  for(let y=0;y<height;y++){
+    const start=(y+y0-pad)*w+x0-pad
+    pixels.copy(out,y*width,start,start+width)
+  }
+  return {pixels:out,w:width,h:height}
+}
+
 async function scanInput(dir,format,bytes,page,image,table){
   if(format==='pdf'){
     const args=['-f',String(page),'-l',String(page),'-singlefile','-scale-to','1600','-gray','-',join(dir,'scan')]
     await run(raster,args,bytes,dir)
     const raw=await readFile(join(dir,'scan.pgm'))
-    const features=pageFeatures(scanPixels(raw))
-    const scan=await orientScan(raw,dir,table||features.table)
-    return {...scan,...features}
+    const sheet=scanPixels(raw),features=pageFeatures(sheet)
+    let native=0
+    if(pdfImages&&!table&&!features.table){
+      try{
+        const list=await run(pdfImages,['-f',String(page),'-l',String(page),'-list','-'],bytes,dir,8000)
+        native=scanDensity(list.toString(),page)
+      }catch{ /* 旧版工具仍按常规路径识别 */ }
+    }
+    const enhanced=softenSteps(sheet,native)
+    const improved=enhanced&&native<650?trimScanSpace(enhanced)||enhanced:enhanced
+    const scan=await orientScan(improved?pgm(improved):raw,dir,table||features.table)
+    if(improved&&!scan.png&&!scan.uncertain)scan.png=grayPng(improved.pixels,improved.w,improved.h)
+    return {...scan,...features,low:!!native}
   }
   if(process.platform==='darwin'&&existsSync('/usr/bin/sips')){
     const target=join(dir,'scan.bmp')
@@ -766,15 +830,20 @@ async function recognize(dir,bytes,format,page,table,review=false){
       if(result)found.push(result)
     }catch{ /* 其他页脚仍可独立复读 */ }
   }
-  const line=found.join('\n')
+
+  if(features?.low)enhancement=['低清扫描，请核对小字',enhancement].filter(Boolean).join(' · ')
   const note=boxes.length?(found.length===boxes.length?'页脚需核对':'请检查小字页脚'):''
-  const variants={}
+  const variants={},weak=[]
   const key=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
   const original=body.split('\n')
   const extra=found.filter(value=>{
     if(review||key(value).length<8)return true
     let i=original.findLastIndex(v=>!v.includes('\t')&&key(value)===key(v))
     if(i<0&&found.length===1)i=footerVariant(original,value)
+    if(i<0&&features?.low&&found.length===1){
+      i=lowFooter(original,value)
+      if(i>=0)weak.push(i)
+    }
     if(i<0)return true
     if(value.replace(/\s/g,'')!==original[i].replace(/\s/g,''))variants[i]=value
     return false
@@ -796,7 +865,7 @@ async function recognize(dir,bytes,format,page,table,review=false){
   }
   const marker=lines.indexOf('〔页脚候选，需核对〕')
   if(marker>=0)for(let i=marker+1;i<lines.length;i++)if(lines[i]&&!footerLines.includes(i))footerLines.push(i)
-  return {text:content,grid,variants,lineStyles:art.lineStyles,picture:art.picture,pictures:art.pictures,columns:art.columns,footerLines:footerLines.sort((a,b)=>a-b),enhancement:[enhancement,table&&!grid?'表格结构待核对':'',note].filter(Boolean).join(' · ')}
+  return {text:content,grid,variants,weak,lineStyles:art.lineStyles,picture:art.picture,pictures:art.pictures,columns:art.columns,footerLines:footerLines.sort((a,b)=>a-b),enhancement:[enhancement,table&&!grid?'表格结构待核对':'',note].filter(Boolean).join(' · ')}
 }
 
 // PDF 有文字层也可能缺字。对照中文位置和实际灰度像素，排除大面积空白。
@@ -930,21 +999,37 @@ export async function registeredPdfPage(bytes,page){
   finally{active=false;if(dir)await rm(dir,{recursive:true,force:true})}
 }
 
-// 仅当原页起始文字在重建稿中唯一出现且页序一致时提供跳转。
+// 同题页用标题后的正文定位；只有唯一匹配且顺序不冲突才跳转。
 export function rebuiltPages(text,extracted){
-  const compact=s=>s.replace(/\s/g,'')
+  const compact=s=>s.normalize('NFC').replace(/\s/g,'')
   const pages=extracted.split('\f').map(compact)
   const marks=[...text.matchAll(/^【第 (\d+) 页】\n/gm)]
-  const starts={}
-  let previous=0
-  for(const [i,m] of marks.entries()){
-    const body=text.slice(m.index+m[0].length,marks[i+1]?.index)
-    const first=compact(body.trim().split('\n')[0]).slice(0,20)
-    if(first.length<5)continue
-    const hits=pages.flatMap((page,k)=>page.startsWith(first)?[k+1]:[])
-    if(hits.length===1&&hits[0]>previous)starts[m[1]]=previous=hits[0]
+  if(marks.length>10||pages.length>301)return {}
+  const source=marks.map((m,i)=>{
+    const section=text.slice(m.index+m[0].length,marks[i+1]?.index).trim()
+    const [title,...body]=section.split('\n')
+    return {id:m[1],title:compact(title),body:compact(body.join('').split('〔页脚候选')[0]).slice(0,96)}
+  })
+  const candidates=[]
+  for(const item of source){
+    const {id,title,body}=item
+    if(title.length<2)continue
+    const prefix=title.slice(0,80)
+    const hits=pages.flatMap((page,k)=>page.startsWith(prefix)?[k]:[])
+    const peers=source.filter(s=>s.title.startsWith(prefix))
+    if(!hits.length)continue
+    if(title.length>=5&&hits.length===1&&peers.length===1){
+      candidates.push([id,hits[0]+1]);continue
+    }
+    if(body.length<8||title.length>80)continue
+    // 不依靠命中次序猜测同名标题。排版引入的换行可以忽略，正文不相符则保留人工选页。
+    const key=title+body
+    if(peers.some(s=>s!==item&&(s.title+s.body).startsWith(key)))continue
+    const exact=hits.filter(k=>pages[k].startsWith(key))
+    if(exact.length===1)candidates.push([id,exact[0]+1])
   }
-  return starts
+  return Object.fromEntries(candidates.filter(([id,page],i)=>candidates.every(([other,n],j)=>
+    i===j||id!==other&&(i<j?page<n:page>n))))
 }
 
 export async function documentJob({action,format,text,bytes,comments=[],scanTables,scanLayout,confirm,locate=false,page=1,table=false}){

@@ -239,6 +239,20 @@ def flow_page(flow, lines, blocks, feet, selected, media):
     blocks[ids[0]]=content+render(lanes[-1],100)
 
 
+def scan_office_parts(z):
+    """为扫描重建稿声明中文换行、字体替代和现代 Word 排版，不写入环境路径或用户属性。"""
+    z.writestr('word/settings.xml', f"""<w:settings xmlns:w="{W}">
+      <w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/>
+      <w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>
+      <w:themeFontLang w:val="en-US" w:eastAsia="zh-CN"/>
+    </w:settings>""")
+    names=[('Songti SC','SimSun','roman'),('Hiragino Sans GB','Microsoft YaHei','swiss'),
+           ('Arial Unicode MS','Microsoft YaHei','swiss'),('Arial','Liberation Sans','swiss'),
+           ('Times New Roman','Liberation Serif','roman')]
+    fonts=''.join(f'<w:font w:name="{name}"><w:altName w:val="{alt}"/><w:family w:val="{family}"/><w:pitch w:val="variable"/></w:font>' for name,alt,family in names)
+    z.writestr('word/fontTable.xml',f'<w:fonts xmlns:w="{W}">{fonts}</w:fonts>')
+
+
 def create(text, tables=None, layout=None):
     out = io.BytesIO()
     paragraphs = []
@@ -299,7 +313,7 @@ def create(text, tables=None, layout=None):
     paged=bool(feet or (layout and any(page.get('flow') for page in layout or []) and any(re.fullmatch(r'【第 [0-9]+ 页】',v) for v in lines)))
     def section(n):
         ref=f'<w:footerReference w:type="default" r:id="footer{n}"/>' if feet else ''
-        return f'<w:sectPr>{ref}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1200" w:bottom="1600" w:left="1440" w:right="1440" w:footer="580"/></w:sectPr>'
+        return f'<w:sectPr>{ref}<w:type w:val="nextPage"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1200" w:bottom="1600" w:left="1440" w:right="1440" w:footer="580"/></w:sectPr>'
     if paged:
         footers.append([])
     for i, line in enumerate(lines):
@@ -330,18 +344,27 @@ def create(text, tables=None, layout=None):
             pic=titles[i]
             size=int(max(18,min(50,pic['size'])))
             bold='' if pic.get('body') else '<w:b/>'
-            ink=f'{bold}<w:sz w:val="{size}"/><w:color w:val="'+rgb(pic['ink'])+'"/>'
+            if bold:
+                style+='<w:keepNext/><w:keepLines/>'
+            ink=f'{bold}<w:color w:val="'+rgb(pic['ink'])+f'"/><w:sz w:val="{size}"/>'
         runs = '<w:tab/>'.join('<w:t xml:space="preserve">'+escape(t)+'</w:t>' for t in line.split('\t'))
+        if layout and re.search(r'[一-鿿]',line):
+            style+='<w:widowControl/><w:kinsoku/><w:overflowPunct w:val="0"/>'
         paragraphs.append('<w:p><w:pPr>'+style+'<w:spacing w:after="140" w:line="380" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Unicode MS" w:eastAsia="Arial Unicode MS" w:hAnsi="Arial Unicode MS"/>'+ink+'</w:rPr>'+runs+'</w:r></w:p>')
     if len(lines) in drawings:
         paragraphs.append(drawings[len(lines)])
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         types=''.join(f'<Override PartName="/word/footer{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' for i in range(1,len(footers)+1))
+        if layout or tables:
+            scan_office_parts(z)
+            types+=''.join(f'<Override PartName="/word/{part}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{mime}+xml"/>' for part,mime in [('settings','settings'),('fontTable','fontTable')])
         z.writestr('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'+types+'</Types>')
         def link(path, kind, target):
             z.writestr(path, f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{R}/{kind}" Target="{target}"/></Relationships>')
         link('_rels/.rels','officeDocument','word/document.xml')
         rels=f'<Relationship Id="rId1" Type="{R}/styles" Target="styles.xml"/>'
+        if layout or tables:
+            rels+=''.join(f'<Relationship Id="scan{part}" Type="{R}/{part}" Target="{part}.xml"/>' for part in ('settings','fontTable'))
         for n,content in enumerate(footers,1):
             rels+=f'<Relationship Id="footer{n}" Type="{R}/footer" Target="footer{n}.xml"/>'
             z.writestr(f'word/footer{n}.xml',f'<w:ftr xmlns:w="{W}">'+(''.join(content) or '<w:p/>')+'</w:ftr>')
@@ -350,7 +373,7 @@ def create(text, tables=None, layout=None):
             rels+=f'<Relationship Id="rId{n}" Type="{R}/image" Target="media/scan{n}.png"/>'
         z.writestr('word/_rels/document.xml.rels',f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>')
         z.writestr('word/styles.xml', f'<w:styles xmlns:w="{W}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Arial Unicode MS" w:hAnsi="Arial Unicode MS" w:eastAsia="Arial Unicode MS"/><w:sz w:val="24"/><w:lang w:eastAsia="zh-CN"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:color w:val="000000"/><w:sz w:val="36"/></w:rPr></w:style></w:styles>')
-        last=section(len(footers)) if feet else '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr>'
+        last=section(len(footers)) if paged else '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr>'
         z.writestr('word/document.xml', f'<w:document xmlns:w="{W}" xmlns:r="{R}"><w:body>'+''.join(paragraphs)+last+'</w:body></w:document>')
     return out.getvalue()
 
