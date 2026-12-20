@@ -2380,6 +2380,52 @@ const SSLComponents = {
  .sh-jade[data-page=朝堂] .sh-compose .court-compose-tools .sh-target>small{width:100%}
 }
 
+/* 奏折阁 · 先看待批和定稿 */
+.sh-jade .outcome-nav,.sh-jade .outcome-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.sh-jade .outcome-title{justify-content:space-between}
+.sh-jade .outcome-title h2{margin:0;overflow-wrap:anywhere}
+.sh-jade .outcome-nav button{display:flex;align-items:center;gap:6px;font:500 14px system-ui;cursor:pointer;color:#294e4c;background:transparent;border:0;border-radius:22px;padding:8px 14px}
+.sh-jade .outcome-nav button[aria-pressed=true]{background:#164950;color:#fffbee}
+.sh-jade .outcome-nav span{font:12px system-ui;font-variant-numeric:tabular-nums}
+.sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=false]>article.sh-item[data-outcome]{border:1px solid #1c483e1a;overflow:hidden;box-shadow:0 6px 18px #112f3409}
+.sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=false]>article.sh-item[data-outcome=pending]{background:linear-gradient(132deg,#fffdf6,#ffedcf);border-color:#d4a86488}
+.sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=false]>article.sh-item[data-outcome=final]{background:linear-gradient(115deg,#123842,#245b57)}
+.sh-jade .sh-body .sh-register.sh-results>article[data-outcome]>.sh-slip{position:relative;isolation:isolate;background:transparent;gap:10px;padding:22px}
+.sh-jade .sh-body .sh-register.sh-results>article[data-outcome]>.sh-slip:hover{background:#67928614}
+.sh-jade .sh-results .sh-slip .dispatch-scene{position:absolute;pointer-events:none;bottom:0;right:0;top:auto;width:60%;height:85%;opacity:.65;mask-image:linear-gradient(90deg,transparent,#000);z-index:-1}
+.sh-jade .sh-body .sh-register.sh-results>article[data-outcome=final]>.sh-slip :is(b,.court-file-note,.court-file-time,.court-file-time span){color:#fffcf2;text-shadow:0 1px 4px #133438}
+.sh-jade .sh-results [data-outcome=final] .court-file-mark{color:#ffdfa2}
+.sh-jade .sh-results [data-outcome=final] .court-file-mark svg{background:#ffffff1a}
+.sh-jade .sh-results [data-outcome=pending] .court-file-mark,.sh-jade .sh-results [data-outcome=pending] .court-file-time span{color:#963e25;font-weight:600}
+.sh-jade .sh-results .court-file-time{width:100%}
+.sh-jade .sh-results .court-file-time span{font:600 13px system-ui}
+.sh-jade .sh-results .court-file-mark{order:-1}
+.sh-jade .sh-results .sh-slip:focus-visible{outline:3px solid #cc8842;outline-offset:-4px}
+.sh-jade[data-page] .sh-record[data-verdict=pending] .sh-progress-head{padding:10px 14px;background:#fff0d8;border:1px solid #e7c697;border-radius:14px}
+.sh-jade[data-page] .sh-record[data-verdict=pending] .sh-progress-head strong{color:#8b4025}
+.sh-jade[data-page] .sh-record[data-verdict=pending] .sh-progress-head :is(.team-jump,.primary),.sh-jade[data-page] .outcome-title button.primary{background:#913d26;border-color:transparent;color:#fffdf4;border-radius:24px;padding:9px 18px}
+.sh-jade[data-page] .sh-record[data-verdict=done] .sh-progress-head strong{background:#e0eee7;color:#155749;padding:6px 14px;border-radius:24px}
+.sh-jade[data-page] .sh-record .jg-proceedings>.sh-tools{padding:0;background:transparent;border-radius:0;border-bottom:1px solid #194a4226;gap:12px}
+.sh-jade[data-page] .sh-record .jg-proceedings>.sh-tools button[data-view]{background:none;box-shadow:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:10px 6px;color:#526862}
+.sh-jade[data-page] .sh-record .jg-proceedings>.sh-tools button[data-view][aria-pressed=true]{color:#124a46;border-color:#236862;font-weight:700}
+@container imperial (max-width:550px){
+ .sh-jade .outcome-nav{gap:2px}
+ .sh-jade .outcome-nav button{padding:8px;font-size:13px}
+ .sh-jade[data-page] .sh-record .jg-proceedings>.sh-tools{gap:4px}
+ .sh-jade[data-page] .sh-record .jg-proceedings>.sh-tools button[data-view]{font-size:13px;padding-inline:3px}
+}
+
+.sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=true]{box-sizing:border-box;max-width:1060px;margin:0 auto;padding:clamp(12px,2.3cqw,32px);background:#fffdf6;border-radius:22px;box-shadow:0 12px 38px #183d3812}
+.sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=true] .outcome-title{margin:16px 0}
+.sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=true] .outcome-title h2{font:600 clamp(20px,2.1vw,30px)/1.45 var(--qc-serif);color:#163f3d}
+.sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=true]>article.sh-item{box-shadow:none;border:0}
+.sh-jade[data-page] .sh-workspace .sh-record[data-verdict=pending] .sh-progress-head button.sh-btn.primary,.sh-jade[data-page] .sh-workspace .outcome-title button.sh-btn.primary{background:#913d26;color:white}
+.sh-jade[data-page] .sh-workspace .sh-record[data-verdict=pending] .sh-progress-head button.sh-btn.primary:hover,.sh-jade[data-page] .sh-workspace .outcome-title button.sh-btn.primary:hover{background:#712e1c}
+@container imperial (max-width:550px){
+ .sh-jade[data-page] .sh-record[data-verdict=pending] .sh-progress-head .team-jump{width:100%}
+ .sh-jade[data-page] .sh-record .jg-proceedings>.sh-tools button[data-view]{flex:1 0 auto;min-width:0}
+}
+
 `
 
     async function api(path, body, signal) {
@@ -3420,7 +3466,7 @@ const SSLComponents = {
       const sections=[['results','办理成果'],['work','执行与回奏'],['add','登记交付'],['ledger','办理记录']]
       const tab=(id,content)=>h('section',{hidden:view!==id,'data-task-view':id},content)
       return h('div',{className:'sh-drawer task-case',role:'dialog','aria-modal':true,'aria-label':task.title,onMouseDown:e=>{if(e.target===e.currentTarget)onClose()}},
-        h('div',{className:'sh-drawer-panel sh-record',ref:casePanel,onKeyDown:trap},
+        h('div',{className:'sh-drawer-panel sh-record','data-verdict':task.status==='review'?'pending':task.status==='done'?'done':'',ref:casePanel,onKeyDown:trap},
           h('header',{className:'sh-progress-head'},
             h('button',{className:'sh-btn',onClick:onClose,'aria-label':'关闭'},'← 返回'),
             h('strong',null,STATUS_LABELS[task.status]||'工作包'),
@@ -5818,30 +5864,44 @@ const SSLComponents = {
       const input=query.trim().toLowerCase()
       const grouped=new Map(tasks.map(t=>[t.id,{id:'task-'+t.id,t,title:t.title,done:t.status==='done',records:[],docs:t.deliverables||[]}]))
       for(const e of edicts){
-        if(!(signed(e)||e.artifacts?.length||e.attemptCount||e.recheck))continue
+        if(!(signed(e)||e.status==='awaiting-approval'||receiptFiles(e).length||e.attemptCount||e.recheck))continue
         if(e.sourceTaskId)grouped.get(e.sourceTaskId)?.records.push(e)
         else grouped.set('edict-'+e.id,{id:'edict-'+e.id,title:workTitle(e),done:signed(e),records:[e],docs:[]})
       }
-      const rows=[...grouped.values()].filter(r=>r.done||r.docs.length||r.records.length)
+      const [filter,setFilter]=React.useState('all')
+      const candidates=[...grouped.values()].filter(r=>r.done||r.t?.status==='review'||r.t?.result||r.docs.length||r.records.length)
+        .map(r=>{
+          const pending=r.t?r.t.status==='review':r.records[0].status==='awaiting-approval'
+          const accepted=r.records.find(e=>signed(e)&&e.decision?.decision==='accept'&&e.decision.finalFile?.name)
+          const final=r.done&&accepted?.decision.finalFile
+          const action=pending?(r.t?'待验收':receiptFiles(r.records[0]).length>1?'待指定定稿':'待批阅'):''
+          return {...r,action,final}
+        })
         .filter(r=>[r.title,r.t?.id,...r.docs.flatMap(d=>[d.title,...(d.files||[]).map(f=>f.name)]),
-          ...r.records.flatMap(e=>[e.id,e.brief,...receiptFiles(e).map(a=>a.name)])]
+          ...r.records.flatMap(e=>[e.id,e.brief,e.decision?.finalFile?.name,...receiptFiles(e).map(a=>a.name)])]
           .some(v=>String(v||'').toLowerCase().includes(input)))
-        .sort((a,b)=>Number(b.id===target?.row)-Number(a.id===target?.row)||Number(b.done)-Number(a.done)||receiptTime(b)-receiptTime(a))
+      const groups=[['all','全部',candidates],['mine','待我处理',candidates.filter(r=>r.action)],['done','已交付',candidates.filter(r=>r.done)]]
+      const rows=groups.find(([key])=>key===filter)[2].slice()
+        .sort((a,b)=>Number(b.id===target?.row)-Number(a.id===target?.row)||Number(!!b.action)-Number(!!a.action)||Number(!!b.final)-Number(!!a.final)||Number(b.done)-Number(a.done)||receiptTime(b)-receiptTime(a))
       function receiptTime(r){return r.t?.updatedAt||r.records[0]?.decision?.at||r.records[0]?.updatedAt||0}
       const current=rows.find(r=>r.id===selected)
       const rememberRow=useReturnPoint(!!current)
       const back=()=>select(null)
       return h('section',{className:'sh-panel sh-register sh-results','data-reading':!!current},
         current&&h('button',{style:{justifySelf:'start'},className:'sh-btn sh-back',onClick:back},'← 返回成果列表'),
-        current&&h('h2',null,current.title),h(DocumentPanel,{key:'documents'}),
-        (rows.length>0||query)&&h('input',{className:'sh-input','aria-label':'搜索成果',value:query,placeholder:'搜索奏折、工作包或文件名',onChange:e=>{search(e.target.value);select(null)}}),
+        current&&h('div',{className:'outcome-title'},h('h2',null,current.title),
+          current.action&&h('button',{className:'sh-btn primary',onClick:()=>current.t?setOpenTask(current.t):open(current.records[0].id)},current.t?'前往验收':current.action==='待指定定稿'?'指定定稿与批阅':'前往批阅')),
+        h(DocumentPanel,{key:'documents'}),
+        !current&&(candidates.length>0||filter!=='all')&&h('div',{className:'outcome-nav',role:'group','aria-label':'成果范围'},
+          groups.map(([key,label,items])=>h('button',{key,'aria-pressed':key===filter,onClick:()=>setFilter(key)},label,h('span',null,items.length)))),
+        (candidates.length>0||query||filter!=='all')&&h('input',{className:'sh-input','aria-label':'搜索成果',value:query,placeholder:'搜索奏折、工作包或文件名',onChange:e=>{search(e.target.value);select(null)}}),
         target&&!input&&!rows.some(r=>r.id===target.row)&&h('p',{role:'status'},'当前项目未找到这份归档，请核对项目或原奏折。'),
-        !rows.length&&(!target||input)&&h('p',{role:'status'},input?'没有匹配的成果，请更换关键词。':'暂无成果。签收的独立奏折和当前项目的交付记录会显示在这里。'),
+        !rows.length&&(!target||input)&&h('p',{role:'status'},input?'没有匹配的成果，请更换关键词。':filter==='mine'?'暂无待你处理的成果。':filter==='done'?'暂无已交付成果。':'暂无成果。签收的独立奏折和当前项目的交付记录会显示在这里。'),
         rows.map(row=>{
           const {id,title,t,done,records,docs}=row
-          const final=records.find(r=>signed(r)&&r.decision?.finalFile?.name)?.decision.finalFile
+          const {action,final}=row
           const time=receiptTime(row)
-          return h('article',{className:'sh-item',key:id,hidden:!!current&&selected!==id,'data-complete':done},
+          return h('article',{className:'sh-item',key:id,hidden:!!current&&selected!==id,'data-complete':done,'data-outcome':action?'pending':final?'final':done?'done':'draft'},
           h('button',{className:'sh-slip','aria-expanded':selected===id,onClick:event=>{
             rememberRow(event.currentTarget)
             select(id)
@@ -5849,11 +5909,11 @@ const SSLComponents = {
             if(desk)desk.scrollTop=0
             window.requestAnimationFrame?.(()=>desk?.querySelector('.sh-back')?.focus())
           }},
-            h('b',null,title),
+            final&&h(DeliveryLandscape,{wide:true}),h('b',null,final?displayName(final):title),
             h('span',{className:'court-file-mark'},h(DeliveryIcon,{type:final?'check':'file'}),
-              h('small',null,t?'工作包 · '+(done?'已验收':'未验收'):'独立办差 · '+(done?'已签收':'未签收'))),
-            h('span',{className:'court-file-note'},final?'定稿 · '+displayName(final):docs.length?docs.length+' 份交付记录':done?'查看回奏':'查看进展'),
-            h('span',{className:'court-file-time'},time?new Date(time).toLocaleDateString('zh-CN'):'',h('span',{'aria-hidden':true},'↗'))),
+              h('small',null,action|| (final?'已签收 · 定稿':t?'工作包 · '+(done?'已验收':'未验收'):'独立办差 · '+(done?'已签收':'未签收')))),
+            h('span',{className:'court-file-note'},final?title:action&&!t?(receiptFiles(records[0]).length?receiptFiles(records[0]).length+' 份候选文件':'文字回奏')+' · 未签收':docs.length?docs.length+' 份交付记录':action?'回奏已提交':done?'查看回奏':'查看进展'),
+            h('span',{className:'court-file-time'},time?new Date(time).toLocaleDateString('zh-CN'):'',h('span',{'aria-hidden':true},action?'核阅 →':final?'查看定稿 →':'↗'))),
           selected===id&&h('div',{className:'sh-result-body'},
             t&&h(TaskOutcome,{task:t,input}),
             [...records].sort((a,b)=>Number(b.id===target?.edict)-Number(a.id===target?.edict)).map(e=>h(DeliveryRounds,{key:[e.id,e.updatedAt,e.attemptCount,e.status].join('-'),e,open,input})),
@@ -7453,12 +7513,12 @@ const SSLComponents = {
         localId&&!item&&h('button',{className:'sh-btn case-back',ref:backButton,onClick:leaveDetail},'未找到奏折 · '+backLabel),
         (page==='朝堂'||localId&&item)&&h('div',{className:'sh-bench'},
           h('div',{className:'sh-center'},
-            item?h('div', { key: item.id, className: 'sh-item sh-record' },
+            item?h('div', { key: item.id, className: 'sh-item sh-record','data-verdict':pendingKey?'pending':signed(item)?'done':'' },
                   h('header',{className:'sh-progress-head'},
                     localId?h('button',{className:'sh-btn case-back',ref:backButton,onClick:leaveDetail},'← '+backLabel):h('button',{className:'sh-btn',onClick:()=>open('')},brief?'返回草稿':'＋ 拟旨'),
-                    h('strong',null,recovery&&requestStep?'协办待裁决':item.status==='running'?(item.control==='paused'?(item.waiting?'已暂停':'暂停中'):
+                    h('strong',null,pendingKey?(receiptFiles(item).length>1?'待指定定稿':'待你批阅'):recovery&&requestStep?'协办待裁决':item.status==='running'?(item.control==='paused'?(item.waiting?'已暂停':'暂停中'):
                       team.running||phase):status(item)),
-                    item.status==='awaiting-approval'&&!item.sourceTaskId&&h('button',{className:'sh-btn team-jump',onClick:event=>{
+                    item.status==='awaiting-approval'&&!item.sourceTaskId&&h('button',{className:'sh-btn primary team-jump',onClick:event=>{
                       const record=event.currentTarget.closest('.sh-record')
                       record.querySelector('[data-view="results"]')?.click()
                       window.requestAnimationFrame(()=>{
@@ -7466,7 +7526,7 @@ const SSLComponents = {
                       panel?.scrollIntoView?.({block:'center'})
                       panel?.querySelector('select,input')?.focus({preventScroll:true})
                       })
-                    }},item.artifacts?.length>1?'指定定稿与批阅':'前往批阅'),
+                    }},receiptFiles(item).length>1?'指定定稿与批阅':'前往批阅'),
                     !localId&&h('button',{className:'sh-btn',onClick:()=>go('pending')},'查看御案')),
                   h('div',{className:'case-heading'},h('h2',null,item.title||workTitle(item)),
                     !!team.tasks.length&&h('div',null,h('progress',{max:team.tasks.length,value:team.completed.length,'aria-label':'分工完成进度'}),h('small',null,team.count))),
@@ -7851,7 +7911,7 @@ const SSLComponents = {
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.50','data-page':tab },
+      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.51','data-page':tab },
         h('style', null, CSS),
         h('header', { className: 'sh-head' },
           h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, '三省六部'))), h('div', { className: 'sh-actions' }, h(QuickJump,{items:shortcuts,visit:jump}),h('button',{className:'sh-btn',onClick:()=>setChatOpen(true)},'临朝议事'),
