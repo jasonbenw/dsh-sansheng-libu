@@ -136,6 +136,41 @@ def table_xml(table, lines):
 
 
 
+def paired_columns(spec, lines, blocks, feet, images):
+    # 仅消费连续正文范围，列布局不能吞掉页码、表格、页脚或未列出的文字。
+    ids, groups = spec['ids'], spec['groups']
+    if len(groups)!=2 or any(not 1<=len(g)<=20 for g in groups) or len(ids)!=2*sum(map(len,groups)):
+        raise ValueError()
+    if any(type(i) is not int or not 0<=i<len(lines) for i in ids):
+        raise ValueError()
+    span=range(ids[0],ids[-1]+1)
+    if ids!=sorted(set(ids)) or any(i in blocks or i in feet or
+        re.fullmatch(r'【第 [0-9]+ 页】',lines[i]) or (i not in ids and lines[i].strip()) for i in span):
+        raise ValueError()
+    cells=[]
+    for side in (0,1):
+        content=[]
+        offset=0
+        for k,g in enumerate(groups):
+            if k and side in images:
+                gap=spec['spacing'][side]
+                before=int(max(0,min(2400,gap['before'])))
+                after=int(max(0,min(2400,gap['after'])))
+                content.append(images[side].replace('<w:pPr>',f'<w:pPr><w:spacing w:before="{before}" w:after="{after}"/>'))
+            for j,pair in enumerate(g):
+                run=pair[side]
+                size=int(max(16,min(38,run['size'])))
+                color=rgb(run['ink'])
+                value=escape(lines[ids[offset+side*len(g)+j]])
+                margin=(0 if k and side in images else 400) if not j else 100
+                content.append(f'<w:p><w:pPr><w:spacing w:before="{margin}" w:after="160"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial Unicode MS"/><w:color w:val="{color}"/><w:sz w:val="{size}"/></w:rPr><w:t xml:space="preserve">{value}</w:t></w:r></w:p>')
+            offset+=2*len(g)
+        cells.append('<w:tc><w:tcPr><w:tcW w:w="4500" w:type="dxa"/></w:tcPr>'+''.join(content)+'</w:tc>')
+    for i in span:
+        blocks[i]=''
+    blocks[ids[0]]='<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid><w:tr>'+''.join(cells)+'</w:tr></w:tbl>'
+
+
 def create(text, tables=None, layout=None):
     out = io.BytesIO()
     paragraphs = []
@@ -156,14 +191,32 @@ def create(text, tables=None, layout=None):
             if type(n) is not int or not 0<=n<len(lines) or n in blocks:
                 raise ValueError()
             feet.add(n)
-        pic=page.get('picture')
-        if pic:
-            pos=page['at']
-            if type(pos) is not int or not 0<=pos<=len(lines) or pos in drawings or pos in blocks:
+        columns=page.get('columns')
+        images={}
+        selected=page.get('pictures',[])
+        if page.get('picture'):
+            selected=[dict(page['picture'],at=page['at'])]
+        if len(selected)>8:
+            raise ValueError()
+        for pic in selected:
+            pos=pic['at']
+            if type(pos) is not int or not 0<=pos<=len(lines) or pos in blocks:
                 raise ValueError()
-            drawings[pos],png=picture_xml(pic,len(media)+2)
+            if columns:
+                pic=dict(pic,ratio=min(.36,pic['ratio']))
+            drawing,png=picture_xml(pic,len(media)+2)
             media.append(png)
-            titles[page['first']]=pic
+            if columns:
+                side=pic['side']
+                if type(side) is not int or side not in (0,1) or side in images:
+                    raise ValueError()
+                images[side]=drawing
+            else:
+                drawings[pos]=drawings.get(pos,'')+drawing
+        if columns:
+            paired_columns(columns,lines,blocks,feet,images)
+        if page.get('heading') or selected:
+            titles[page['first']]=page.get('heading') or selected[0]
     footers=[]
     def section(n):
         ref=f'<w:footerReference w:type="default" r:id="footer{n}"/>' if feet else ''
@@ -171,6 +224,8 @@ def create(text, tables=None, layout=None):
     if feet:
         footers.append([])
     for i, line in enumerate(lines):
+        if i in drawings:
+            paragraphs.append(drawings[i])
         if feet and re.fullmatch(r'【第 \d+ 页】',line):
             if i:
                 if len(footers)>=10:
@@ -182,8 +237,6 @@ def create(text, tables=None, layout=None):
             if line.strip():
                 footers[-1].append('<w:p><w:pPr><w:spacing w:after="40"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Unicode MS" w:eastAsia="Arial Unicode MS"/><w:sz w:val="18"/><w:color w:val="454545"/></w:rPr><w:t>'+escape(line)+'</w:t></w:r></w:p>')
             continue
-        if i in drawings:
-            paragraphs.append(drawings[i])
         if i in blocks:
             paragraphs.append(blocks[i])
             continue
