@@ -2334,6 +2334,51 @@ const SSLComponents = {
  .sh-jade .sh-body .court-banner .sh-sections{gap:4px;padding:0 12px 14px}
  .sh-jade .sh-body .court-banner .sh-sections button.sh-btn{padding-inline:6px;font-size:12px;min-height:35px}
 }
+/* 朝堂 · 御前案。按插件可用宽度布局，兼容宿主侧栏。 */
+[data-sansheng].sh-jade{container-name:imperial;position:relative;isolation:isolate}
+.sh-jade .palace-mark{display:none}
+.sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama{mask-image:none;background:#143e44}
+.sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama:after{background:linear-gradient(transparent 48%,#123940db)}
+.sh-jade[data-page=朝堂] .sh-body .sh-center>.sh-panel.sh-compose{background:linear-gradient(140deg,#fffdf5f7,#fffaf0df);border:1px solid #ffffffbc;box-shadow:0 24px 68px #0b28272b,inset 0 1px white;border-radius:26px;padding:clamp(16px,2.3vw,36px);margin:0}
+.sh-jade[data-page=朝堂] .sh-compose .court-compose-tools{box-shadow:none;border:0;border-top:1px solid #c1ad834d;background:none;backdrop-filter:none;border-radius:0;padding:10px 0 0}
+.sh-jade[data-page=朝堂] .sh-body .sh-compose>h2{display:flex;align-items:center;justify-content:center;gap:16px;font:600 22px/1.4 var(--qc-serif);letter-spacing:.2em;margin:0 0 20px}
+.sh-jade[data-page=朝堂] .sh-compose>h2:before,.sh-jade[data-page=朝堂] .sh-compose>h2:after{content:'';width:48px;height:1px;background:#b89a63}
+@container imperial (min-width:901px){
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama{position:absolute;inset:0;margin:0;height:100%;min-height:100dvh;z-index:-1}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama img{width:78%;object-position:48% center}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama:after{background:linear-gradient(90deg,transparent 25%,#123d4390 55%,#123d43 77%),linear-gradient(180deg,#1a45474f,transparent 35%,transparent 52%,#0b323be6 90%)}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .palace-mark{display:flex;position:absolute;z-index:1;bottom:14%;left:6%;color:#fff9df;align-items:center;gap:20px;font:500 clamp(50px,6cqw,95px)/1.2 var(--qc-serif);letter-spacing:.12em;text-shadow:0 3px 18px #102d34}
+ .sh-jade .palace-mark span{font:600 16px/1.5 var(--qc-serif);writing-mode:vertical-rl;background:#a44b36;padding:8px 3px;border-radius:5px;border:1px solid #f3dcb8;transform:rotate(-4deg)}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-body{width:57%;max-width:none;margin:0 0 0 43%;padding:32px 4% 40px 0;min-height:calc(100dvh - 80px);display:grid;grid-template-columns:minmax(0,1fr);align-items:center;box-sizing:border-box}
+ .sh-jade[data-page=朝堂] .sh-compose .sh-scroll-sheet{height:clamp(248px,34dvh,410px)}
+ .sh-jade[data-page=朝堂] .court-compose-tools .sh-settings>.sh-launcher span{max-width:min(23vw,240px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+}
+@container imperial (max-width:900px){
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama{height:clamp(165px,36cqw,260px);margin:0 0 -44px}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-body{position:relative;padding:0 12px 24px}
+ .sh-jade[data-page=朝堂] .sh-body .sh-compose>h2{font-size:18px;margin-bottom:12px}
+}
+@container imperial (min-width:1120px){
+ .sh-jade[data-page] .sh-body.sh-split:not(:has(.case-back)){display:grid;grid-template-columns:210px minmax(0,1fr);gap:24px;max-width:1440px;align-items:start}
+ .sh-jade[data-page] .sh-body.sh-split:not(:has(.case-back))>.court-banner{position:sticky;top:100px;max-height:calc(100dvh - 118px);overflow:auto;scrollbar-width:thin;background:#123d43}
+ .sh-jade[data-page] .sh-split .court-banner .court-scenery{height:192px;object-position:50% 48%}
+ .sh-jade[data-page] .sh-split .court-banner:before{background:linear-gradient(transparent 24px,#123d4377 82px,#123d43 192px)}
+ .sh-jade[data-page] .sh-split .court-banner .court-intro{flex-direction:column;align-items:start;padding:96px 24px 18px;gap:8px}
+ .sh-jade[data-page] .sh-split .court-scope{border:0;max-width:100%;padding:0}
+ .sh-jade[data-page] .sh-split .court-banner .sh-sections{flex-direction:column;align-items:stretch;padding:10px 14px 22px}
+ .sh-jade[data-page] .sh-split .court-banner .sh-sections button.sh-btn{border-radius:12px;text-align:left;box-shadow:none;background:none;padding:12px 16px}
+ .sh-jade[data-page] .sh-split .court-banner .sh-sections button.sh-btn:hover{background:#ffffff24}
+ .sh-jade[data-page] .sh-split .court-banner .sh-sections button.sh-btn[aria-current]{background:#fff8e7}
+}
+
+.sh-jade[data-page=memorials] .sh-body .sh-results .sh-documents>.sh-launcher{background:#164e53;color:#fff9e9;box-shadow:0 4px 12px #123d4322;justify-content:center}
+.sh-jade[data-page=memorials] .sh-body .sh-results .sh-documents>.sh-launcher:hover{background:#236764}
+.sh-jade[data-page=memorials] .sh-body .sh-results[data-reading=false]>article.sh-item{border-left:5px solid #bd9059}
+@container imperial (max-width:620px){
+ .sh-jade[data-page=朝堂] .court-compose-tools .sh-settings>.sh-launcher{flex-wrap:nowrap;align-items:center;padding:6px 0}
+ .sh-jade[data-page=朝堂] .court-compose-tools .sh-settings>.sh-launcher span{white-space:nowrap;max-width:41cqw;text-overflow:ellipsis;overflow:hidden}
+ .sh-jade[data-page=朝堂] .sh-compose .court-compose-tools .sh-target>small{width:100%}
+}
 
 `
 
@@ -7367,7 +7412,7 @@ const SSLComponents = {
           h(OriginalSheet,{text:item.brief||item.title||item.id})))
       const modelLabel=!item&&judgeTarget?(host?'宿主 · ':'本机 · ')+judgeTarget.provider+' / '+judgeTarget.id:host?'宿主 · '+host.provider+' / '+host.id:channel?'原模型不可用':!execution.models.length?'暂无可用模型':useRoles?'本机 · 按官员配置':'本机 · '+model
       const modelSettings=h(SidePanel,{className:'sh-settings',key:item?.id||'draft',title:'模型与设置',
-        trigger:h(React.Fragment,null,h('b',null,'模型与设置'),h('span',null,modelLabel+(item?' · 上限 '+limit+' 次':'')))},
+        trigger:h(React.Fragment,null,h('b',null,'模型与设置'),h('span',{title:modelLabel},modelLabel+(item?' · 上限 '+limit+' 次':'')))},
           h('select',{'aria-label':'办差模型',style:{width:'100%'},value:channel||'',disabled:busy,onChange:e=>setChannel(e.target.value)},
             channel&&!host&&h('option',{value:channel},'原模型不可用，请重新选择'),
             hosts.map(m=>h('option',{key:pair(m),value:pair(m)},'宿主 · '+m.provider+' / '+m.id)),
@@ -7806,7 +7851,7 @@ const SSLComponents = {
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-page':tab },
+      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.50','data-page':tab },
         h('style', null, CSS),
         h('header', { className: 'sh-head' },
           h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, '三省六部'))), h('div', { className: 'sh-actions' }, h(QuickJump,{items:shortcuts,visit:jump}),h('button',{className:'sh-btn',onClick:()=>setChatOpen(true)},'临朝议事'),
@@ -7816,6 +7861,7 @@ const SSLComponents = {
               onClick:()=>visit(id)},label))),
         ),
         h(Palace),
+        h('div',{className:'palace-mark','aria-hidden':true},'朝堂',h('span',null,'御前')),
         h('main', { className: 'sh-body'+(sections[parent]?' sh-split':'') },
           tab!=='朝堂'&&h('section',{className:'court-banner','data-place':parent,'aria-label':'栏目概览'},
             h('img',{key:parent,className:'court-scenery',src:API+'/libu/palace.webp',alt:'',decoding:'async'}),
