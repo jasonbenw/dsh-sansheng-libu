@@ -4701,7 +4701,7 @@ const SSLComponents = {
       }
       const result=await queueDocument(request)
       signal?.throwIfAborted?.()
-      return options.action==='ocr'?result:result.text
+      return ['ocr','scan-count'].includes(options.action)?result:result.text
     }
 
     function wordBytes(bytes){
@@ -4886,9 +4886,40 @@ const SSLComponents = {
       return {format:previewType(file).format,bytes:wordBytes(bytes)}
     }
 
+    function ScanTable({tables,draft,update,disabled}){
+      const [number,choose]=React.useState(0)
+      const lines=draft.split('\n'),table=tables[number]
+      return h('section',{className:'word-grid'},
+        tables.length>1&&h('select',{'aria-label':'选择扫描表格',value:number,onChange:e=>choose(+e.target.value)},
+          tables.map((t,i)=>h('option',{key:i,value:i},'第 '+t.page+' 页'))),
+        h('div',null,h('table',{'aria-label':'第 '+table.page+' 页扫描表格'},h('tbody',null,table.rows.map((row,r)=>
+          h('tr',{key:r},row.map(cell=>{
+            const i=table.start+r,values=lines[i].split('\t')
+            return h('td',{key:cell.col,colSpan:cell.width,rowSpan:cell.height},
+              h('input',{disabled,value:values[cell.col],title:values[cell.col],
+                'aria-label':'第 '+(r+1)+' 行第 '+(cell.col+1)+' 列',
+                onChange:e=>{
+                  values[cell.col]=e.target.value.replace(/\t/g,' ')
+                  const next=lines.slice()
+                  next[i]=values.join('\t')
+                  update(next.join('\n'))
+                }}))
+          })))))),
+        h('small',null,'请对照原页检查合并和空格。修改同步到正文，导出为文字。'))
+    }
+
+    function gridAligned(tables,draft,text){
+      const lines=draft.split('\n')
+      return lines.length===text.split('\n').length&&tables.every(t=>t.rows.every((row,r)=>{
+        const values=lines[t.start+r]?.split('\t')
+        return values?.length===t.width&&values.every((v,c)=>!v||row.some(cell=>cell.col===c))
+      }))
+    }
+
+
     function DocumentEditor({doc}){
       const manuscript=useManuscript('document:'+doc.label,doc.text)
-      return h(Editor,{key:manuscript.key,text:doc.text,word:doc.word,pdf:doc.pdf,manuscript})
+      return h(Editor,{key:manuscript.key,text:doc.text,word:doc.word,pdf:doc.pdf,scanTables:doc.tables,manuscript})
     }
     const layouts=new WeakMap()
     function wordLayout(word){
@@ -4939,7 +4970,7 @@ const SSLComponents = {
       }catch{}
       return null
     }
-    function Editor({text,base,useDraft,manuscript,jump,submit,word,pdf,saveText,saving}){
+    function Editor({text,base,useDraft,manuscript,jump,submit,word,pdf,saveText,saving,scanTables}){
       const [formatting,keep]=React.useState(true)
       const [review,track]=React.useState(null)
       const {draft,dirty:bodyDirty,local,update}=manuscript
@@ -4964,7 +4995,8 @@ const SSLComponents = {
       const [selection,pick]=React.useState(null)
       // 同一文件也可能在另一个视图中修改，旧段落位置不可复用。
       const part=selection?.expected===draft?selection:null
-      const section=structured&&formatting&&!part&&aligned?tab:'body'
+      const scanReady=scanTables?.length>0&&gridAligned(scanTables,draft,text)
+      const section=scanReady&&!part&&tab==='scan'?'scan':structured&&formatting&&!part&&aligned?tab:'body'
       const find=usePassage(draft)
       const field=React.useRef(null)
       const selectPart=hit=>{
@@ -5026,6 +5058,11 @@ const SSLComponents = {
           [['body','正文',true],['tables','表格',structure.tables.length],['notes','批注',structure.comments.length]].map(([id,label,n])=>
             n?h('button',{key:id,'aria-pressed':section===id,disabled:busy||id!=='body'&&!aligned,onClick:()=>selectTab(id)},label+(n===true?'':' '+n)):null)),
         blocked&&h('p',{role:'alert'},!aligned?'带表格或批注的文档请保持原有行数，以免内容错位。':'请核对批注内容，不能留空或改变段落数。'),
+        scanTables?.length>0&&!part&&h('div',{className:'word-tabs'},
+          h('button',{'aria-pressed':section==='body',onClick:()=>selectTab('body')},'正文'),
+          h('button',{'aria-pressed':section==='scan',onClick:()=>selectTab('scan'),disabled:!scanReady},'表格'),
+          !scanReady&&h('small',null,'正文行列已改变，请在正文核对。')),
+        section==='scan'&&h(ScanTable,{tables:scanTables,draft,update:edit,disabled:busy}),
         section==='tables'&&h(WordGrid,{tables:structure.tables,draft,update:edit,disabled:busy||saving}),
         section==='notes'&&h(WordNotes,{items:structure.comments,draft,changes:changes||[],update:notes.update,disabled:busy||saving}),
         section==='body'&&h(React.Fragment,null,
@@ -5078,29 +5115,95 @@ const SSLComponents = {
         h('small',{role:'status'},busy?'正在处理…':note))
     }
 
+    function scanPages(value){
+      const pages=new Set()
+      for(const part of value.trim().split(/[,，]/)){
+        const match=/^\s*(\d{1,4})(?:\s*[-–至]\s*(\d{1,4}))?\s*$/.exec(part)
+        if(!match)return []
+        const start=+match[1],end=+(match[2]||match[1])
+        if(!start||end>5000||end<start||end-start>=10)return []
+        for(let p=start;p<=end;p++)pages.add(p)
+        if(pages.size>10)return []
+      }
+      return [...pages].sort((a,b)=>a-b)
+    }
+
+    function scanDocument(file,pages,results){
+      const tables=[],parts=[],notes=new Set()
+      let start=0
+      for(const page of pages){
+        const result=results.get(page)
+        const header=pages.length>1?'【第 '+page+' 页】\n':''
+        const part=header+(result?.text||'〔此页未识别〕')
+        if(result?.grid)tables.push({...result.grid,page,start:start+(header?1:0)})
+        if(result?.enhancement)notes.add(result.enhancement)
+        parts.push(part)
+        start+=part.split('\n').length+1
+      }
+      const label=file.name+(/\.pdf$/i.test(file.name)?' · 第 '+pages.join('、')+' 页':'')
+      return {label,text:parts.join('\n\n'),ocr:true,tables,enhancement:[results.size<pages.length?'部分页未识别':'',...notes].filter(Boolean).join(' · ')}
+    }
+
     function Scan({file,done}){
       const [page,choose]=React.useState('1')
       const [table,mode]=React.useState(false)
       const [message,report]=React.useState('')
       const [busy,wait]=React.useState(false)
+      const [partial,keep]=React.useState(null)
+      const job=React.useRef(null)
+      React.useEffect(()=>()=>{if(job.current)job.current.closed=true},[])
       const format=file.name.split('.').pop().toLowerCase().replace('jpeg','jpg')
+      const [count,total]=React.useState(null)
+      const changed=React.useRef(false)
+      React.useEffect(()=>{
+        if(format!=='pdf')return
+        let active=true
+        file.arrayBuffer().then(bytes=>extractDocument(bytes,format,undefined,{action:'scan-count'})).then(data=>{
+          if(!active||!Number.isSafeInteger(data.pages))return
+          total(data.pages)
+          if(!changed.current&&data.pages>1)choose('1-'+Math.min(10,data.pages))
+        }).catch(()=>{})
+        return ()=>{active=false}
+      },[file])
+      const selected=scanPages(page)
+      const pages=count&&selected.some(n=>n>count)?[]:selected
       const start=async()=>{
-        if(busy||!Number.isInteger(+page)||+page<1||+page>5000)return
-        if(!window.confirm('本机校正方向并用 PaddleOCR-VL-1.8 识别「'+file.name+'」'+(format==='pdf'?'第 '+page+' 页':'')+'，仅在本机运行，不上传、不付费，短时占用算力。确认继续？'))return
+        if(job.current||!pages.length)return
+        const results=new Map(partial)
+        const pending=pages.filter(n=>!results.has(n))
+        if(!window.confirm('本机 PaddleOCR-VL-1.8 识别「'+file.name+'」'+(format==='pdf'?'第 '+pending.join('、')+' 页':'')+'，不上传、不付费。将逐页占用本机算力，确认继续？'))return
+        changed.current=true
+        const run=job.current={stop:false,closed:false}
         wait(true);report('')
         try{
-          const {text,enhancement}=await extractDocument(await file.arrayBuffer(),format,undefined,{action:'ocr',confirm:true,page:+page,table})
-          done({label:file.name+(format==='pdf'?' · 第 '+page+' 页':''),text,ocr:true,enhancement})
-        }catch(err){report(err.message)}
-        finally{wait(false)}
+          const bytes=await file.arrayBuffer()
+          let failure=''
+          for(const n of pending){
+            if(run.stop||run.closed)break
+            report('第 '+n+' 页 · 已完成 '+results.size+'/'+pages.length)
+            try{
+              const result=await extractDocument(bytes,format,undefined,{action:'ocr',confirm:true,page:n,table})
+              if(!result.text?.trim())throw Error('未识别到文字')
+              results.set(n,result)
+            }catch(err){failure=err.message}
+          }
+          if(run.closed)return
+          if(results.size===pages.length)return done(scanDocument(file,pages,results))
+          const missing=pages.filter(n=>!results.has(n))
+          keep(results.size?results:null)
+          report((run.stop?'已停止。':'')+'第 '+missing.join('、')+' 页未完成。'+failure)
+        }catch(err){if(!run.closed)report(err.message)}
+        finally{job.current=null;if(!run.closed)wait(false)}
       }
       return h('section',null,
         h('div',{className:'sh-actions'},
-          format==='pdf'&&h('label',null,'扫描页码 ',h('input',{className:'sh-input',style:{width:76},type:'number',min:1,max:5000,value:page,disabled:busy,onChange:e=>choose(e.target.value)})),
-          h('label',null,h('input',{type:'checkbox',checked:table,disabled:busy,onChange:e=>mode(e.target.checked)}),' 表格'),
-          h('button',{className:'sh-btn',disabled:busy||!Number.isInteger(+page)||+page<1||+page>5000,onClick:start},busy?'识别中…':'本机识别')),
-        h('small',{role:'status'},message))
+          format==='pdf'&&h('label',{style:{display:'flex',alignItems:'center',gap:6,whiteSpace:'nowrap'}},count?'共 '+count+' 页':'扫描页码',h('input',{'aria-label':'扫描页码',className:'sh-input',style:{width:98},maxLength:60,placeholder:'1-3,5',value:page,disabled:busy||!!partial,onChange:e=>{changed.current=true;choose(e.target.value);report('')}})),
+          h('label',null,h('input',{type:'checkbox',checked:table,disabled:busy||!!partial,onChange:e=>mode(e.target.checked)}),' 表格优先'),
+          h('button',{className:'sh-btn',disabled:!pages.length,onClick:busy?()=>{if(job.current)job.current.stop=true;report('当前页完成后停止')}:start},busy?'停止后续页':partial?'仅重试未完成页':'本机识别'),
+          partial&&!busy&&h('button',{className:'orbit-step',onClick:()=>done(scanDocument(file,pages,partial))},'查看已完成页')),
+        h('small',{role:'status'},message||(format==='pdf'?(pages.length?'例如 1-3,5，每批最多 10 页':'请检查页码，按升序填写范围，每批最多 10 页'):'')))
     }
+
 
     function DocumentPanel(){
       const [doc,set]=React.useState(null)
@@ -5118,12 +5221,13 @@ const SSLComponents = {
           const bytes=await file.arrayBuffer()
           const text=await extractDocument(bytes,file.name.split('.').pop().toLowerCase())
           set({label:file.name,text,word:/\.docx$/i.test(file.name)?bytes:null,pdf:/\.pdf$/i.test(file.name)?bytes:null})
-        }catch(error){report(error.message)}
+        }catch(error){report(/\.pdf$/i.test(file.name)?'':error.message)}
         finally{wait(false)}
       }
       return h(SidePanel,{className:'sh-documents',title:'打开 Word、PDF 或扫描件'},
-        h('small',null,'本机处理，最多 5 MB。扫描件每次识别一页。'),
+        h('small',null,'本机处理，文件不超过 5 MB。'),
         doc?h(React.Fragment,null,h('p',null,doc.label),
+          doc.pdf&&file&&h('button',{className:'orbit-step',onClick:()=>{set(null);report('')}},'识别扫描页'),
           doc.ocr&&h('small',null,(doc.enhancement||'机器识别结果')+' · 请核对数字、专名及表格列。'),
           h(DocumentEditor,{doc}),
           h(ContinueWork,{label:doc.label,text:doc.text,manual:false}),
@@ -5131,7 +5235,7 @@ const SSLComponents = {
           !file&&h('input',{type:'file',accept:'.docx,.pdf,.jpg,.jpeg,.png','aria-label':'打开本机文档',disabled:busy,onChange:e=>{read(e.target.files[0]);e.target.value=''}}),
         !doc&&file&&!busy&&h('div',null,h('p',null,file.name),
           !/\.docx$/i.test(file.name)&&h(Scan,{file,done:result=>{report('');set(result)}}),
-          h('button',{className:'sh-btn',onClick:()=>{pick(null);report('')}},'换一份')),
+          h('button',{className:'orbit-step',onClick:()=>{pick(null);report('')}},'换一份')),
         h('small',{role:'status'},busy?'正在提取…':message))
     }
 

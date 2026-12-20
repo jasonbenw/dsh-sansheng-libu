@@ -1465,3 +1465,55 @@ test('左对齐倾斜直行不误当成弯曲页',async()=>{
     assert.equal(straightenRows({pixels,w,h}),null)
   }
 })
+
+test('扫描表格保留二维合并、真实空格，不接受断裂或越界关系',async()=>{
+  const {scanGrid,tableText}=await import('../../src/documents.mjs')
+  const raw='<fcel>活动<lcel><fcel>日期<nl><ucel><xcel><ecel><nl>'
+  const grid=scanGrid(raw)
+  assert.equal(grid.width,3)
+  assert.deepEqual(grid.rows[0][0],{row:0,col:0,width:2,height:2})
+  assert.equal(grid.rows[1][0].col,2)
+  assert.equal(tableText(raw),'活动\t\t日期\n\t\t')
+  for(const s of ['<ucel>','<fcel>A<lcel><nl><ucel><ecel>','<fcel>A<nl><fcel>B<ecel>','<fcel>A<xcel>','<fcel>'.repeat(65)])assert.equal(scanGrid(s),null)
+})
+
+test('扫描页码按原顺序去重，拒绝空范围、倒序、超长和越界',()=>{
+  const pages=new Function(sliceReader('function scanPages(','function scanDocument(')+';return scanPages')()
+  assert.deepEqual(pages('4，1-3,2,7至8'),[1,2,3,4,7,8])
+  assert.equal(pages('1-10').length,10)
+  for(const s of ['0','1-11','2-1','1-10,11','5001','2.2','1,,2',''])assert.deepEqual(pages(s),[])
+})
+
+test('批次中断保留页码，重试后恢复表格偏移，正文改列时禁用表格',()=>{
+  const {merge,aligned}=new Function(sliceReader('function scanDocument(','function Scan(')+sliceReader('function gridAligned(','function DocumentEditor(')+';return {merge:scanDocument,aligned:gridAligned}')()
+  const grid={rows:[[{col:0},{col:1}]],width:2}
+  const map=new Map([[3,{text:'甲\t乙',grid}],[1,{text:'一\n二'}]])
+  const build=()=>merge({name:'书展.pdf'},[1,2,3],map)
+  assert.match(build().text,/第 2 页】\n〔此页未识别〕/)
+  map.set(2,{text:'页脚'})
+  const {text,tables}=build()
+  assert.equal(text.split('\n')[tables[0].start],'甲\t乙')
+  assert.ok(aligned(tables,text,text))
+  assert.equal(aligned(tables,text.replace('\t',''),text),false)
+})
+
+test('独立表格可自动识别，正文混排不强制切换，重复页脚只出现一次',async()=>{
+  const {pageFeatures,footerResult}=await import('../../src/documents.mjs')
+  const w=500,h=700,pixels=Buffer.alloc(w*h,255)
+  for(const y of [80,200,320,440])pixels.fill(0,y*w+30,y*w+471)
+  for(let y=80;y<=440;y++)for(const x of [30,240,470])pixels[y*w+x]=0
+  for(let y=650;y<=661;y++)pixels.fill(30,y*w+42,y*w+155)
+  const f=pageFeatures({pixels,w,h})
+  assert.equal(f.table,true)
+  assert.deepEqual(f.footer,{left:42,right:154,top:650,bottom:661})
+  pixels.fill(20,22*w,22*w+80)
+  assert.equal(pageFeatures({pixels,w,h}).table,false)
+  assert.equal(footerResult('编号 01','编号01'),'编号 01')
+  assert.match(footerResult('正文','编号 02'),/页脚候选，需核对/)
+})
+
+test('统计 PDF 页数仍检查大小、格式及内容',async()=>{
+  const {documentJob}=await import('../../src/documents.mjs')
+  await assert.rejects(documentJob({action:'scan-count',format:'png'}),/格式/)
+  await assert.rejects(documentJob({action:'scan-count',format:'pdf',bytes:'YWJjZGVm'}),/格式/)
+})
