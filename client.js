@@ -2272,6 +2272,66 @@ const SSLComponents = {
 .sh-jade .word-review-note ins{background:#eaf4e7;color:#164d38;text-decoration:none}
 .sh-jade .word-baseline select{max-width:100%;padding:8px;border-radius:8px;color:#194d43;background:#f3f7f1;border:1px solid #b2cdbd}
 
+/* 五个主入口共用同一套卷首与阅读样式。 */
+[data-sansheng].sh-jade[data-page]{
+ --qc-desk:#f1ece6;--qc-ink:#175a67;--court-line:#175a671f;--court-paper:#fffefa;
+ --court-ink:#143e47;--court-sub:#48676c;--qc-wall:#175a67;
+ background:radial-gradient(ellipse at 86% 4%,#d9e6e4,transparent 48%),linear-gradient(155deg,#eae3de,#f8f5ef 58%,#e4eeeb);
+}
+.sh-jade[data-page] .sh-head{
+ background:#f9f8f1dc;backdrop-filter:blur(20px) saturate(1.15);border:1px solid #ffffffbf;
+ box-shadow:inset 0 1px 0 #fff,0 8px 30px #142e3710;box-sizing:border-box;
+}
+.sh-jade[data-page] .sh-head .sh-tabs{padding:4px;gap:2px;border-radius:28px;background:#175a670b;border:1px solid #175a6712;box-shadow:inset 0 1px 3px #153c4710}
+.sh-jade[data-page] .sh-head .sh-tab{font:600 16px/1.3 var(--qc-serif);color:#215562;padding:7px clamp(11px,1.65cqw,25px);min-height:36px;border-radius:24px;letter-spacing:.055em}
+.sh-jade[data-page] .sh-head .sh-tab:hover{background:#fff9;color:#175a67}
+.sh-jade[data-page] .sh-head .sh-tab[aria-current]{background:#175a67;color:white;box-shadow:inset 0 1px 1px #ffffff5c,0 3px 9px #123d4820}
+
+.sh-jade[data-page] .sh-head .sh-tab[aria-current]:before,.sh-jade[data-page] .sh-head .sh-tab[aria-current]:after{display:none}
+.sh-jade[data-page] .sh-titlebar>.sh-actions{background:transparent}
+@container (min-width:901px){
+ .sh-jade[data-page] .sh-head{min-height:66px;top:10px;width:min(95%,1250px);margin:12px auto 0;border-radius:42px;padding:0 24px}
+}
+.sh-jade .court-banner{background:#133d49;box-shadow:0 9px 27px #0b3e4c16;border-radius:20px}
+.sh-jade .court-banner .court-scenery,.sh-jade .court-banner:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center var(--horizon,52%);z-index:-2;pointer-events:none}
+.sh-jade .court-banner:before{content:"";background:linear-gradient(103deg,#0a303cf7 2%,#0c3947cb 32%,#0d405346 68%,#0c3a4105);z-index:-1}
+.sh-jade .court-banner[data-place="御案"]{--horizon:44%}
+.sh-jade .court-banner[data-place="史馆"]{--horizon:70%}
+.sh-jade .court-banner[data-place="值房"]{--horizon:32%}
+.sh-jade .court-banner .court-intro>h2{font-weight:500;font-size:clamp(26px,3cqw,38px);text-shadow:0 1px 8px #15313f55}
+.sh-jade .court-banner .court-intro{padding-block:24px 14px}
+.sh-jade .court-scope{color:#fdf7e5}
+.sh-jade .sh-body .court-banner .sh-sections{gap:6px;padding-bottom:20px}
+.sh-jade .sh-body .court-banner .sh-sections button.sh-btn{border-radius:24px;background:#0f3447a8;backdrop-filter:blur(12px);color:white;box-shadow:inset 0 0 0 1px #ffffff47,inset 0 2px 2px #ffffff1c}
+.sh-jade .sh-body .court-banner .sh-sections button.sh-btn[aria-current]{background:#fffaf0;color:#164c58}
+.sh-jade[data-page] .sh-body .sh-workspace :is(.sh-panel,.sh-card,.sh-role):not(.sh-compose,.sh-record,.sh-register,.court-duty){background:#fffefaeb;border:1px solid #ffffffcf;box-shadow:0 5px 24px #16363d0a;border-radius:18px}
+.sh-jade[data-page] .sh-body .sh-workspace :is(.sh-select,.sh-input):not(textarea){border-radius:12px;border-color:#175a6733;background-color:#fffefa}
+.sh-jade[data-page] .sh-workspace .sh-btn.primary:not(.danger),.sh-jade .sh-register>.team-filter .team-focus[aria-pressed=true]{background:#175a67;border-color:#175a67;color:#fff}
+.sh-jade[data-page] .sh-workspace :is(.sh-btn,.sh-launcher){border-radius:12px}
+.sh-jade[data-page] .sh-register:is(.sh-results,[aria-label="史馆检索"])>article.sh-item,.sh-jade[data-page] .court-duty .sh-role,.sh-jade[data-page] .flow-board>section[data-lane]{border-radius:16px;box-shadow:0 5px 20px #1340500c;overflow-wrap:anywhere}
+.sh-jade[data-page] .sh-body .sh-register:is(.sh-results,[aria-label="史馆检索"])>article.sh-item .sh-slip:hover{background:#eaf3f2}
+.sh-jade[data-page] .sh-launch:not(.scan-studio) .sh-side,.sh-jade[data-page] .sh-drawer-panel{background:linear-gradient(160deg,#f6f2ec,#f8faf7);color:#153e48}
+.sh-jade[data-page] .sh-side-inner>header{background:#f8f5efe8;backdrop-filter:blur(15px);border-color:#175a671a}
+.sh-jade[data-page] .sh-side::backdrop{background:#10273466;backdrop-filter:blur(6px)}
+.sh-jade[data-page] .sh-side-inner>header h2{color:#175a67;font-family:var(--qc-serif)}
+.sh-jade[data-page] .sh-quick,.sh-jade[data-page] .sh-compose .court-compose-tools{background:#fffef9db;backdrop-filter:blur(14px);border:1px solid #ffffffb8;box-shadow:0 5px 20px #153d400f}
+.sh-jade[data-page] :is(button,select,input):focus-visible{outline:2px solid #257b89;outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+ .sh-jade .court-scenery{animation:folio-dive 1.15s cubic-bezier(.23,.75,.22,1)}
+ .sh-jade .court-banner .court-intro{animation:folio-lift .42s ease-out}
+ .sh-jade .sh-head .sh-tab,.sh-jade .sh-sections button{transition:background-color .2s,color .2s}
+}
+@container(min-width:761px) and (max-width:900px){
+ .sh-jade[data-page] .sh-head .sh-tabs button.sh-tab{padding-inline:10px}
+}
+@container(max-width:900px){
+ .sh-jade[data-page] .sh-head{padding:6px 12px 8px;row-gap:6px}
+ .sh-jade[data-page] .sh-head .sh-tab{padding:6px 1px;font-size:14px;letter-spacing:0;min-height:34px}
+ .sh-jade .court-banner .court-intro{padding:16px 16px 12px}
+ .sh-jade .sh-body .court-banner .sh-sections{gap:4px;padding:0 12px 14px}
+ .sh-jade .sh-body .court-banner .sh-sections button.sh-btn{padding-inline:6px;font-size:12px;min-height:35px}
+}
+
 `
 
     async function api(path, body, signal) {
@@ -5008,7 +5068,7 @@ const SSLComponents = {
 
 
     function DocumentEditor({doc}){
-      const manuscript=useManuscript('document:'+doc.label,doc.text)
+      const manuscript=useManuscript('document:'+(doc.scanSource?.key||doc.label),doc.text)
       return h(Editor,{key:manuscript.key,text:doc.text,word:doc.word,pdf:doc.pdf,scanTables:doc.tables,scanLayout:doc.layout,scanSource:doc.scanSource,manuscript})
     }
     const layouts=new WeakMap()
@@ -5097,6 +5157,59 @@ const SSLComponents = {
       return {page:l.page,first:l.first,heading:l.heading,foot:l.foot,pictures,flow:{...flow,lanes}}
     }
 
+    // 持久化只包含行号、栏宽及图片索引。文字、颜色与图片按当前文件重建。
+    async function bindScanDraft(doc,bytes){
+      if(!doc.scanSource||!doc.layout.length)return doc
+      try{
+        const shape=doc.layout.map(l=>[l.page,l.ids,l.foot,l.pics.map(p=>[p.at,p.width,p.height])])
+        const identity=new Blob([bytes,JSON.stringify([doc.scanSource.pages,doc.text,shape])])
+        const digest=await window.crypto.subtle.digest('SHA-256',await identity.arrayBuffer())
+        doc.scanSource.key='sansheng.layout.1.'+Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')
+      }catch{ /* 无安全存储标识时不跨文件复用 */ }
+      return doc
+    }
+
+    function layoutRecord(layout,state){
+      const flows={},images={},single={}
+      const pages=layout.filter(l=>l.ids.length)
+      for(const l of layout){
+        l.pics.forEach((_,i)=>{
+          const k=l.picture?l.page:l.page+'-'+i
+          if(state.images[k]===true)images[k]=true
+        })
+        if(l.columns&&state.single[l.page]===true)single[l.page]=true
+        const f=state.flows[l.page]
+        if(!f||!l.ids.length)continue
+        const {widths,lanes,font}=f
+        if(!Array.isArray(widths)||!widths.length||widths.length>3||widths.some(w=>!Number.isInteger(w)||w<20)||widths.reduce((a,b)=>a+b,0)!==100||
+          !Array.isArray(lanes)||lanes.length!==widths.length+1||!lanes.every(Array.isArray)||!['serif','sans'].includes(font))throw Error()
+        const remaining=new Set([...l.ids,...l.pics.map((_,i)=>'p'+i)])
+        if(lanes.flat().some(ref=>!remaining.delete(ref))||remaining.size)throw Error()
+        const wrap={}
+        l.pics.forEach((_,i)=>{
+          const k='p'+i
+          if(['left','right','inline'].includes(f.wrap?.[k]))wrap[k]=f.wrap[k]
+        })
+        flows[l.page]={lanes,widths,font,wrap}
+      }
+      const chosen=Number.isInteger(state.chosen)&&pages[state.chosen]?state.chosen:0
+      return {flows,images,single,chosen}
+    }
+
+    function readLayout(key,layout){
+      if(!key)return {}
+      try{
+        const raw=window.localStorage.getItem(key)
+        if(!raw)return {}
+        const record=layoutRecord(layout,JSON.parse(raw))
+        for(const l of layout){
+          const f=record.flows[l.page]
+          if(f)record.flows[l.page]={...initialFlow(record.single[l.page]?{...l,columns:null}:l),...f}
+        }
+        return {...record,restored:true}
+      }catch{return {error:true}}
+    }
+
     function FlowDesk({item,lines,flow,change,images,include,disabled}){
       const [picked,pick]=React.useState(null)
       const value=flow||initialFlow(item)
@@ -5156,7 +5269,9 @@ const SSLComponents = {
       const [review,track]=React.useState(null)
       const {draft,dirty:bodyDirty,local,update}=manuscript
       const [structure,showStructure]=React.useState(null)
-      const [tab,selectTab]=React.useState('body')
+      const layoutKey=scanSource?.key
+      const [saved]=React.useState(()=>readLayout(layoutKey,scanLayout))
+      const [tab,selectTab]=React.useState(saved.restored&&scanLayout?.some(l=>l.ids.length)?'flow':'body')
       const stamp=React.useMemo(()=>word?flowHash(wordBytes(word)):'',[word])
       const notes=useManuscript('comments:'+manuscript.key+':'+stamp,'')
       const changes=noteDraft(notes.draft)
@@ -5177,14 +5292,34 @@ const SSLComponents = {
       // 同一文件也可能在另一个视图中修改，旧段落位置不可复用。
       const part=selection?.expected===draft?selection:null
       const [checked,check]=React.useState({})
-      const [images,include]=React.useState({})
-      const [flows,setFlows]=React.useState({})
+      const [images,include]=React.useState(saved.images||{})
+      const [flows,setFlows]=React.useState(saved.flows||{})
       const editable=scanLayout?.filter(l=>l.ids?.length)||[]
-      const [chosen,choosePage]=React.useState(0)
+      const [chosen,choosePage]=React.useState(saved.chosen||0)
       const active=editable[chosen]||editable[0]
       const [proof,setProof]=React.useState(null)
       const [sourceIndex,setIndex]=React.useState(0)
-      const [single,setSingle]=React.useState({})
+      const [single,setSingle]=React.useState(saved.single||{})
+      const [saveState,markSaved]=React.useState(saved.error?'未恢复旧编排':saved.restored?'已恢复本机编排':'')
+      const stateKey=React.useRef({flows,images,single,chosen})
+      React.useLayoutEffect(()=>{
+        const old=stateKey.current
+        if(old.flows===flows&&old.images===images&&old.single===single&&old.chosen===chosen)return
+        stateKey.current={flows,images,single,chosen}
+        if(!layoutKey){markSaved('编排仅本次有效');return}
+        try{
+          const record=layoutRecord(scanLayout,stateKey.current)
+          if(!record.chosen&&[record.flows,record.images,record.single].every(o=>!Object.keys(o).length)){
+            window.localStorage.removeItem(layoutKey);markSaved('');return
+          }
+          window.localStorage.setItem(layoutKey,JSON.stringify(record))
+          markSaved('编排已存本机')
+        }catch{markSaved('编排未保存，请先导出')}
+      },[flows,images,single,chosen,layoutKey])
+      const clearLayout=()=>{
+        if(!window.confirm('清除此文件的编排与选图记录？正文修改和原件会保留。'))return
+        setFlows({});include({});setSingle({});choosePage(0);setProof(null)
+      }
       const lines=draft.split('\n')
       const pending=scanLayout?.reduce((n,l)=>n+l.foot.filter(i=>lines[i]&&checked[i]!==lines[i]).length,0)
       const scanReady=(scanTables?.length>0||scanLayout?.length>0)&&gridAligned(scanTables||[],draft,text)
@@ -5222,7 +5357,7 @@ const SSLComponents = {
         }catch(err){report(err.message)}
         finally{wait(false)}
       }
-      const prepare=format=>queueDocument(()=>api('/libu/document',{action:'write',format,text:draft,
+      const prepare=(format,locate=false)=>queueDocument(()=>api('/libu/document',{action:'write',format,locate,text:draft,
         ...(scanReady?{scanTables:tableGroups(scanTables||[],text).flatMap(g=>g.items.map((t,i)=>({...t,continuation:!!(i&&g.inferred&&t.rows[0].length===t.width)}))),scanLayout:scanLayout?.length?scanLayout.map(l=>scanPayload(l,flows[l.page],images,single)):undefined}:{}),
         ...(format==='docx'&&word&&formatting?{bytes:wordBytes(word),comments:changes}:{})}))
       const previewScan=async(index)=>{
@@ -5232,14 +5367,24 @@ const SSLComponents = {
           const src=wordBytes(await scanSource.file.arrayBuffer())
           const render=(bytes,page)=>queueDocument(()=>api('/libu/document',{action:'preview',format:'pdf',bytes,page}))
           const original=await render(src,scanSource.pages[index])
-          const out=await prepare('pdf')
-          const rebuilt=await render(out.bytes,index+1)
+          const out=visibleProof?proof:await prepare('pdf',true)
+          const matched=out.starts?.[scanSource.pages[index]]
+          const rebuilt=await render(out.bytes,matched||index+1)
           setIndex(index)
           const selected=editable.findIndex(item=>item.page===scanSource.pages[index])
           if(selected>=0)choosePage(selected)
-          setProof({original,rebuilt,draft,images,single,flows})
+          setProof({original,rebuilt,draft,images,single,flows,bytes:out.bytes,starts:out.starts,matched})
           report('')
         }catch(err){report('对照未完成，请核对分页或下载查看。'+err.message)}
+        finally{wait(false)}
+      }
+      const turnRebuilt=async page=>{
+        if(busy||!proof)return
+        wait(true)
+        try{
+          const rebuilt=await queueDocument(()=>api('/libu/document',{action:'preview',format:'pdf',bytes:proof.bytes,page}))
+          setProof({...proof,rebuilt});report('')
+        }catch{report('无法显示续页，请下载核对。')}
         finally{wait(false)}
       }
       const visibleProof=proof&&proof.draft===draft&&proof.images===images&&proof.single===single&&proof.flows===flows
@@ -5280,7 +5425,10 @@ const SSLComponents = {
         visibleProof&&scanReady&&h('section',{className:'scan-proof'},
           scanSource.pages.length>1&&h('select',{'aria-label':'对照原页',value:sourceIndex,disabled:busy,onChange:e=>previewScan(Number(e.target.value))},
             scanSource.pages.map((page,i)=>h('option',{key:page,value:i},'第 '+page+' 页'))),
-          proof.rebuilt.pages!==scanSource.pages.length&&h('small',null,'重建后页数有变化，按顺序展示，请核对分页。'),
+          proof.rebuilt.pages!==scanSource.pages.length&&h('label',null,' 重建稿 ',
+            h('select',{'aria-label':'重建稿页码',value:proof.rebuilt.page,disabled:busy,onChange:e=>turnRebuilt(+e.target.value)},
+              Array.from({length:proof.rebuilt.pages},(_,i)=>h('option',{key:i,value:i+1},'第 '+(i+1)+' 页'))),
+            h('small',null,proof.matched?' 原页从重建稿第 '+proof.matched+' 页开始，可独立翻看续页。':' 未能唯一定位，请核对重建稿页码。')),
           h('div',null,[['原件',proof.original],['重建稿 · 未脱敏',proof.rebuilt]].map(([label,data])=>
             h('figure',{key:label},h('figcaption',null,label+' · '+data.page),h('img',{alt:label,src:'data:image/jpeg;base64,'+data.image}))))),
         section==='flow'&&active&&h(React.Fragment,null,
@@ -5338,7 +5486,8 @@ const SSLComponents = {
         word&&formatting?h('small',null,notes.dirty?'批注修改仅随原格式 Word 保存，不纳入纯文字稿或模型追问。':structured?'保留表格、批注与页眉页脚。PDF 另行排版。':'支持段内改字和普通正文段落增删。保留图片、页眉页脚和文档属性，PDF 另行排版。'):
         !scanReady&&h('small',null,submit?'候选稿另存完整正文，办公文档转为 Word，不保留图片、表格样式和签章。':'导出完整正文，重新排版，不保留图片、表格样式和签章。'),
         h('div',{className:scanReady?'sh-actions scan-actions':'sh-actions'},
-          scanReady&&h('small',null,'已选 '+Object.values(images).filter(Boolean).length+' 幅图 · 未脱敏'),
+          scanReady&&h('small',null,(saveState?saveState+' · ':'')+'已选 '+Object.values(images).filter(Boolean).length+' 幅图 · 未脱敏'),
+          scanReady&&saveState&&h('button',{type:'button',className:'orbit-step',disabled:busy,onClick:clearLayout},'清除编排'),
           saveText&&bodyDirty&&!notes.dirty&&h('button',{className:'sh-btn primary',disabled:busy||saving||draft.trim().length<2||draft.length>100000,
             title:'另存为工作包中的纯文字交付记录，不覆盖原文件',onClick:async()=>{
               wait(true)
@@ -5456,7 +5605,11 @@ const SSLComponents = {
             }catch(err){failure=err.message}
           }
           if(run.closed)return
-          if(results.size===pages.length)return done(scanDocument(file,pages,results))
+          if(results.size===pages.length){
+            const doc=await bindScanDraft(scanDocument(file,pages,results),bytes)
+            if(!run.closed)done(doc)
+            return
+          }
           const missing=pages.filter(n=>!results.has(n))
           keep(results.size?results:null)
           report((run.stop?'已停止。':'')+'第 '+missing.join('、')+' 页未完成。'+failure)
@@ -5468,7 +5621,11 @@ const SSLComponents = {
           format==='pdf'&&h('label',{style:{display:'flex',alignItems:'center',gap:6,whiteSpace:'nowrap'}},count?'共 '+count+' 页':'扫描页码',h('input',{'aria-label':'扫描页码',className:'sh-input',style:{width:98},maxLength:60,placeholder:'1-3,5',value:page,disabled:busy||!!partial,onChange:e=>{changed.current=true;choose(e.target.value);report('')}})),
           h('label',null,h('input',{type:'checkbox',checked:table,disabled:busy||!!partial,onChange:e=>mode(e.target.checked)}),' 表格优先'),
           h('button',{className:'sh-btn',disabled:!pages.length,onClick:busy?()=>{if(job.current)job.current.stop=true;report('当前页完成后停止')}:start},busy?'停止后续页':partial?'仅重试未完成页':'本机识别'),
-          partial&&!busy&&h('button',{className:'orbit-step',onClick:()=>done(scanDocument(file,pages,partial))},'查看已完成页')),
+          partial&&!busy&&h('button',{className:'orbit-step',onClick:async()=>{
+            const doc=scanDocument(file,pages,partial)
+            try{await bindScanDraft(doc,await file.arrayBuffer())}catch{ /* 临时编排仍可使用 */ }
+            done(doc)
+          }},'查看已完成页')),
         h('small',{role:'status'},message||(format==='pdf'?(pages.length?'例如 1-3,5，每批最多 10 页':'请检查页码，按升序填写范围，每批最多 10 页'):'')))
     }
 
@@ -7417,6 +7574,9 @@ const SSLComponents = {
       const call=body=>api('/libu/access',body)
       const load=async()=>{
         const [result,rows]=await Promise.all([call({action:'list'}),api('/libu/edicts')])
+        if(![result?.grants,result?.requests,result?.history,result?.invalid,rows?.edicts].every(Array.isArray)){
+          show(null);throw Error('接入记录不完整，请刷新后再试。')
+        }
         show({...result,edicts:rows.edicts})
       }
       async function run(fn){
@@ -7654,8 +7814,8 @@ const SSLComponents = {
         ),
         h(Palace),
         h('main', { className: 'sh-body'+(sections[parent]?' sh-split':'') },
-          tab!=='朝堂'&&h('section',{className:'court-banner','aria-label':'栏目概览'},
-            h(DeliveryLandscape,{wide:true}),
+          tab!=='朝堂'&&h('section',{className:'court-banner','data-place':parent,'aria-label':'栏目概览'},
+            h('img',{key:parent,className:'court-scenery',src:API+'/libu/palace.webp',alt:'',decoding:'async'}),
             h('div',{className:'court-intro'},
               h('h2',null,tabItems.find(([id])=>id===parent)?.[1]),
               project&&['pending','memorials','risk','值房','史馆','成效与国库'].includes(tab)&&

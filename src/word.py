@@ -219,9 +219,13 @@ def flow_page(flow, lines, blocks, feet, selected, media):
             color=rgb(style.get('ink','222222'))
             size=int(max(16,min(48,style.get('size',22))))
             font={'serif':'Times New Roman','sans':'Arial'}[flow.get('font','sans')]
-            east='Songti SC' if flow.get('font')=='serif' else 'Arial Unicode MS'
+            east='Songti SC' if flow.get('font')=='serif' else 'Hiragino Sans GB'
             value=escape(lines[ref])
-            parts.append(f'<w:p><w:pPr><w:spacing w:after="160"/></w:pPr>{pending}<w:r><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{east}"/><w:color w:val="{color}"/><w:sz w:val="{size}"/></w:rPr><w:t xml:space="preserve">{value}</w:t></w:r></w:p>')
+            chinese=bool(re.search(r'[一-鿿]',value))
+            spacing='<w:widowControl/><w:kinsoku/><w:overflowPunct w:val="0"/><w:spacing w:after="140" w:line="340" w:lineRule="auto"/><w:jc w:val="both"/>' if chinese else '<w:spacing w:after="160"/>'
+            if chinese and len(value)>100:
+                size=min(size,28)
+            parts.append(f'<w:p><w:pPr>{spacing}</w:pPr>{pending}<w:r><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{east}"/><w:color w:val="{color}"/><w:sz w:val="{size}"/></w:rPr><w:t xml:space="preserve">{value}</w:t></w:r></w:p>')
             pending=''
         return ''.join(parts)
     if len(widths)==1:
@@ -292,15 +296,16 @@ def create(text, tables=None, layout=None):
         if page.get('heading') or selected:
             titles[page['first']]=page.get('heading') or selected[0]
     footers=[]
+    paged=bool(feet or (layout and any(page.get('flow') for page in layout or []) and any(re.fullmatch(r'【第 [0-9]+ 页】',v) for v in lines)))
     def section(n):
         ref=f'<w:footerReference w:type="default" r:id="footer{n}"/>' if feet else ''
         return f'<w:sectPr>{ref}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1200" w:bottom="1600" w:left="1440" w:right="1440" w:footer="580"/></w:sectPr>'
-    if feet:
+    if paged:
         footers.append([])
     for i, line in enumerate(lines):
         if i in drawings:
             paragraphs.append(drawings[i])
-        if feet and re.fullmatch(r'【第 \d+ 页】',line):
+        if paged and re.fullmatch(r'【第 \d+ 页】',line):
             if i:
                 if len(footers)>=10:
                     raise ValueError()
