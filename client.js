@@ -2453,8 +2453,13 @@ const SSLComponents = {
 }
 
 [data-sansheng].sh-jade[data-page]{min-height:0;background:#efe6d0}
-.sh-jade .ink-scroll{position:sticky;top:0;height:100dvh;margin-bottom:-100dvh;overflow:hidden;pointer-events:none;isolation:isolate;z-index:-2;background:linear-gradient(#eedcc0,#fdf6dd 60%,#80a7a0)}
-.sh-jade .ink-scroll>canvas:first-child{position:absolute;inset:0;width:100%;height:100%}
+.sh-jade .ink-scroll{position:sticky;top:0;height:100dvh;margin-bottom:-100dvh;overflow:hidden;pointer-events:none;isolation:isolate;z-index:-2;background:linear-gradient(#ead8b8,#fff7e4 64%,#80a7a0)}
+/* 日轮独立于可拉伸的山水画布，保持圆形并让远山自然遮挡。 */
+.sh-jade .ink-scroll>.ink-sun{position:absolute;left:34.11%;top:max(120px,16.39%);width:clamp(36px,min(6.12cqw,10.18dvh),130px);height:auto;aspect-ratio:1/1;transform:translate(-50%,-50%);border-radius:50%;background:linear-gradient(#cd563cc4,#e48254a6);box-shadow:0 0 26px #df925533}
+@container imperial (max-width:700px){
+ .sh-jade .ink-scroll>.ink-sun{left:26.58%}
+}
+.sh-jade .ink-scroll>canvas.ink-ridges{position:absolute;inset:0;width:100%;height:100%}
 .sh-jade .ink-haze,.sh-jade .ink-lake{position:absolute;inset:0 -30%;background:radial-gradient(ellipse 32% 8% at 26% 42%,#fff5dbcc,transparent),radial-gradient(ellipse 24% 7% at 71% 31%,#fff9e5ab,transparent)}
 .sh-jade .ink-haze.near{top:31%;opacity:.9;scale:-1 1}
 .sh-jade .ink-lake{top:66%;background:radial-gradient(ellipse 8% 1% at 44% 53%,#fff6d6,transparent),radial-gradient(ellipse 14% .7% at 60% 64%,#fff5da,transparent),radial-gradient(ellipse 6% 1% at 50% 72%,#fffad7,transparent)}
@@ -2466,7 +2471,7 @@ const SSLComponents = {
  .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .jg-flight{left:15%;top:16%;width:11%}
 }
 @container imperial (max-width:700px){
- .sh-jade .ink-scroll>canvas:first-child{width:160%;left:-28%}
+ .sh-jade .ink-scroll>canvas.ink-ridges{width:160%;left:-28%}
 }
 @media(prefers-reduced-motion:no-preference){
  .sh-jade .ink-haze{animation:ink-float 21s ease-in-out infinite alternate}
@@ -4020,8 +4025,7 @@ body>#root>[data-sansheng].sh-jade[data-page]{min-height:100dvh}
             if(floor-y[i]>26&&rand()<.8)pine(i,y[i]+8,trees*(.2+rand()*.9),ink)
           }
         }
-        g.fillStyle=wash(0,690,'#ead8b8','#fff7e4');g.fillRect(0,0,W,H)
-        g.fillStyle='#d76a45ad';g.beginPath();g.arc(614,177,55,0,Math.PI*2);g.fill()
+        g.clearRect(0,0,W,H)
         ridge([[0,226],[167,105],[317,314],[457,245],[685,479],[906,331],[1120,441],[1450,253],[1663,124],[1800,258]],690,'#85a79d','#fff6e3',0)
         ridge([[0,415],[235,266],[338,378],[442,335],[667,543],[1130,495],[1333,378],[1458,428],[1560,285],[1800,180]],713,'#507e79','#faf2db',15)
         ridge([[0,138],[87,242],[156,204],[252,521],[347,463],[565,678],[825,730]],735,'#225957','#eedfc0',24)
@@ -4045,12 +4049,16 @@ body>#root>[data-sansheng].sh-jade[data-page]{min-height:100dvh}
         const paper=g.getImageData(0,0,W,H)
         for(let p=0;p<paper.data.length;p+=4){
           const grain=(rand()-.5)*16
-          for(let c=0;c<3;c++)paper.data[p+c]+=grain
+          if(!paper.data[p+3]){
+            paper.data[p+3]=Math.abs(grain)*1.8
+            if(grain>0)paper.data.fill(255,p,p+3)
+          }else for(let c=0;c<3;c++)paper.data[p+c]+=grain
         }
         g.putImageData(paper,0,0)
       },[])
       return h('div',{className:'ink-scroll','aria-hidden':true},
-        h('canvas',{ref:sheet,width:1800,height:1080}),
+        h('span',{className:'ink-sun'}),
+        h('canvas',{className:'ink-ridges',ref:sheet,width:1800,height:1080}),
         h('div',{className:'ink-haze'}),h('div',{className:'ink-haze near'}),
         h('div',{className:'ink-lake'}),h(Vapor),h(Vapor,{far:true}),h(RiverBoat))
     })
@@ -8206,7 +8214,7 @@ body>#root>[data-sansheng].sh-jade[data-page]{min-height:100dvh}
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.54','data-page':tab },
+      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.55','data-page':tab },
         h('style', null, CSS),
         h(InkScroll),
         h('header', { className: 'sh-head' },
