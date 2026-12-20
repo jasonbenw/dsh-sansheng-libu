@@ -1517,3 +1517,44 @@ test('统计 PDF 页数仍检查大小、格式及内容',async()=>{
   await assert.rejects(documentJob({action:'scan-count',format:'png'}),/格式/)
   await assert.rejects(documentJob({action:'scan-count',format:'pdf',bytes:'YWJjZGVm'}),/格式/)
 })
+
+test('跨页仅归并连续同表头，断页、不同列和改名均留作独立表格',()=>{
+  const group=new Function(sliceReader('function tableGroups(','function ScanTable(')+';return tableGroups')()
+  const rows=[[{col:0,height:2},{col:1,height:1}],[{col:1,height:1}],[{col:0,height:1}]]
+  const tables=[1,2,4,5].map((page,i)=>({page,width:2,rows,start:i*3}))
+  const text='展区\t名额\n\t周六\nA\t1\n'.repeat(3)+'展区\t容量\n\t周六\nC\t3'
+  assert.deepEqual(group(tables,text).map(g=>g.items.length),[2,1,1])
+  tables[1].width=3
+  assert.equal(group(tables,text).length,4)
+})
+
+test('无框分栏须多行对齐，双行页脚独立去重，正文混排拒绝强制成表',async()=>{
+  const {pageFeatures,footerResult}=await import('../../src/documents.mjs')
+  const w=600,h=800,pixels=Buffer.alloc(w*h,255)
+  const rect=(x,y,width)=>{for(let j=0;j<12;j++)pixels.fill(40,(y+j)*w+x,(y+j)*w+x+width)}
+  for(const y of [60,140,220,300])for(const x of [55,225,430])rect(x,y,74)
+  for(const y of [720,758])rect(40,y,150)
+  const info=pageFeatures({w,h,pixels})
+  assert.equal(info.borderless,true)
+  assert.equal(info.widths.length,3)
+  assert.equal(info.footers.length,2)
+  assert.equal(footerResult('甲方 01','甲方01\n乙方02'),'甲方 01\n\n〔页脚候选，需核对〕\n乙方02')
+  rect(50,410,488)
+  assert.equal(pageFeatures({w,h,pixels}).table,false)
+})
+
+test('扫描表重建为可编辑 Word，合并、转义和空格保留，重叠或越界拒绝',async()=>{
+  const {documentJob,scanGrid,tableText}=await import('../../src/documents.mjs')
+  const raw='<fcel>展区<fcel>人数<lcel><nl><ucel><fcel>甲<fcel>乙<nl><fcel>A&B<fcel>12<ecel><nl>'
+  const table={...scanGrid(raw),start:0,widths:[2,1,1],heights:[1,1,1]}
+  const make=t=>documentJob({action:'write',format:'docx',text:tableText(raw),scanTables:[t]})
+  const result=await make(table)
+  const layout=await documentJob({action:'layout',format:'docx',bytes:result.bytes})
+  assert.equal(layout.tables[0][0][0].height,2)
+  assert.equal(layout.tables[0][0][1].width,2)
+  assert.equal(layout.tables[0][2].length,3)
+  await assert.rejects(make({...table,start:1}))
+  await assert.rejects(make({...table,widths:[0,2,1]}))
+  table.rows[0][1].col=0
+  await assert.rejects(make(table))
+})

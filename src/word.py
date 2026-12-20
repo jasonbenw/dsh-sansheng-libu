@@ -36,12 +36,79 @@ def extract(data):
     return ''.join(parts).strip().encode('utf-8')
 
 
-def create(text):
+def table_xml(table, lines):
+    """只接受有限的网格坐标，文字取自已核对的正文，不接受外部 XML。"""
+    width, rows = table['width'], table['rows']
+    if type(width) is not int or not 1 <= width <= 64 or not isinstance(rows, list) or not 1 <= len(rows) <= 250:
+        raise ValueError()
+    weights = table.get('widths', [1] * width)
+    if len(weights) != width or any(type(n) is not int or not 1 <= n <= 1600 for n in weights):
+        raise ValueError()
+    widths = [max(1, round(9000 * n / sum(weights))) for n in weights]
+    heights = table.get('heights')
+    if heights is not None and (not table.get('widths') or len(heights) != len(rows) or any(type(n) is not int or not 1 <= n <= 1600 for n in heights)):
+        raise ValueError()
+    grid = [[None] * width for _ in rows]
+    for r, cells in enumerate(rows):
+        for cell in cells:
+            c, dx, dy = cell['col'], cell['width'], cell['height']
+            if not all(type(n) is int for n in (c, dx, dy)) or c < 0 or min(dx, dy) < 1 or c + dx > width or r + dy > len(rows):
+                raise ValueError()
+            for y in range(r, r + dy):
+                for x in range(c, c + dx):
+                    if grid[y][x] is not None:
+                        raise ValueError()
+                    grid[y][x] = (r, c, dx, dy)
+    style = 'nil' if table.get('borderless') is True else 'single'
+    edges = ''.join(f'<w:{k} w:val="{style}" w:sz="6" w:color="333333"/>' for k in ('top','left','bottom','right','insideH','insideV'))
+    sizes = ''.join(f'<w:gridCol w:w="{n}"/>' for n in widths)
+    xml = [f'<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>{edges}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>{sizes}</w:tblGrid>']
+    head = max(1, min(len(rows)-1, max(cell[3] for cell in grid[0])))
+    for r, row in enumerate(grid):
+        values = lines[table['start']+r].split('\t')
+        if len(values) != width:
+            raise ValueError()
+        repeat = '<w:tblHeader/>' if r < head else ''
+        height = min(2000, round(9000 * heights[r] / sum(weights))) if heights else 600
+        xml.append(f'<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="{height}" w:hRule="atLeast"/>{repeat}</w:trPr>')
+        for x, cell in enumerate(row):
+            y, c, dx, dy = cell
+            if (x != c or r != y) and values[x]:
+                raise ValueError()
+            if x != c:
+                continue
+            size = sum(widths[c:c+dx])
+            span = f'<w:gridSpan w:val="{dx}"/>' if dx > 1 else ''
+            merge = ('<w:vMerge w:val="restart"/>' if r == y else '<w:vMerge/>') if dy > 1 else ''
+            value = escape(values[x])
+            xml.append(f'<w:tc><w:tcPr><w:tcW w:w="{size}" w:type="dxa"/>{span}{merge}<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:spacing w:before="80" w:after="80"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Unicode MS" w:eastAsia="Arial Unicode MS"/></w:rPr><w:t xml:space="preserve">{value}</w:t></w:r></w:p></w:tc>')
+        xml.append('</w:tr>')
+    return ''.join(xml) + '</w:tbl>'
+
+
+
+def create(text, tables=None):
     out = io.BytesIO()
     paragraphs = []
-    for i, line in enumerate(text.splitlines()):
+    lines = text.split('\n') if tables else text.splitlines()
+    blocks = {}
+    until = 0
+    for t in tables or []:
+        start = t['start']
+        if type(start) is not int or start < until or start + len(t['rows']) > len(lines):
+            raise ValueError()
+        blocks[start] = table_xml(t, lines)
+        until = start + len(t['rows'])
+        for k in range(start + 1, until):
+            blocks[k] = ''
+    for i, line in enumerate(lines):
+        if i in blocks:
+            paragraphs.append(blocks[i])
+            continue
         title = i == 0 and len(line) <= 48
         style = '<w:pStyle w:val="Title"/>' if title else ''
+        if tables and i and re.fullmatch(r'【第 \d+ 页】', line):
+            style = '<w:pageBreakBefore/>'
         runs = '<w:tab/>'.join('<w:t xml:space="preserve">'+escape(t)+'</w:t>' for t in line.split('\t'))
         paragraphs.append('<w:p><w:pPr>'+style+'<w:spacing w:after="140" w:line="380" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Unicode MS" w:eastAsia="Arial Unicode MS" w:hAnsi="Arial Unicode MS"/></w:rPr>'+runs+'</w:r></w:p>')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -847,6 +914,9 @@ elif sys.argv[1] == 'external':
         raise
 elif sys.argv[1] == 'preview':
     output = patch(data, extract(data).decode('utf-8'))
+elif sys.argv[1] == 'scan-write':
+    req = json.loads(data)
+    output = create(req['text'], req['tables'])
 elif sys.argv[1] == 'layout':
     output = json.dumps(patch(data, '', inspect=True), ensure_ascii=False).encode('utf-8')
 elif sys.argv[1] == 'patch':
