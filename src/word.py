@@ -147,6 +147,10 @@ def paired_columns(spec, lines, blocks, feet, images):
     if ids!=sorted(set(ids)) or any(i in blocks or i in feet or
         re.fullmatch(r'【第 [0-9]+ 页】',lines[i]) or (i not in ids and lines[i].strip()) for i in span):
         raise ValueError()
+    split=spec.get('split',50)
+    if type(split)!=int or not 35<=split<=65:
+        raise ValueError()
+    widths=[split*90,(100-split)*90]
     cells=[]
     for side in (0,1):
         content=[]
@@ -165,10 +169,70 @@ def paired_columns(spec, lines, blocks, feet, images):
                 margin=(0 if k and side in images else 400) if not j else 100
                 content.append(f'<w:p><w:pPr><w:spacing w:before="{margin}" w:after="160"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial Unicode MS"/><w:color w:val="{color}"/><w:sz w:val="{size}"/></w:rPr><w:t xml:space="preserve">{value}</w:t></w:r></w:p>')
             offset+=2*len(g)
-        cells.append('<w:tc><w:tcPr><w:tcW w:w="4500" w:type="dxa"/></w:tcPr>'+''.join(content)+'</w:tc>')
+        cells.append(f'<w:tc><w:tcPr><w:tcW w:w="{widths[side]}" w:type="dxa"/></w:tcPr>'+''.join(content)+'</w:tc>')
     for i in span:
         blocks[i]=''
-    blocks[ids[0]]='<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid><w:tr>'+''.join(cells)+'</w:tr></w:tbl>'
+    blocks[ids[0]]=f'<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="{widths[0]}"/><w:gridCol w:w="{widths[1]}"/></w:tblGrid><w:tr>'+''.join(cells)+'</w:tr></w:tbl>'
+
+
+def flow_page(flow, lines, blocks, feet, selected, media):
+    """编排使用原行索引和已选图片，不允许覆盖其他正文或吞掉表格。"""
+    widths, lanes, ids = flow['widths'], flow['lanes'], flow['ids']
+    if not 1<=len(widths)<=3 or len(lanes)!=len(widths)+1 or any(type(w)!=int or not 20<=w<=100 for w in widths) or sum(widths)!=100:
+        raise ValueError()
+    if not ids or len(ids)>300 or any(type(i)!=int or not 0<=i<len(lines) for i in ids) or sorted(set(ids))!=ids:
+        raise ValueError()
+    span=range(ids[0],ids[-1]+1)
+    if any(i in feet or i in blocks or re.fullmatch(r'【第 [0-9]+ 页】',lines[i]) or (i not in ids and lines[i].strip()) for i in span):
+        raise ValueError()
+    refs=[ref for lane in lanes for ref in lane]
+    if any(type(ref) not in (int,str) for ref in refs) or sorted(i for i in refs if type(i)==int)!=ids:
+        raise ValueError()
+    pictures={p['ref']:p for p in selected}
+    if len(pictures)!=len(selected) or sorted(pictures)!=sorted(i for i in refs if type(i)==str):
+        raise ValueError()
+    def render(lane,width):
+        parts=[]
+        pending=''
+        for j,ref in enumerate(lane):
+            if type(ref)==str:
+                pic=pictures[ref]
+                side=pic.get('wrap','inline')
+                if side not in ('left','right','inline'):
+                    raise ValueError()
+                wrap=side!='inline' and j+1<len(lane) and type(lane[j+1])==int
+                scale=(width*90-320)/9000
+                ratio=min(pic['ratio'],scale*(.32 if wrap else .77))
+                drawing,png=picture_xml(dict(pic,ratio=ratio),len(media)+2)
+                media.append(png)
+                if not wrap:
+                    parts.append(drawing)
+                    continue
+                # 锚点随下一段移动，文字可在图片侧边和下方连续换行。
+                start=drawing.index('<w:r>')
+                pending=drawing[start:drawing.index('</w:p>')]
+                pending=pending.replace('<wp:inline ', '<wp:anchor distT="0" distB="63500" distL="91440" distR="91440" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="0" ')
+                pending=pending.replace('<wp:extent ',f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:align>{side}</wp:align></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent ')
+                pending=pending.replace('<wp:docPr ', '<wp:wrapSquare wrapText="bothSides"/><wp:docPr ').replace('</wp:inline>', '</wp:anchor>')
+                continue
+            style=flow.get('styles',{}).get(str(ref),{})
+            color=rgb(style.get('ink','222222'))
+            size=int(max(16,min(48,style.get('size',22))))
+            font={'serif':'Times New Roman','sans':'Arial'}[flow.get('font','sans')]
+            east='Songti SC' if flow.get('font')=='serif' else 'Arial Unicode MS'
+            value=escape(lines[ref])
+            parts.append(f'<w:p><w:pPr><w:spacing w:after="160"/></w:pPr>{pending}<w:r><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{east}"/><w:color w:val="{color}"/><w:sz w:val="{size}"/></w:rPr><w:t xml:space="preserve">{value}</w:t></w:r></w:p>')
+            pending=''
+        return ''.join(parts)
+    if len(widths)==1:
+        content=render(lanes[0],100)
+    else:
+        grid=''.join(f'<w:gridCol w:w="{w*90}"/>' for w in widths)
+        cells=''.join(f'<w:tc><w:tcPr><w:tcW w:w="{w*90}" w:type="dxa"/></w:tcPr>{render(lane,w) or "<w:p/>"}</w:tc>' for w,lane in zip(widths,lanes))
+        content=f'<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>{grid}</w:tblGrid><w:tr>{cells}</w:tr></w:tbl>'
+    for i in span:
+        blocks[i]=''
+    blocks[ids[0]]=content+render(lanes[-1],100)
 
 
 def create(text, tables=None, layout=None):
@@ -191,6 +255,10 @@ def create(text, tables=None, layout=None):
             if type(n) is not int or not 0<=n<len(lines) or n in blocks:
                 raise ValueError()
             feet.add(n)
+        for k,v in page.get('styles',{}).items():
+            if not k.isdigit() or not 0<=int(k)<len(lines) or int(k) in feet or int(k) in blocks:
+                raise ValueError()
+            titles[int(k)]=dict(v,body=True)
         columns=page.get('columns')
         images={}
         selected=page.get('pictures',[])
@@ -198,12 +266,18 @@ def create(text, tables=None, layout=None):
             selected=[dict(page['picture'],at=page['at'])]
         if len(selected)>8:
             raise ValueError()
+        if page.get('flow'):
+            flow_page(page['flow'],lines,blocks,feet,selected,media)
+            if page.get('heading'):
+                titles[page['first']]=page['heading']
+            continue
         for pic in selected:
             pos=pic['at']
             if type(pos) is not int or not 0<=pos<=len(lines) or pos in blocks:
                 raise ValueError()
             if columns:
-                pic=dict(pic,ratio=min(.36,pic['ratio']))
+                share=columns.get('split',50)/100
+                pic=dict(pic,ratio=min(.74*(share if pic['side']==0 else 1-share),pic['ratio']))
             drawing,png=picture_xml(pic,len(media)+2)
             media.append(png)
             if columns:
@@ -249,8 +323,9 @@ def create(text, tables=None, layout=None):
         ink=''
         if i in titles:
             pic=titles[i]
-            size=int(max(22,min(50,pic['size'])))
-            ink=f'<w:b/><w:sz w:val="{size}"/><w:color w:val="'+rgb(pic['ink'])+'"/>'
+            size=int(max(18,min(50,pic['size'])))
+            bold='' if pic.get('body') else '<w:b/>'
+            ink=f'{bold}<w:sz w:val="{size}"/><w:color w:val="'+rgb(pic['ink'])+'"/>'
         runs = '<w:tab/>'.join('<w:t xml:space="preserve">'+escape(t)+'</w:t>' for t in line.split('\t'))
         paragraphs.append('<w:p><w:pPr>'+style+'<w:spacing w:after="140" w:line="380" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Unicode MS" w:eastAsia="Arial Unicode MS" w:hAnsi="Arial Unicode MS"/>'+ink+'</w:rPr>'+runs+'</w:r></w:p>')
     if len(lines) in drawings:

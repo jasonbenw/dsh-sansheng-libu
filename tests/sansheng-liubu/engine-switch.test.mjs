@@ -1650,3 +1650,47 @@ test('双栏重建拒绝覆盖未选正文、页脚或重复行',async()=>{
   await assert.rejects(make([0,1,2,3],[3]))
   await assert.rejects(make([0,1,2,2],[]))
 })
+
+test('自由编排保留左右图及通栏文字，未选图不进入导出数据',async()=>{
+  const {pageArt}=await import('../../src/documents.mjs')
+  const {rgb,w,h,paint}=pairedScan()
+  paint(30,440,335,11,'194569')
+  const make=new Function(sliceReader('function scanDocument(','function Scan(')+sliceReader('function initialFlow(','function FlowDesk(')+';return {scanDocument,initialFlow,scanPayload}')()
+  const source={...pageArt(rgb,w,h,null),text:'甲\n乙\n丙\n丁\n通栏\n编号',footerLines:[5]}
+  const page=make.scanDocument({name:'编排.pdf'},[1],new Map([[1,source]])).layout[0]
+  assert.deepEqual(page.columns.ids,[0,1,2,3])
+  const flow=make.initialFlow(page)
+  assert.deepEqual(flow.lanes,[[0,'p0',2],[1,'p1',3],[4]])
+  const result=make.scanPayload(page,flow,{'1-1':true},{})
+  assert.deepEqual(result.flow.lanes,[[0,2],[1,'p1',3],[4]])
+  assert.equal(result.pictures.length,1)
+  assert.ok(!JSON.stringify(result).includes(source.pictures[0].png))
+  assert.deepEqual(result.foot,[5])
+})
+
+test('自定义分栏拒绝重复行、遗漏、无效栏宽、跨页与未知图片',async()=>{
+  const {documentJob}=await import('../../src/documents.mjs')
+  const build=(lanes,widths=[55,45],text='甲\n乙\n丙')=>documentJob({action:'write',format:'docx',text,scanTables:[],scanLayout:[{foot:[],flow:{ids:[0,1,2],lanes,widths}}]})
+  await assert.rejects(build([[0,0],[1],[2]]))
+  await assert.rejects(build([[0],[1],[]]))
+  await assert.rejects(build([[0],[1],[2]],[90,10]))
+  await assert.rejects(build([[0],[1],[2]],undefined,'甲\n【第 2 页】\n丙'))
+  await assert.rejects(build([[0,'p0'],[1],[2]]))
+  const out=await build([[1],[0],[2]])
+  assert.ok(out.bytes.startsWith('UEs'))
+})
+
+test('纯文字页面按行取色，没检测到图时仍可自由编排',async()=>{
+  const {pageArt}=await import('../../src/documents.mjs')
+  const {rgb,w,h,paint}=pairedScan()
+  rgb.fill(255)
+  paint(20,25,130,16,'154957')
+  paint(20,80,200,10,'225661')
+  const art=pageArt(rgb,w,h,null)
+  assert.equal(art.lineStyles[0].ink,'154957')
+  assert.ok(art.lineStyles[0].size>art.lineStyles[1].size)
+  const make=new Function(sliceReader('function scanDocument(','function Scan(')+sliceReader('function initialFlow(','function FlowDesk(')+';return {scanDocument,initialFlow}')()
+  const page=make.scanDocument({name:'书展.pdf'},[4],new Map([[4,{text:'标题\n正文',...art}]])).layout[0]
+  assert.deepEqual(make.initialFlow(page).lanes,[[0,1],[]])
+  assert.deepEqual(page.styles[1],art.lineStyles[1])
+})
