@@ -1776,3 +1776,15 @@ test('低清页脚不把复读乱码替换进中文正文，冲突编号分开�
   assert.equal(lowFooter([...rows,rows[1]],'Ame BOOK-01'),-1)
   assert.equal(lowFooter(['正文末段','附录'],'Ame BOOK-01'),-1)
 })
+
+test('同页核阅按候选稿原始行号合并改字、恢复删除和移除新增段，保留换行',()=>{
+  const {lineChanges,revisionGroups,applyChoices}=new Function(sliceReader('function lineChanges(','function proofFile(')+';return {lineChanges,revisionGroups,applyChoices}')()
+  const a='开头\n删去\n第一节\n原稿\n第二节\n尾声'
+  const b='开头\r\n第一节\r\n修订稿\r\n第二节\r\n追加\r\n尾声'
+  const groups=revisionGroups(lineChanges(a,b).rows)
+  assert.equal(groups.length,3)
+  const merge=edits=>applyChoices(b,groups,new Set(),new Map(edits))
+  assert.equal(merge([[0,'恢复'],[1,'新稿\n续行'],[2,null]]),'开头\r\n恢复\r\n第一节\r\n新稿\r\n续行\r\n第二节\r\n尾声')
+  assert.equal(merge([[1,'']]),'开头\r\n第一节\r\n\r\n第二节\r\n追加\r\n尾声')
+  assert.equal(merge([]),b)
+})

@@ -2426,6 +2426,32 @@ const SSLComponents = {
  .sh-jade[data-page] .sh-record .jg-proceedings>.sh-tools button[data-view]{flex:1 0 auto;min-width:0}
 }
 
+/* 同页核阅，批阅区与版本正文保持相邻 */
+.sh-jade[data-page] .sh-record .sh-receipt{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:clamp(12px,2cqw,24px);background:#fffdf7;border:1px solid #d7dfd4;border-radius:18px;box-shadow:0 10px 30px #173f3910;margin:16px 0;scroll-margin:110px 0 28px;min-width:0}
+.sh-jade .sh-receipt>h3{width:100%;font:600 21px/1.5 var(--qc-serif);letter-spacing:.09em;color:#164c48;margin:0}
+.sh-jade .sh-receipt .paired{border-radius:14px;overflow:auto;max-height:54dvh;border:1px solid #23493f20}
+.sh-jade .sh-receipt .paired>header{background:#164846}
+.sh-jade .sh-receipt .paired .pair-change>div{padding:14px 18px;scroll-margin-top:54px}
+.sh-jade .sh-receipt .paired .pair-change pre{font:16px/1.7 var(--qc-serif);overflow-wrap:anywhere}
+.sh-jade .sh-receipt .proof-tools,.sh-jade .sh-receipt .proof-save,.sh-jade .sh-receipt .proof-sign:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sh-jade .sh-receipt .proof-sign[hidden]{display:none}
+.sh-jade .sh-receipt .proof-tools{margin-top:8px}
+.sh-jade .sh-receipt .proof-tools button{padding:4px 0;font:500 13px system-ui;flex:none;color:#155450}
+.sh-jade .sh-receipt .proof-edit textarea{width:100%;min-height:64px;padding:10px;border-radius:10px;margin-top:8px;font:16px/1.6 var(--qc-serif);background:white;color:#173f39;box-sizing:border-box;resize:vertical}
+.sh-jade .sh-receipt .proof-edit pre{border-left:3px solid #287168;padding-left:10px}
+.sh-jade .sh-receipt .proof-save,.sh-jade .sh-receipt .proof-sign{position:sticky;bottom:0;flex-basis:100%;min-width:0;padding:12px 0 4px;border-top:1px solid #bacabc;background:#fffdf7;z-index:2}
+.sh-jade .sh-receipt .proof-save span{color:#884329;margin-right:auto}
+.sh-jade .sh-receipt .proof-save small{width:100%;color:#953e28;overflow-wrap:anywhere}
+.sh-jade .sh-receipt .proof-progress{justify-content:space-between;gap:8px;margin:10px 0}
+.sh-jade .sh-receipt .proof-progress .pair-toggle{margin:0}
+.sh-jade .sh-receipt .proof-progress small{margin-right:auto;color:#814526;font-weight:600}
+@container imperial (max-width:560px){
+ .sh-jade[data-page] .sh-record .sh-receipt{padding:10px}
+ .sh-jade .sh-receipt .proof-save span,.sh-jade .sh-receipt .proof-sign input{flex-basis:100%}
+ .sh-jade .sh-receipt .paired .pair-change>div{padding:10px}
+ .sh-jade .sh-receipt .proof-tools button{flex:none}
+}
+
 `
 
     async function api(path, body, signal) {
@@ -4576,7 +4602,7 @@ const SSLComponents = {
       return groups
     }
     // 用同一份修订快照计算所有区间，前面撤销新增行也不会偏移后面的修改。
-    function applyChoices(after,groups,undone){
+    function applyChoices(after,groups,undone,edits){
       const lines=after.replace(/\r\n?/g,'\n').split('\n')
       const out=[]
       let delta=0,cursor=0
@@ -4585,9 +4611,12 @@ const SSLComponents = {
         const start=add?add.line-1:del.line-1+delta
         const added=add?add.end-add.line+1:0
         const removed=del?del.end-del.line+1:0
-        if(undone.has(index)){
+        if(undone.has(index)||edits?.has(index)){
           for(let i=cursor;i<start;i++)out.push(lines[i])
-          if(del)out.push(del.text)
+          if(edits?.has(index)){
+            const value=edits.get(index)
+            if(value!==null)out.push(...value.replace(/\r\n?/g,'\n').split('\n'))
+          }else if(del)out.push(...del.text.split('\n'))
           cursor=start+added
         }
         delta+=added-removed
@@ -4737,7 +4766,7 @@ const SSLComponents = {
       const value=state.key===key?state:readReview(key,count)
       return {...value,mark:(i,side,page=1,seen=true,pages)=>saveReview(key,count,i,side,page,seen,pages)}
     }
-    function Difference({before,after,choices,decide,busy,proofs,scope,receipt,tables}){
+    function Difference({before,after,choices,decide,busy,proofs,scope,receipt,tables,deskEdit}){
       const locations=React.useMemo(()=>{
         const map=new Map()
         tables?.forEach((rows,t)=>rows.forEach((cells,r)=>cells.forEach(c=>{
@@ -4756,6 +4785,24 @@ const SSLComponents = {
       const visible=groups[index]||(current<0&&choices?.size?
         lineChanges(before,applyChoices(after,groups,choices)).rows:rows)
       const restored=choices?.has(current)
+      const editCell=pair=>{
+        if(!deskEdit||large)return null
+        const n=positions.get(pair[0].op+pair[0].line)
+        if(n==null)return null
+        const add=pair.find(r=>r.op==='增'),del=pair.find(r=>r.op==='删')
+        const original=add?.text??null
+        const changed=deskEdit.edits.has(n)
+        const value=changed?deskEdit.edits.get(n):original
+        const editing=deskEdit.active===n
+        return h('div',{className:'proof-edit'},
+          editing&&h('textarea',{className:'sh-input','aria-label':'修改第 '+(n+1)+' 处',autoFocus:true,rows:Math.min(8,Math.max(2,(value||'').split(String.fromCharCode(10)).length+1)),
+            disabled:busy,value:value??'',onChange:event=>deskEdit.change(n,event.target.value,original)}),
+          !editing&&changed&&h('pre',null,value===null?'删除本处':value||'（空行）'),
+          h('div',{className:'proof-tools'},
+            h('button',{className:'orbit-step',disabled:busy,onClick:()=>deskEdit.focus(editing?null:n)},editing?'收起编辑':changed?'继续修改':'修改此处'),
+            editing&&value!==(del?.text??null)&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>deskEdit.change(n,del?.text??null,original)},del?'沿用原稿':'移除此段'),
+            changed&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>deskEdit.change(n,original,original)},'还原本处')))
+      }
       const actual=choices?.size?applyChoices(after,groups,choices):after
       const reviewRows=choices?.size?lineChanges(before,actual).rows:rows
       const reviewGroups=revisionGroups(reviewRows)
@@ -4793,11 +4840,12 @@ const SSLComponents = {
         else next.add(current)
         decide({after,choices:next,value:next.size?applyChoices(after,groups,next):after})
       }
+      const toggleContext=!!visible.length&&index<0&&!large&&h('button',{className:'orbit-step pair-toggle','aria-pressed':context,onClick:()=>showContext(!context)},context?'仅看修改':'全文对照')
       return h(React.Fragment,null,
         receipt&&h('div',{className:'revision-nav proof-progress'},
           progress.last>=0&&!progress.pending[progress.last]&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>resume(progress.last,progress.side,progress.page)},'继续第 '+(progress.last+1)+' 处'),
           h('small',{role:'status'},(remaining?'还有 '+remaining+' 处修改未查看':reviewGroups.length?'全部修改已查看':'正文一致')+(progress.temporary?' · 仅本次有效':'')),
-          unread>=0&&h('button',{className:'orbit-step',disabled:busy,onClick:continueUnread},partial?'继续第 '+missingPages(partial)[0]+' 页':progress.last<0?'开始核对':'下一处未看')),
+          unread>=0&&h('button',{className:'orbit-step',disabled:busy,onClick:continueUnread},partial?'继续第 '+missingPages(partial)[0]+' 页':progress.last<0?'开始核对':'下一处未看'),toggleContext),
         !receipt&&groups.length>1&&h('div',{className:'revision-nav'},
           h('small',{role:'status'},index<0?'共 '+groups.length+' 处修改':'第 '+(index+1)+' / '+groups.length+' 处'),
           (!decide||large||index>=0)&&h('button',{className:'orbit-step',onClick:()=>step(-1)},'上一处修改'),
@@ -4812,7 +4860,7 @@ const SSLComponents = {
           progress.last>=0&&h('button',{className:'orbit-step',disabled:busy,onClick:progress.pending[progress.last]?continueUnread:()=>resume(progress.last,progress.side,progress.page)},progress.pending[progress.last]?'继续第 '+missingPages(partial)[0]+' 页':'继续第 '+(progress.last+1)+' 处'),
           unread>=0&&progress.last>=0&&unread!==progress.last&&h('button',{className:'orbit-step',disabled:busy,onClick:continueUnread},'下一处未看')),
         proofs&&h(PageProof,{key:progress.key,open,proofs,groups:reviewGroups,before,after:actual,progress}),
-        !!visible.length&&index<0&&!large&&h('button',{className:'orbit-step pair-toggle','aria-pressed':context,onClick:()=>showContext(!context)},context?'仅看修改':'全文对照'),
+        !receipt&&toggleContext,
         h('div',{className:'sh-diff paired',key:index,ref:list,'aria-label':'原稿与修订稿对照'},
         !!visible.length&&h('header',null,h('strong',null,'原稿'),h('strong',null,'修订稿')),
         !receipt&&!visible.length&&h('small',null,'正文一致'),
@@ -4821,6 +4869,7 @@ const SSLComponents = {
           h('section',{key:i,className:'pair-plain'},h('pre',null,plain),h('pre',null,plain)):
           h('section',{key:i,className:'pair-change'},['删','增'].map(opKey=>{
           const row=pair.find(r=>r.op===opKey)
+          if(!row&&opKey==='增'&&deskEdit&&!large)return h('div',{key:opKey,'data-change':'增'},h('small',null,'此段已删除'),editCell(pair))
           if(!row)return h('div',{key:opKey,'aria-hidden':true,className:'pair-blank'})
           const {op,line,end,text}=row,n=identify(row)
           const click=n!=null&&!busy&&canLocate(row)?()=>resume(n,op):null
@@ -4832,7 +4881,7 @@ const SSLComponents = {
             onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();click()}}}:{})},
           click&&h('span',{'aria-hidden':true},'定位 ↗'),
           h('strong',null,end===line&&locations.has(line)?locations.get(line):(op==='增'?'新增 · 新稿':'删除 · 原稿')+'第 '+line+(end>line?'–'+end:'')+' 行'),
-          h('pre',null,changedText(row,pair))))})))))
+          h('pre',null,changedText(row,pair))),op==='增'&&editCell(pair))})))))
     }
 
     function changedText(row,pair){
@@ -5894,7 +5943,7 @@ const SSLComponents = {
         h(DocumentPanel,{key:'documents'}),
         !current&&(candidates.length>0||filter!=='all')&&h('div',{className:'outcome-nav',role:'group','aria-label':'成果范围'},
           groups.map(([key,label,items])=>h('button',{key,'aria-pressed':key===filter,onClick:()=>setFilter(key)},label,h('span',null,items.length)))),
-        (candidates.length>0||query||filter!=='all')&&h('input',{className:'sh-input','aria-label':'搜索成果',value:query,placeholder:'搜索奏折、工作包或文件名',onChange:e=>{search(e.target.value);select(null)}}),
+        (candidates.length>0||query||filter!=='all')&&h('input',{className:'sh-input','aria-label':'搜索成果',value:query,placeholder:'搜索奏折、工作包或定稿文件名',onChange:e=>{search(e.target.value);select(null)}}),
         target&&!input&&!rows.some(r=>r.id===target.row)&&h('p',{role:'status'},'当前项目未找到这份归档，请核对项目或原奏折。'),
         !rows.length&&(!target||input)&&h('p',{role:'status'},input?'没有匹配的成果，请更换关键词。':filter==='mine'?'暂无待你处理的成果。':filter==='done'?'暂无已交付成果。':'暂无成果。签收的独立奏折和当前项目的交付记录会显示在这里。'),
         rows.map(row=>{
@@ -6081,7 +6130,11 @@ const SSLComponents = {
     }
     function Receipt({e,action,busy}){
       const files=receiptFiles(e)
-      const {note,set,picked,choose,compare,base}=React.useContext(WorkContext).receipt
+      const {note,set,picked,choose,compare,base,submit,patch,setPatch}=React.useContext(WorkContext).receipt
+      const [saving,wait]=React.useState(false)
+      const [error,report]=React.useState('')
+      const [active,focus]=React.useState(null)
+      busy=busy||saving
       const finalFile=files.find(f=>fileChoice(f)===picked)
       const selected=finalFile||(files.length===1?files[0]:null)
       const revision=finalFile?.revision?finalFile:null
@@ -6092,9 +6145,9 @@ const SSLComponents = {
       const newer=selected&&files.filter(f=>f.seq===selected.seq&&f.originalHash===(selected.originalHash||selected.hash)&&f.revision>(selected.revision||0)).at(-1)
       const target=React.useRef(null)
       React.useEffect(()=>{
-        show(null)
+        show(null);focus(null);report('')
         if(!revision)return
-        target.current?.scrollIntoView?.({block:'center'})
+        target.current?.scrollIntoView?.({block:'start'})
         const controller=new AbortController()
         const read=f=>filePreview(fileURL(e.id,revision.index,f),f,controller.signal)
         ;(async()=>{
@@ -6111,14 +6164,36 @@ const SSLComponents = {
         return ()=>controller.abort()
       },[picked,e.id,parent?.hash])
       const reviewed=!!parent&&check?.id===e.id&&check?.picked===picked&&check?.parent===parent.hash&&!check.error
+      const dirty=!!patch?.edits.size
+      const matches=patch?.picked===picked&&patch?.parent===parent?.hash
+      const edits=matches?patch.edits:new Map()
+      const deskEdit={edits,active,focus,change:(n,value,original)=>{
+        const next=new Map(edits)
+        if(value===original)next.delete(n)
+        else next.set(n,value)
+        report('')
+        setPatch(next.size?{picked,parent:parent.hash,edits:next}:null)
+      }}
+      const save=async()=>{
+        if(!reviewed||!matches||busy)return
+        const groups=revisionGroups(lineChanges(check.before,check.after).rows)
+        const draft=applyChoices(check.after,groups,new Set(),edits)
+        if(!draft.trim()||draft.length>100000)return report('请保留有效正文，且不超过十万字。')
+        if(draft.trim()===check.after.trim())return report('正文未变化，可直接放弃本次修改。')
+        wait(true);report('')
+        try{await submit(revision,revision.index,draft,true,[],true)}
+        catch(err){report(err.message||'未保存，请重试。')}
+        finally{wait(false)}
+      }
       const history=e.revisions||[]
       const proof=history.length?{revisionCount:history.length,index:history[0].index,...(revision&&reviewed?{reviewedHash:revision.hash}:{})}:{}
       const decisionButton=(decision,label)=>h('button',{className:'sh-btn'+(decision==='accept'?' primary':''),
-        disabled:busy||!note.trim()||(decision==='accept'&&(files.length>1&&!finalFile||revision&&!reviewed)),onClick:()=>{
+        disabled:busy||dirty||!note.trim()||(decision==='accept'&&(files.length>1&&!finalFile||revision&&!reviewed)),onClick:()=>{
           if(decision==='accept'&&newer&&!window.confirm('已有修订 '+newer.revision+'。仍签收'+(selected.revision?'修订 '+selected.revision:'原件')+'作为定稿？'))return
           action('decision',{...proof,edictId:e.id,note:note.trim(),decision,...(decision==='accept'&&finalFile?{finalFile:{seq:finalFile.seq,name:finalFile.name,hash:finalFile.hash}}:{})},'已记录裁决')}},label)
-      return h('section',{className:'sh-actions sh-receipt',ref:target},
-        files.length>1&&h('select',{className:'sh-select','aria-label':'指定定稿',style:{maxWidth:'100%',flexBasis:'100%'},value:picked,disabled:busy,onChange:x=>choose(x.target.value)},
+      return h('section',{className:'sh-actions sh-receipt',ref:target,'aria-label':'核阅与签收'},
+        h('h3',null,'核阅与签收'),
+        files.length>1&&h('select',{className:'sh-select','aria-label':'指定定稿',style:{maxWidth:'100%',flexBasis:'100%'},value:picked,disabled:busy||dirty,onChange:x=>choose(x.target.value)},
           h('option',{value:''},'签收前指定定稿'),files.map(f=>h('option',{key:fileChoice(f),value:fileChoice(f)},'待签收 · '+displayName(f)+'（第 '+f.seq+' 步）'))),
         selected&&h('div',{className:'revision-nav',style:{flexBasis:'100%',overflowWrap:'anywhere'}},
           files.length===1&&h('strong',null,'待签收 · '+displayName(selected)),
@@ -6126,17 +6201,24 @@ const SSLComponents = {
           previewType(selected).office&&previewType(selected).readable&&h(PageProof,{key:fileChoice(selected),scope:[e.id,selected.index,selected.seq,selected.hash,selected.name],label:'签收核对 · '+displayName(selected),getFile:()=>chosenBytes(e,selected)})),
         revision&&h('div',{style:{flexBasis:'100%',minWidth:0,overflowWrap:'anywhere'}},
           h('div',{className:'word-baseline'},
-            path.length>2?h('select',{'aria-label':'对照基准',value:parent.hash,disabled:busy,onChange:event=>base({picked,hash:event.target.value})},
+            path.length>2?h('select',{'aria-label':'对照基准',value:parent.hash,disabled:busy||dirty,onChange:event=>base({picked,hash:event.target.value})},
               path.slice(0,-1).map(f=>h('option',{value:f.hash,key:f.hash},f.revision?'修订 '+f.revision+(f===previous?' · 上一稿':''):'交付原件'))):h('strong',null,'交付原件'),
             h('strong',null,' → 修订 '+revision.revision),reviewed&&check.hasNotes&&h('small',null,(check.notes.length?'批注变化 '+check.notes.length+' 处':'批注无变化')+' · 内部留存，对外去批注')),
           reviewed&&check.notes.map(n=>h('article',{key:n.id,className:'word-review-note'},
             h('strong',null,(n.author||'未署名')+' · 批注'),
             h('del',null,n.before??'无'),h('ins',null,n.after??'已移除'))),
-          reviewed?h(Difference,{key:parent.hash,tables:check.tables,receipt:true,busy,scope:reviewScope(e.id,revision,parent.hash),before:check.before,after:check.after,proofs:check.proofs}):
+          reviewed?h(Difference,{key:parent.hash,tables:check.tables,receipt:true,busy,deskEdit:!dirty||matches?deskEdit:null,scope:reviewScope(e.id,revision,parent.hash),before:check.before,after:check.after,proofs:check.proofs}):
             h('small',{role:'status'},check?.picked===picked&&check.error?'无法核验，请检查文件后重新选择。':'正在核对两份文件…')),
-        newer&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>choose(fileChoice(newer))},'改选较新稿 · 修订 '+newer.revision),
+        !dirty&&newer&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>choose(fileChoice(newer))},'改选较新稿 · 修订 '+newer.revision),
+        dirty&&h('div',{className:'proof-save'},
+          h('span',{role:'status'},matches?'已改 '+patch.edits.size+' 处 · 尚未保存':'有未保存修改，请恢复核阅'),
+          !matches&&files.some(f=>fileChoice(f)===patch.picked)&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>{choose(patch.picked);base({picked:patch.picked,hash:patch.parent})}},'恢复核阅'),
+          h('button',{className:'orbit-step',disabled:busy,onClick:()=>{if(window.confirm('放弃本次未保存的修改？已保存的版本不受影响。')){setPatch(null);report('');focus(null)}}},'放弃本次修改'),
+          h('button',{className:'sh-btn primary',disabled:busy||!reviewed||!matches,onClick:save},saving?'保存中…':'另存并核对新稿'),
+          error&&h('small',{role:'alert'},error)),
+        h('div',{className:'proof-sign',hidden:dirty},
         h('input',{className:'sh-input','aria-label':'裁决理由',placeholder:'填写签收或退回理由',value:note,maxLength:2000,disabled:busy,onChange:x=>set(x.target.value)}),
-        decisionButton('accept','人工签收'),decisionButton('reject','退回整改'))
+        decisionButton('accept','人工签收'),decisionButton('reject','退回整改')))
     }
 
     function packageGroups(files,final){
@@ -7101,6 +7183,7 @@ const SSLComponents = {
     function OrchestrationView({ children,lookup,state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
       const [busy, setBusy] = React.useState(false)
       const [candidate,setCandidate]=React.useState(null)
+      const [patches,setPatches]=React.useState(()=>new Map())
       const [reason,setReason]=React.useState(null)
       const [compare,base]=React.useState(null)
       const [edicts, setEdicts] = React.useState([])
@@ -7400,15 +7483,26 @@ const SSLComponents = {
       const recentTasks=projectTasks.filter(t=>!t.blocked&&t.status!=='review'&&!pendingIds.has(t.dispatch?.edictId))
       const item=edicts.find(e=>e.id===selected)
       const pendingKey=item?.status==='awaiting-approval'&&!item.sourceTaskId?receiptKey(item):null
+      const proofPatch=patches.get(pendingKey)
+      const editProof=value=>setPatches(prev=>{
+        const next=new Map(prev)
+        if(value)next.set(pendingKey,value)
+        else next.delete(pendingKey)
+        return next
+      })
       const receipt=pendingKey?{key:pendingKey,compare:compare?.key===pendingKey?compare:null,base:v=>base({...v,key:pendingKey}),
         note:reason?.key===pendingKey?reason.value:'',
         set:value=>setReason({key:pendingKey,value}),
-        submit:async(f,index,text,preserve,comments)=>{
+        patch:proofPatch?.key===pendingKey?proofPatch:null,
+        setPatch:v=>editProof(v?{...v,key:pendingKey}:null),
+        submit:async(f,index,text,preserve,comments,inline)=>{
+          if(!inline&&proofPatch?.key===pendingKey)throw Error('请先保存或放弃核阅区的修改。')
           const result=await queueDocument(()=>api('/libu/revision',{edictId:item.id,index,seq:f.seq,parentHash:f.hash,count:item.revisions?.length||0,text,preserve,comments}))
           setEdicts(list=>list.map(e=>e.id===item.id?{...e,revisions:result.revisions,updatedAt:result.file.at}:e))
+          if(inline){editProof(null);setReason(null)}
           setCandidate({key:pendingKey,count:result.revisions.length,value:fileChoice(result.file)})
         },picked:candidate?.key===pendingKey&&candidate.count===(item.revisions?.length||0)?candidate.value:'',
-        choose:value=>setCandidate({key:pendingKey,count:item.revisions?.length||0,value})}:null
+        choose:value=>proofPatch?.key===pendingKey&&value!==proofPatch.picked?notify('请先保存或放弃核阅区的修改。'):setCandidate({key:pendingKey,count:item.revisions?.length||0,value})}:null
       const status=e=>({queued:'待执行',running:'在办',council:'待会商裁决',review:'待整改',failed:'失败',interrupted:'中断',stopped:'已停止','awaiting-approval':'待裁决',done:'已签收',registered:'待回奏',acceptance:'待项目验收',superseded:'已替代'})[e.status]||e.status
       const slip=e=>h('button',{key:e.id,className:'sh-slip','aria-pressed':e.id===item?.id,onClick:()=>{select(e.id);document.querySelector('[data-sansheng]')?.scrollTo?.(0,0)}},
         h('b',null,(e.priority===2?'急 · ':'')+workTitle(e)),h('small',null,status(e)+' · '+modeName[e.mode]+' · '+new Date(e.createdAt).toLocaleDateString()))
@@ -7911,7 +8005,7 @@ const SSLComponents = {
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.51','data-page':tab },
+      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.52','data-page':tab },
         h('style', null, CSS),
         h('header', { className: 'sh-head' },
           h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, '三省六部'))), h('div', { className: 'sh-actions' }, h(QuickJump,{items:shortcuts,visit:jump}),h('button',{className:'sh-btn',onClick:()=>setChatOpen(true)},'临朝议事'),
