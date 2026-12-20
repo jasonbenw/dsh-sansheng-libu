@@ -1366,3 +1366,102 @@ test('梯形纸面拉正，四角标记位置保持，缺边、背景和普通�
   pixels.fill(255)
   assert.equal(flattenSheet(sheet),null)
 })
+
+test('文字行优先探测横竖方向，空白及密集页面无方向',async()=>{
+  const {scanAxis,turnSheet}=await import('../../src/documents.mjs')
+  const w=600,h=420,pixels=Buffer.alloc(w*h,255),sheet={w,h,pixels}
+  assert.equal(scanAxis(sheet),null)
+  for(const y of [50,130,210,300])pixels.fill(20,y*w,(y+12)*w)
+  assert.equal(scanAxis(sheet),0)
+  assert.equal(scanAxis(turnSheet(sheet,1)),1)
+  assert.equal(scanAxis(turnSheet(sheet,2)),0)
+  assert.equal(scanAxis({...sheet,pixels:Buffer.alloc(w*h)}),null)
+})
+
+test('局部反光只加强可见淡笔画，纯白区不填字，原数据不变',async()=>{
+  const {recoverLight}=await import('../../src/documents.mjs')
+  const w=600,h=420,pixels=Buffer.alloc(w*h,255),sheet={w,h,pixels}
+  assert.equal(recoverLight(sheet),null)
+  for(let y=40;y<320;y+=20)for(let j=0;j<6;j++){
+    const pos=(y+j)*w
+    pixels.fill(15,pos+20,pos+120)
+    pixels.fill(230,pos+180,pos+340)
+  }
+  const saved=Buffer.from(pixels)
+  const out=recoverLight(sheet)
+  assert.ok(out.pixels[102*w+230]<200)
+  assert.equal(out.pixels[102*w+25],15)
+  assert.equal(out.pixels[115*w+240],255)
+  assert.deepEqual(pixels,saved)
+})
+
+test('弯曲行拉直且保留首尾，直行及单行不强行校正',async()=>{
+  const {straightenRows}=await import('../../src/documents.mjs')
+  const w=600,h=420
+  function page(bow,lines){
+    const pixels=Buffer.alloc(w*h,255)
+    for(let x=36;x<564;x++)for(const y of lines){
+      const r=y+Math.round(bow*(2*x/(w-1)-1)**2)
+      for(let j=0;j<9;j++)pixels[(r+j)*w+x]=12
+    }
+    return {pixels,w,h}
+  }
+  const lines=[60,140,220,300]
+  assert.equal(straightenRows(page(0,lines)),null)
+  assert.equal(straightenRows(page(45,[100])),null)
+  for(const bow of [46,-46]){
+    const source=page(bow,lines),saved=Buffer.from(source.pixels)
+    const out=straightenRows(source)
+    assert.ok(out.h>h)
+    assert.equal(out.pixels.filter(n=>n===12).length,saved.filter(n=>n===12).length)
+    const top=x=>Math.floor(out.pixels.findIndex((n,i)=>n===12&&i%w===x)/w)
+    assert.ok(Math.abs(top(48)-top(300))<=3)
+    assert.deepEqual(source.pixels,saved)
+  }
+})
+
+test('浅灰背景四边可辨才校正，近白背景与残缺纸面安全回退',async()=>{
+  const {flattenSheet}=await import('../../src/documents.mjs')
+  const w=600,h=420
+  const make=bg=>{
+    const pixels=Buffer.alloc(w*h,bg)
+    for(let y=40;y<=380;y++){
+      const x=Math.round(100-60*(y-40)/340)
+      pixels.fill(252,y*w+x,y*w+w-x)
+    }
+    return {pixels,w,h}
+  }
+  assert.ok(flattenSheet(make(203)))
+  assert.equal(flattenSheet(make(232)),null)
+  const broken=make(203)
+  broken.pixels.fill(252,0,40*w)
+  assert.equal(flattenSheet(broken),null)
+})
+
+test('只对稀疏大字页缩放，有小字页脚、密集行或尺寸不足则保留分辨率',async()=>{
+  const {largePrint}=await import('../../src/documents.mjs')
+  const w=1600,h=1040,pixels=Buffer.alloc(w*h,255),sheet={w,h,pixels}
+  const line=(top,height)=>pixels.fill(35,top*w,(top+height)*w)
+  assert.equal(largePrint(sheet),false)
+  for(const y of [100,250,400,550,700])line(y,50)
+  assert.equal(largePrint(sheet),true)
+  assert.equal(largePrint({...sheet,w:800}),false)
+  line(980,14)
+  assert.equal(largePrint(sheet),false)
+  pixels.fill(255)
+  for(let y=0;y<960;y+=53)line(y,48)
+  assert.equal(largePrint(sheet),false)
+})
+
+test('左对齐倾斜直行不误当成弯曲页',async()=>{
+  const {straightenRows}=await import('../../src/documents.mjs')
+  const w=1000,h=650
+  for(const deg of [2,5,8,-7,10]){
+    const pixels=Buffer.alloc(w*h,255)
+    for(let x=110;x<660;x++)for(const y of [135,210,290,390,470]){
+      const row=y+Math.round(Math.tan(deg*Math.PI/180)*(x-500))
+      for(let q=0;q<15;q++)pixels[(row+q)*w+x]=15
+    }
+    assert.equal(straightenRows({pixels,w,h}),null)
+  }
+})
