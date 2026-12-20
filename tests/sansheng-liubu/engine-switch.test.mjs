@@ -1604,3 +1604,49 @@ test('混排导出拒绝错误坐标和无效图片',async()=>{
   await assert.rejects(write({foot:[-1]}))
   await assert.rejects(write({foot:[],at:0,picture:{width:20,height:20,png:'abc'}}))
 })
+
+function pairedScan(){
+  const w=400,h=600,rgb=Buffer.alloc(w*h*3,255)
+  function paint(x,y,a,b,color){
+    for(let i=y;i<y+b;i++)rgb.fill(Buffer.from(color,'hex'),(i*w+x)*3,(i*w+x+a)*3)
+  }
+  for(const x of [32,228]){
+    for(const y of [90,360])paint(x,y,66,9,'194569')
+    paint(x,x===32?170:195,133,100,x===32?'006699':'994422')
+  }
+  return {rgb,w,h,paint}
+}
+
+test('并排插图分开取样，独立保留左右图高差和文字颜色',async()=>{
+  const {pageArt}=await import('../../src/documents.mjs')
+  const {rgb,w,h,paint}=pairedScan()
+  const {pictures,columns}=pageArt(rgb,w,h,null)
+  assert.equal(pictures.length,2)
+  assert.notEqual(pictures[0].png,pictures[1].png)
+  assert.ok(columns.spacing[1].before>columns.spacing[0].before)
+  assert.equal(columns.groups[0][0][0].ink,'194569')
+  paint(120,360,160,9,'194569')
+  assert.equal(pageArt(rgb,w,h,null).columns,undefined)
+})
+
+test('双栏跨页行号不偏移，正文行数不符则按原顺序核阅',async()=>{
+  const {pageArt}=await import('../../src/documents.mjs')
+  const {rgb,w,h}=pairedScan()
+  const scan=new Function(sliceReader('function scanDocument(','function Scan(')+';return scanDocument')()
+  const page={...pageArt(rgb,w,h,null),text:'甲\n乙\n丙\n丁\n页脚',footerLines:[4]}
+  const merge=()=>scan({name:'模拟.pdf'},[3,6],new Map([[3,{text:'起始'}],[6,page]]))
+  const {layout,text}=merge()
+  assert.deepEqual(layout[0].columns.ids.map(i=>text.split('\n')[i]),['甲','乙','丙','丁'])
+  page.text+='\n不确定'
+  assert.equal(merge().layout[0].columns,null)
+})
+
+test('双栏重建拒绝覆盖未选正文、页脚或重复行',async()=>{
+  const {documentJob,pageArt}=await import('../../src/documents.mjs')
+  const {rgb,w,h}=pairedScan()
+  const {columns}=pageArt(rgb,w,h,null)
+  const make=(ids,foot)=>documentJob({action:'write',format:'docx',text:'甲\n乙\n丙\n丁\n戊',scanTables:[],scanLayout:[{foot,columns:{...columns,ids}}]})
+  await assert.rejects(make([0,1,2,4],[]))
+  await assert.rejects(make([0,1,2,3],[3]))
+  await assert.rejects(make([0,1,2,2],[]))
+})
