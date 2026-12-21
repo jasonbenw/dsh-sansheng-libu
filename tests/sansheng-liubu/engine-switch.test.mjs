@@ -267,6 +267,9 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.match(container.querySelector('[data-sansheng] style').textContent,/\.ink-sun\{[^}]*aspect-ratio:1\/1[^}]*clip-path:circle\(50% at 50% 50%\)/)
   assert.equal(container.querySelectorAll('.ink-scroll .ink-vapor').length,2)
   assert.ok(container.querySelector('.sh-panorama[aria-hidden=true] .ink-boat'))
+  const compactStyle=container.querySelector('[data-sansheng] style').textContent
+  assert.match(compactStyle,/\.sh-panorama\s*\{\s*height:clamp\(156px,calc\(var\(--ink-height,100dvh\)/)
+  assert.match(compactStyle,/\.hm-road\[data-demo=false\] \.hm-track\{height:46px/)
   const panel=container.querySelector('.sh-compose')
   const viewport=container.querySelector('[data-sansheng]')
   const widget=document.createElement('div')
