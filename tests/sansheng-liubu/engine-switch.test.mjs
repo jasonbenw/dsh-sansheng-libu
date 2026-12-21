@@ -221,6 +221,28 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.doesNotMatch(container.querySelector('.sh-titlebar').textContent,/新建项目|拟旨/)
   assert.doesNotMatch(container.querySelector('.sh-tabs').textContent,/变更|PMI|使馆|章程/)
   await click(button('值房'))
+  const dutyMain=container.querySelector('main')
+  const officeView=container.querySelector('[data-sansheng]')
+  const space=dutyMain.querySelector('.sh-workspace')
+  const badge=document.createElement('div')
+  badge.className='dshwv-root'
+  badge.innerHTML='<div class="dshwv-img"></div>'
+  const screenBox={top:0,left:0,width:728,height:833,right:728,bottom:833}
+  for(const node of [dutyMain,officeView,space])node.getBoundingClientRect=()=>screenBox
+  badge.firstChild.getBoundingClientRect=()=>({...screenBox,left:548,top:653,width:180,height:180})
+  try{
+    document.body.append(badge)
+    await Promise.resolve()
+    assert.equal(dutyMain.dataset.corner,'inset')
+    assert.ok(dutyMain.hasAttribute('data-tail'))
+    assert.equal(dutyMain.style.getPropertyValue('--corner-depth'),'192px')
+  }finally{
+    badge.remove()
+    await Promise.resolve()
+    for(const node of [dutyMain,officeView,space])delete node.getBoundingClientRect
+  }
+  assert.equal(dutyMain.dataset.corner,undefined)
+  assert.ok(!dutyMain.hasAttribute('data-tail'))
   assert.equal(container.querySelectorAll('.sh-duty .sh-launcher').length,10)
   assert.match(container.querySelector('.sh-duty').textContent,/在办 1/)
   assert.equal(container.querySelector('.sh-sections details'),null)
