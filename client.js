@@ -2732,6 +2732,64 @@ const SSLComponents = {
  .sh-jade[data-page=memorials] main.sh-body[data-corner] .sh-register.sh-results[data-reading=false]{gap:10px}
  .sh-jade[data-page=memorials] main[data-corner] .court-file-mark svg{width:24px;height:24px;padding:4px}
 }
+/* 核阅半屏：以插件可用宽度编排，保留长文和窄窗滚动 */
+@container imperial (max-width:1119px){
+ .sh-jade[data-page] .sh-launch:not(.scan-studio) dialog.sh-side[open]{
+  inset:0;margin:auto;width:min(620px,96vw,96cqw);height:fit-content;max-height:96dvh;
+  border:1px solid #bdcabb;border-radius:18px;box-shadow:0 20px 56px #162f3540;scroll-padding-block:62px
+ }
+ .sh-jade[data-page] .sh-launch.sh-documents:not(.scan-studio) dialog.sh-side[open]{width:min(980px,96vw,96cqw)}
+ .sh-jade[data-page] .sh-launch:not(.scan-studio) .sh-side-inner{gap:10px;min-height:0;padding:0 16px 16px}
+ .sh-jade[data-page] .sh-launch:not(.scan-studio) .sh-side-inner>header{padding:8px 0;margin:0;top:0;background:#f7f5ee}
+ .sh-jade[data-page] .sh-documents .sh-side-inner>p{margin:0;overflow-wrap:anywhere}
+ .sh-jade[data-page] .sh-settings .sh-advanced{margin-top:4px;padding-top:10px}
+ .sh-jade[data-page] .sh-settings .sh-advanced h3{margin:0 0 8px}
+ .sh-jade[data-page] .sh-settings .sh-advanced .sh-actions select{flex:1 1 150px;min-width:0}
+ .sh-jade[data-page] .sh-documents:not(.scan-studio) .folio-editor>textarea{height:clamp(112px,17dvh,220px);min-height:96px}
+ .sh-jade[data-page] .sh-documents:not(.scan-studio) .folio-editor>.sh-actions:last-of-type{
+  position:sticky;bottom:0;background:#f8faf7;border-top:1px solid #cbd8ce;padding:6px 0;z-index:3
+ }
+ .sh-jade[data-page] .sh-documents .folio-editor>.paired{max-height:32dvh;overflow:auto}
+ .sh-jade[data-page] :is(.sh-modal,.task-case){padding:12px;align-items:start;overflow:auto}
+ .sh-jade[data-page] :is(.sh-modal-panel,.task-case .sh-record){
+  box-sizing:border-box;width:min(100%,900px);min-width:0;padding:14px;
+  max-height:max(46dvh,calc(100dvh - 24px - var(--overlay-clearance,0px)));overscroll-behavior:contain
+ }
+ .sh-jade[data-page] .sh-modal-panel .sh-drawer-head{margin-bottom:10px;position:sticky;top:-14px;background:var(--qc-scroll);z-index:2;padding-block:6px}
+ .sh-jade[data-page] .sh-receipt:has(.word-baseline) :is(.proof-sign,.proof-save){padding-right:var(--corner-inset,0px)}
+ .sh-jade[data-page] .sh-record .sh-receipt{gap:6px;padding:8px;min-width:0}
+ .sh-jade[data-page] .sh-receipt>h3{width:auto;font-size:17px}
+ .sh-jade[data-page] .sh-receipt>.sh-select{flex:1 1 170px!important;min-width:0}
+ .sh-jade[data-page] .sh-receipt .proof-sign:not([hidden]){gap:6px;padding:6px 0 0}
+ .sh-jade[data-page] .sh-receipt .proof-sign input{flex:1 1 122px;min-width:0}
+ .sh-jade[data-page] .sh-receipt .proof-sign button.sh-btn{white-space:nowrap;flex:none;padding-inline:9px}
+ .sh-jade[data-page] .sh-record .sh-result-body.sh-finished{padding-block:2px}
+ .sh-jade[data-page] .sh-record .sh-receipt{margin-top:4px}
+ .sh-jade[data-page] :is(.sh-record,.sh-results[data-reading=true]){padding:10px;gap:8px}
+ .sh-jade[data-page] .sh-record[data-verdict] .sh-progress-head{padding:5px 8px;gap:6px;min-height:0}
+ .sh-jade[data-page] .sh-record .case-heading h2{margin:6px 0;font-size:19px}
+ .sh-jade[data-page] .sh-record .jg-proceedings>.sh-tools{margin-bottom:6px}
+ .sh-jade[data-page] :is(.jg-proceedings,.sh-continue)>.sh-tools button{min-height:36px;padding-block:5px}
+ .sh-jade[data-page] .sh-result-body .sh-reading pre{margin-block:4px;padding:6px 10px}
+ .sh-jade[data-page] .sh-result-body .sh-continue{margin:4px 0}
+ .sh-jade[data-page] .sh-continue>div:not([hidden]):has(>textarea[aria-label="针对成果追问或修改"]){
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px
+ }
+ .sh-jade[data-page] .sh-continue textarea[aria-label="针对成果追问或修改"]{padding:6px 9px;min-height:52px;height:56px}
+ .sh-jade[data-page] .sh-continue textarea[aria-label="针对成果追问或修改"]~*{grid-column:1/-1}
+ .sh-jade[data-page] .sh-continue textarea[aria-label="针对成果追问或修改"]~button.sh-btn:first-of-type{grid-area:1/2}
+ .sh-jade[data-page] main[data-corner=inset] :is(.sh-record:has(.case-back),.sh-results[data-reading=true]) :is(.sh-continue:has(>div:not([hidden])>textarea[aria-label="针对成果追问或修改"]),.sh-receipt:not(:has(.word-baseline))){
+  width:calc(100% - var(--corner-inset));box-sizing:border-box
+ }
+}
+@container imperial (min-width:520px) and (max-width:1119px){
+ .sh-jade[data-page] .sh-result-body .sh-reading:not(:has(.folio-find,[aria-expanded])){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+ .sh-jade[data-page] .sh-result-body .sh-reading>.sh-actions{margin:0}
+ .sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=true]{display:grid;gap:12px;grid-template-columns:auto minmax(0,1fr);align-items:center}
+ .sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=true]>.sh-back{grid-area:1/1;margin:0}
+ .sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=true]>.outcome-title{grid-area:1/2;margin:0;min-width:0}
+ .sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=true]>.sh-item{grid-column:1/-1}
+}
 
 `
 
@@ -4185,6 +4243,7 @@ const SSLComponents = {
           panel.removeAttribute('data-corner')
           panel.removeAttribute('data-tail')
           panel.style.removeProperty('--corner-depth')
+          root.style.removeProperty('--overlay-clearance')
           panel.style.removeProperty('--corner-inset')
         }
         if(!root||!window.ResizeObserver||!window.MutationObserver)return
@@ -4209,7 +4268,9 @@ const SSLComponents = {
           }
           const compact=rect.width-2*padding-inset<266
           panel.style.setProperty('--corner-inset',compact?'0px':inset+'px')
-          panel.style.setProperty('--corner-depth',Math.ceil(view.bottom-box.top+12)+'px')
+          const depth=Math.ceil(view.bottom-box.top+12)+'px'
+          panel.style.setProperty('--corner-depth',depth)
+          root.style.setProperty('--overlay-clearance',depth)
           panel.dataset.corner=compact?'scroll':'inset'
         }
         function schedule(){
@@ -8514,7 +8575,7 @@ const SSLComponents = {
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.60','data-page':tab },
+      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.61','data-page':tab },
         h('style', null, CSS),
         h(InkScroll),
         h('header', { className: 'sh-head' },
