@@ -2790,6 +2790,53 @@ const SSLComponents = {
  .sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=true]>.outcome-title{grid-area:1/2;margin:0;min-width:0}
  .sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=true]>.sh-item{grid-column:1/-1}
 }
+/* 长批注与多轮核阅 */
+.sh-jade[data-page] .review-size[aria-pressed=true]{background:#185550;color:white;border-radius:12px;padding-inline:10px}
+.sh-jade[data-page] .review-tools,.sh-jade[data-page] .note-bar{display:flex;align-items:center;gap:8px;min-width:0}
+.sh-jade[data-page] .review-tools{justify-content:flex-end;flex-wrap:wrap}
+.sh-jade[data-page] .review-tools .word-tabs{flex:1;margin:0}
+.sh-jade[data-page] .note-bar select{flex:1;min-width:0;width:0;padding:8px;background:#faf8f0;color:#174c48;border:1px solid #bdcdc5;border-radius:10px;font-size:14px}
+.sh-jade[data-page] .note-reader{min-width:0;margin:6px 0;overflow-wrap:anywhere}
+.sh-jade[data-page] .note-sheet{max-height:clamp(150px,33dvh,460px);overflow:auto;padding:12px;margin-top:5px;border:1px solid #cddacd;background:#fffefa;border-radius:12px;line-height:1.65}
+.sh-jade[data-page] .note-sheet :is(blockquote,del,ins){display:block;margin:6px 0;padding:6px 10px;white-space:pre-wrap;text-decoration:none;border-radius:6px}
+.sh-jade[data-page] .note-sheet :is(blockquote,ins){background:#eef5ed;color:#154d44}
+.sh-jade[data-page] .note-sheet del{background:#fcf0e7;color:#813e27}
+.sh-jade[data-page] .note-sheet textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;padding:8px;border-radius:8px;border:1px solid #9eb9ad;background:white;color:#143f38;font:inherit}
+.sh-jade[data-page] .note-sheet blockquote{max-height:5em;overflow:auto}
+.sh-jade[data-page] .sh-receipt .word-baseline{margin:3px 0;gap:6px}
+.sh-jade[data-page] .sh-receipt .word-baseline select{min-width:0}
+.sh-jade[data-page] .sh-receipt .review-pane[hidden]{display:none!important}
+.sh-jade[data-page] [data-review-large=true] :is(.note-sheet,.sh-diff.paired pre,.proof-edit textarea,textarea[aria-label="修订正文"],.word-grid input){font-size:max(20px,1.25rem);line-height:1.75;overflow-wrap:anywhere}
+.sh-jade[data-page] [data-review-large=true] :is(.note-sheet small,.proof-progress small,.word-baseline,.note-bar select){font-size:max(16px,1rem)}
+.sh-jade[data-page] .sh-receipt .review-pane .paired{max-height:clamp(156px,34dvh,500px)}
+.sh-jade[data-page] .sh-receipt .note-sheet{scroll-padding-block:10px}
+.sh-jade[data-page] main[data-corner=inset] .sh-receipt:has(.word-baseline){scroll-margin-bottom:var(--corner-depth)}
+@container imperial (max-width:760px){
+ .sh-jade[data-page] .sh-receipt[data-review-large=true] .paired .pair-change>div{padding:8px}
+ .sh-jade[data-page] .sh-receipt .proof-sign input{font-size:16px}
+ .sh-jade[data-page] .sh-receipt .proof-save,.sh-jade[data-page] .sh-receipt .proof-sign{box-sizing:border-box}
+}
+@container imperial (max-width:1119px){
+ .sh-jade[data-page] main[data-corner] .sh-receipt :is(.note-sheet,.review-pane .paired){
+  max-height:clamp(132px,calc(100dvh - var(--corner-depth) - 390px),36dvh);box-sizing:border-box
+ }
+ .sh-jade[data-page] main[data-corner=inset] .sh-receipt:has(.word-baseline) :is(.proof-save,.proof-sign:not([hidden])){
+  padding-right:var(--corner-inset);gap:4px
+ }
+ .sh-jade[data-page] main[data-corner=scroll] .sh-receipt:has(.word-baseline) :is(.proof-save,.proof-sign:not([hidden])){
+  position:static
+ }
+ .sh-jade[data-page] .sh-receipt .note-sheet{padding:7px 10px}
+ .sh-jade[data-page] .note-bar button.orbit-step{white-space:nowrap;flex:none}
+}
+.sh-jade[data-page] .folio-editor>.review-tools{justify-self:end}
+.sh-jade[data-page] .note-reader .note-bar button{font-size:14px;min-height:34px}
+.sh-jade[data-page] .sh-receipt .word-tabs button{white-space:nowrap;flex:1 1 auto}
+.sh-jade[data-page] .sh-receipt .review-tools .review-size{flex:0 0 auto}
+.sh-jade[data-page] .note-columns mark{color:#593815;background:#ffdf93;border-radius:3px}
+@container imperial (min-width:540px){
+ .sh-jade[data-page] .note-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+}
 
 `
 
@@ -5807,21 +5854,67 @@ const SSLComponents = {
             })))))))),
         h('small',null,'按单元格改字，合并关系保留。实际版式请看分页预览。'))
     }
-    function WordNotes({items,draft,changes,update,disabled}){
+    function useReviewSize(){
+      const read=()=>{try{return window.sessionStorage.getItem('sansheng:large-review')==='1'}catch{return false}}
+      const [large,setLarge]=React.useState(read)
+      React.useEffect(()=>{
+        const sync=e=>setLarge(e.detail)
+        window.addEventListener('sansheng:review-size',sync)
+        return ()=>window.removeEventListener('sansheng:review-size',sync)
+      },[])
+      return [large,h('button',{type:'button',className:'orbit-step review-size','aria-label':'大字号','aria-pressed':large,onClick:()=>{
+        try{window.sessionStorage.setItem('sansheng:large-review',large?'0':'1')}catch{}
+        setLarge(!large)
+        window.dispatchEvent(new window.CustomEvent('sansheng:review-size',{detail:!large}))
+      }},large?'恢复字号':'大字号')]
+    }
+    function changedSpan(before,after){
+      const a=Array.from(before??''),b=Array.from(after??'')
+      let start=0,end=0
+      const max=Math.min(a.length,b.length)
+      while(start<max&&a[start]===b[start])start++
+      while(end<max-start&&a[a.length-1-end]===b[b.length-1-end])end++
+      return [a,b].map(chars=>[chars.slice(0,start).join(''),chars.slice(start,chars.length-end).join(''),chars.slice(chars.length-end).join('')])
+    }
+    function NoteDiff({note}){
+      const ref=React.useRef(null)
+      React.useLayoutEffect(()=>{
+        const mark=ref.current?.querySelector('ins mark,del mark')
+        const sheet=mark?.closest('.note-sheet')
+        if(sheet)sheet.scrollTop+=mark.getClientRects()[0]?.top-sheet.getBoundingClientRect().top-40||0
+      },[note])
+      return h('div',{className:'note-columns',ref},changedSpan(note.before,note.after).map(([head,mid,tail],i)=>
+        h(i?'ins':'del',{key:i},h('b',null,i?'现批注 · ':'原批注 · '),
+          (i?note.after:note.before)==null?(i?'已移除':'无'):
+            h(React.Fragment,null,head,mid&&h('mark',null,mid),tail))))
+    }
+    function NoteReader({items,index,go,children}){
+      const i=Math.min(index,items.length-1)
+      if(i<0)return null
+      const item=items[i]
+      return h('section',{className:'note-reader','aria-label':'逐条核阅批注'},
+        h('div',{className:'note-bar'},
+          items.length>1&&h('button',{type:'button',className:'orbit-step',disabled:i===0,onClick:()=>go(i-1)},'上一条'),
+          items.length>1?h('select',{'aria-label':'跳到批注',value:i,onChange:e=>go(Number(e.target.value))},
+            items.map((n,j)=>h('option',{key:n.id,value:j},(j+1)+' / '+items.length+' · '+(n.author||'未署名')+' · '+(n.text??n.after??n.before??'').slice(0,24)))):
+            h('strong',null,'批注 1 / 1'),
+          items.length>1&&h('button',{type:'button',className:'orbit-step',disabled:i===items.length-1,onClick:()=>go(i+1)},'下一条')),
+        h('article',{className:'note-sheet',key:item.id},
+          h('strong',{'aria-live':'polite'},(item.author||'未署名')+' · 批注 '+(i+1)),
+          children(item,i)))
+    }
+    function WordNotes({items,draft,changes,update,disabled,index,go}){
       const lines=draft.split('\n')
-      return h('section',{className:'word-notes'},
-        h('small',null,'仅修改批注文字，保留原作者、时间和锚点。导出前请核对署名。'),
-        items.map((note,i)=>{
-          const value=changes.find(c=>c.id===note.id)?.text??note.text
-          return h('article',{key:note.id},
-            h('strong',null,note.author||'未署名',' · 批注 '+(i+1)),
-            note.line!=null&&h('blockquote',null,lines[note.line]||'空段落'),
-            h('textarea',{'aria-label':'批注 '+(i+1),rows:2,disabled:disabled||!note.editable,maxLength:4000,value,
-              onChange:e=>{const next=changes.filter(c=>c.id!==note.id)
-                if(e.target.value!==note.text)next.push({id:note.id,text:e.target.value})
-                update(next.length?JSON.stringify(next):'')}}),
-            !note.editable?h('small',null,'复杂批注仅供核阅'):value!==note.text&&h('small',null,'已修改 · 请保持段落数不变'))
-        }))
+      return h(NoteReader,{items,index,go},(note,i)=>{
+        const value=changes.find(c=>c.id===note.id)?.text??note.text
+        return h(React.Fragment,null,
+          note.line!=null&&h('blockquote',null,lines[note.line]||'空段落'),
+          h('textarea',{'aria-label':'批注 '+(i+1),rows:Math.min(7,Math.max(3,Math.ceil(value.length/30))),disabled:disabled||!note.editable,maxLength:4000,value,
+            onChange:e=>{const next=changes.filter(c=>c.id!==note.id)
+              if(e.target.value!==note.text)next.push({id:note.id,text:e.target.value})
+              update(next.length?JSON.stringify(next):'')}}),
+          h('small',null,!note.editable?'复杂批注仅供核阅':value!==note.text?'已修改 · 请保持段落数不变':'保留原作者、时间和锚点，导出前请核对署名。'))
+      })
     }
     function noteDraft(value){
       if(!value)return []
@@ -5982,6 +6075,8 @@ const SSLComponents = {
       const [structure,showStructure]=React.useState(null)
       const layoutKey=scanSource?.key
       const [saved]=React.useState(()=>readLayout(layoutKey,scanLayout))
+      const [largeReview,sizeButton]=useReviewSize()
+      const [noteIndex,goNote]=React.useState(0)
       const [tab,selectTab]=React.useState(saved.restored&&scanLayout?.some(l=>l.ids.length)?'flow':'body')
       const stamp=React.useMemo(()=>word?flowHash(wordBytes(word)):'',[word])
       const notes=useManuscript('comments:'+manuscript.key+':'+stamp,'')
@@ -6115,7 +6210,8 @@ const SSLComponents = {
         finally{wait(false)}
       }
       const output=format=>h('button',{className:'sh-btn',title:scanReady?(format==='docx'?'保留可编辑内容，换软件可能重新分页':'固定版式，适合跨软件核对'):undefined,disabled:busy||!draft.trim()||draft.length>100000||format==='docx'&&blocked||format==='pdf'&&notes.dirty,onClick:()=>save(format)},scanReady?(format==='pdf'?'导出 PDF · 固定版式':'导出 Word · 可编辑'):format==='pdf'?'导出 PDF':'导出 Word')
-      return h('div',{className:'folio-editor'},
+      return h('div',{className:'folio-editor','data-review-large':largeReview},
+        !scanLayout&&!part&&h('div',{className:'review-tools'},sizeButton),
         dirty&&h('div',{className:'draft-state'},
           h('small',{role:'status'},local&&notes.local?'草稿已暂存 · 关闭标签页前请导出':'只能临时保留，请在刷新前导出'),
           h('button',{className:'orbit-step',disabled:busy,onClick:discard},'放弃草稿')),
@@ -6171,7 +6267,7 @@ const SSLComponents = {
             }))))),
         section==='scan'&&h(ScanTable,{tables:scanTables,draft,text,update:edit,disabled:busy}),
         section==='tables'&&h(WordGrid,{tables:structure.tables,draft,update:edit,disabled:busy||saving}),
-        section==='notes'&&h(WordNotes,{items:structure.comments,draft,changes:changes||[],update:notes.update,disabled:busy||saving}),
+        section==='notes'&&h(WordNotes,{index:noteIndex,go:goNote,items:structure.comments,draft,changes:changes||[],update:notes.update,disabled:busy||saving}),
         section==='body'&&h(React.Fragment,null,
         part?h('div',{className:'draft-state'},
           h('strong',null,'正在修改第 '+part.line+' 段'),
@@ -6698,6 +6794,10 @@ const SSLComponents = {
     }
     function Receipt({e,action,busy}){
       const files=receiptFiles(e)
+      const [largeReview,sizeButton]=useReviewSize()
+      const [mode,switchMode]=React.useState('body')
+      const [positions,remember]=React.useState({})
+      const lastPick=React.useRef(null)
       const {note,set,picked,choose,compare,base,submit,patch,setPatch}=React.useContext(WorkContext).receipt
       const [saving,wait]=React.useState(false)
       const [error,report]=React.useState('')
@@ -6715,7 +6815,11 @@ const SSLComponents = {
       React.useEffect(()=>{
         show(null);focus(null);report('')
         if(!revision)return
-        target.current?.scrollIntoView?.({block:'start'})
+        if(lastPick.current!==picked){
+          target.current?.scrollIntoView?.({block:'start'})
+          lastPick.current=picked
+          switchMode('body')
+        }
         const controller=new AbortController()
         const read=f=>filePreview(fileURL(e.id,revision.index,f),f,controller.signal)
         ;(async()=>{
@@ -6732,6 +6836,19 @@ const SSLComponents = {
         return ()=>controller.abort()
       },[picked,e.id,parent?.hash])
       const reviewed=!!parent&&check?.id===e.id&&check?.picked===picked&&check?.parent===parent.hash&&!check.error
+      React.useLayoutEffect(()=>{
+        if(!reviewed)return
+        const el=target.current,root=el?.closest('[data-sansheng]')
+        const header=root?.querySelector('.sh-head')
+        if(header&&el.closest('main[data-corner]')){
+          const bounds=el.getBoundingClientRect()
+          const delta=bounds.top-header.getBoundingClientRect().bottom-6
+          const compact=el.closest('main[data-corner=scroll]')
+          const covered=compact?bounds.bottom-root.getBoundingClientRect().bottom+
+            (parseFloat(window.getComputedStyle(compact).getPropertyValue('--corner-depth'))||0):0
+          root.scrollTop+=Math.max(0,delta,Math.min(covered,delta+160))
+        }
+      },[reviewed,largeReview])
       const dirty=!!patch?.edits.size
       const matches=patch?.picked===picked&&patch?.parent===parent?.hash
       const edits=matches?patch.edits:new Map()
@@ -6759,7 +6876,10 @@ const SSLComponents = {
         disabled:busy||dirty||!note.trim()||(decision==='accept'&&(files.length>1&&!finalFile||revision&&!reviewed)),onClick:()=>{
           if(decision==='accept'&&newer&&!window.confirm('已有修订 '+newer.revision+'。仍签收'+(selected.revision?'修订 '+selected.revision:'原件')+'作为定稿？'))return
           action('decision',{...proof,edictId:e.id,note:note.trim(),decision,...(decision==='accept'&&finalFile?{finalFile:{seq:finalFile.seq,name:finalFile.name,hash:finalFile.hash}}:{})},'已记录裁决')}},label)
-      return h('section',{className:'sh-actions sh-receipt',ref:target,'aria-label':'核阅与签收'},
+      const pairKey=JSON.stringify([e.id,picked,parent?.hash])
+      const hasNotes=reviewed&&check.notes.length>0
+      const readingNotes=hasNotes&&mode==='notes'
+      return h('section',{className:'sh-actions sh-receipt','data-review-large':largeReview,ref:target,'aria-label':'核阅与签收'},
         h('h3',null,'核阅与签收'),
         files.length>1&&h('select',{className:'sh-select','aria-label':'指定定稿',style:{maxWidth:'100%',flexBasis:'100%'},value:picked,disabled:busy||dirty,onChange:x=>choose(x.target.value)},
           h('option',{value:''},'签收前指定定稿'),files.map(f=>h('option',{key:fileChoice(f),value:fileChoice(f)},'待签收 · '+displayName(f)+'（第 '+f.seq+' 步）'))),
@@ -6771,11 +6891,15 @@ const SSLComponents = {
           h('div',{className:'word-baseline'},
             path.length>2?h('select',{'aria-label':'对照基准',value:parent.hash,disabled:busy||dirty,onChange:event=>base({picked,hash:event.target.value})},
               path.slice(0,-1).map(f=>h('option',{value:f.hash,key:f.hash},f.revision?'修订 '+f.revision+(f===previous?' · 上一稿':''):'交付原件'))):h('strong',null,'交付原件'),
-            h('strong',null,' → 修订 '+revision.revision),reviewed&&check.hasNotes&&h('small',null,(check.notes.length?'批注变化 '+check.notes.length+' 处':'批注无变化')+' · 内部留存，对外去批注')),
-          reviewed&&check.notes.map(n=>h('article',{key:n.id,className:'word-review-note'},
-            h('strong',null,(n.author||'未署名')+' · 批注'),
-            h('del',null,n.before??'无'),h('ins',null,n.after??'已移除'))),
-          reviewed?h(Difference,{key:parent.hash,tables:check.tables,receipt:true,busy,deskEdit:!dirty||matches?deskEdit:null,scope:reviewScope(e.id,revision,parent.hash),before:check.before,after:check.after,proofs:check.proofs}):
+            h('strong',null,' → 修订 '+revision.revision),reviewed&&(check.hasNotes||hasNotes)&&h('small',null,(check.notes.length?'批注变化 '+check.notes.length+' 处':'批注无变化')+' · 内部留存，对外去批注')),
+          reviewed&&h('div',{className:'review-tools'},
+            hasNotes&&h('div',{className:'word-tabs',role:'group','aria-label':'核阅内容'},
+              h('button',{'aria-pressed':!readingNotes,onClick:()=>switchMode('body')},'正文'),
+              h('button',{'aria-pressed':readingNotes,onClick:()=>switchMode('notes')},'批注 '+check.notes.length)),
+            sizeButton),
+          readingNotes&&h(NoteReader,{key:pairKey,items:check.notes,index:positions[pairKey]||0,
+            go:i=>remember(prev=>({...prev,[pairKey]:i}))},note=>h(NoteDiff,{note})),
+          reviewed?h('div',{className:'review-pane',hidden:readingNotes},h(Difference,{key:parent.hash,tables:check.tables,receipt:true,busy,deskEdit:!dirty||matches?deskEdit:null,scope:reviewScope(e.id,revision,parent.hash),before:check.before,after:check.after,proofs:check.proofs})):
             h('small',{role:'status'},check?.picked===picked&&check.error?'无法核验，请检查文件后重新选择。':'正在核对两份文件…')),
         !dirty&&newer&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>choose(fileChoice(newer))},'改选较新稿 · 修订 '+newer.revision),
         dirty&&h('div',{className:'proof-save'},
@@ -8575,7 +8699,7 @@ const SSLComponents = {
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.61','data-page':tab },
+      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.62','data-page':tab },
         h('style', null, CSS),
         h(InkScroll),
         h('header', { className: 'sh-head' },
