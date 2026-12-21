@@ -2600,6 +2600,50 @@ const SSLComponents = {
  .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .ink-boat{display:block;position:absolute;top:calc(79% - 20px);width:clamp(46px,10cqw,76px);left:56%;z-index:1}
  .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .jg-flight{top:8%;width:clamp(46px,10cqw,84px)}
 }
+/* 半屏优先保留书写区，按插件可见高度取景。 */
+@container imperial (min-width:480px) and (max-width:900px){
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama{
+  height:clamp(156px,calc(var(--ink-height,100dvh) - 544px),min(39cqw,304px));margin-bottom:-16px
+ }
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama img{
+  top:clamp(41%,calc(14% + 10cqw),52%);width:clamp(246cqh,100cqw,345cqh);
+  mask-image:linear-gradient(black 49%,transparent 80%),linear-gradient(90deg,transparent,#000 13% 87%,transparent);mask-composite:intersect
+ }
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .ink-boat{width:min(10cqw,30cqh);top:calc(79% - 14px)}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama .jg-flight{width:min(10cqw,30cqh);top:5%}
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-body{padding-bottom:8px}
+ .sh-jade[data-page=朝堂] .sh-body .sh-center>.sh-panel.sh-compose{padding:14px 16px 12px}
+ .sh-jade[data-page=朝堂] .sh-body .sh-compose>h2{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap;margin:0}
+ .sh-jade[data-page=朝堂] .sh-compose .sh-scroll-sheet{margin:0 3px 8px;height:clamp(232px,calc(var(--ink-height,100dvh) * .27),300px)}
+ .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false]{margin-top:4px;padding:0}
+ .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false] .hm-track{height:46px;margin-inline:22px}
+ .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false] .hm-person svg{width:auto;height:43px}
+ .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false] .hm-post{top:auto;bottom:-24px;writing-mode:horizontal-tb;display:block;font-size:12px}
+ .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false] .hm-controls{margin-top:26px}
+ .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false] .hm-controls>span{width:auto;margin-right:auto}
+ .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false] .hm-controls button{min-height:34px}
+ .sh-jade[data-page=朝堂] .sh-compose .court-compose-tools{padding-top:4px;gap:4px 8px}
+ .sh-jade[data-page=朝堂] .sh-compose .court-compose-tools:has(.sh-recent){display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .sh-jade[data-page=朝堂] .sh-compose .court-compose-tools .sh-launcher{min-height:34px;padding:4px 0}
+ .sh-jade[data-page=朝堂] .sh-compose .court-compose-tools .sh-settings>.sh-launcher{flex-wrap:nowrap}
+ .sh-jade[data-page=朝堂] .sh-compose .court-compose-tools .sh-settings>.sh-launcher span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+ .sh-jade[data-page=朝堂] .sh-compose .court-compose-tools .sh-settings>.sh-launcher b{flex-shrink:0}
+}
+@container imperial (min-width:761px) and (max-width:900px){
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama{height:clamp(170px,calc(var(--ink-height,100dvh) - 514px),304px)}
+}
+@container imperial (min-width:540px) and (max-width:760px){
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-head .sh-brand{margin-inline-start:clamp(140px,calc(50cqw - 76px),300px)}
+}
+@container imperial (min-width:480px) and (max-width:900px){
+ @container (max-width:360px){
+  .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false] .hm-post{top:41px;bottom:auto;writing-mode:vertical-rl;display:flex;align-items:center;font-size:11px}
+  .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false] .hm-controls{margin-top:47px}
+ }
+}
+@container imperial (min-width:480px) and (max-width:599px){
+ .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama{height:clamp(152px,calc(var(--ink-height,100dvh) - 566px),39cqw)}
+}
 
 `
 
