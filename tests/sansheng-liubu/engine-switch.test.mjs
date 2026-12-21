@@ -1846,3 +1846,36 @@ test('同页核阅按候选稿原始行号合并改字、恢复删除和移除�
   assert.equal(merge([[1,'']]),'开头\r\n第一节\r\n\r\n第二节\r\n追加\r\n尾声')
   assert.equal(merge([]),b)
 })
+
+test('长批注按共同首尾定位改动，新增、移除和中文扩展字符保留完整',()=>{
+  const changedSpan=new Function(source.slice(source.indexOf('    function changedSpan('),source.indexOf('    function NoteDiff('))+';return changedSpan')()
+  const head='确认开幕时间。'.repeat(200)
+  assert.deepEqual(changedSpan(head+'𠮷日',head+'𠮸日'),[[head,'𠮷','日'],[head,'𠮸','日']])
+  assert.deepEqual(changedSpan(undefined,'新增')[1],['','新增',''])
+  assert.deepEqual(changedSpan('删除',undefined)[0],['','删除',''])
+  assert.deepEqual(changedSpan('原稿','原稿')[0],['原稿','',''])
+})
+
+test('逐条批注保留修改，复杂批注只读，大字号可还原',async()=>{
+  const {WordNotes,useReviewSize}=new Function('React','h',source.slice(source.indexOf('    function useReviewSize('),source.indexOf('    function noteDraft('))+';return {WordNotes,useReviewSize}')(React,React.createElement)
+  const el=document.createElement('div'),view=ReactDOMClient.createRoot(el)
+  const notes=[{id:1,text:'确认入口',editable:true,line:0},{id:2,text:'图文锚点',editable:false}]
+  function Page(){
+    const [index,go]=React.useState(0),[draft,update]=React.useState('')
+    const [large,toggle]=useReviewSize()
+    return React.createElement('div',{'data-large':large},toggle,React.createElement(WordNotes,{items:notes,index,go,draft:'原段',changes:JSON.parse(draft||'[]'),update}))
+  }
+  const click=selector=>act(async()=>el.querySelector(selector).click())
+  try{
+    await act(async()=>view.render(React.createElement(Page)))
+    await click('.review-size')
+    assert.equal(el.firstChild.dataset.large,'true')
+    await enterText(el.querySelector('textarea'),'入口设在东厅')
+    await click('.note-bar button:last-child')
+    assert.equal(el.querySelector('textarea').disabled,true)
+    await click('.note-bar button:first-child')
+    assert.equal(el.querySelector('textarea').value,'入口设在东厅')
+    await click('.review-size')
+    assert.equal(el.firstChild.dataset.large,'false')
+  }finally{await act(async()=>view.unmount())}
+})
