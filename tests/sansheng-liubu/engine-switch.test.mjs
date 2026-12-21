@@ -305,11 +305,13 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
     document.body.append(widget)
     await Promise.resolve()
     assert.equal(panel.dataset.corner,'inset')
+    assert.equal(viewport.style.getPropertyValue('--overlay-clearance'),'212px')
     assert.equal(widget.getAttribute('style'),null)
     widget.firstChild.getBoundingClientRect=()=>bounds(0,0,200,200)
     widget.dispatchEvent(new window.Event('transitionend'))
     await new Promise(resolve=>window.requestAnimationFrame(resolve))
     assert.equal(panel.dataset.corner,undefined)
+    assert.equal(viewport.style.getPropertyValue('--overlay-clearance'),'')
   }finally{
     widget.remove()
     delete viewport.getBoundingClientRect
