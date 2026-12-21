@@ -2644,6 +2644,94 @@ const SSLComponents = {
 @container imperial (min-width:480px) and (max-width:599px){
  .sh-jade[data-page=朝堂]:has(.sh-compose) .sh-panorama{height:clamp(152px,calc(var(--ink-height,100dvh) - 566px),39cqw)}
 }
+/* 四页首屏：挂件下方的长内容可以滚到安全区域。 */
+.sh-jade[data-page] main.sh-body[data-tail]{padding-bottom:var(--corner-depth)}
+.sh-jade[data-page] main.sh-body[data-corner] .court-resources{margin-right:var(--corner-inset)}
+.sh-jade[data-page=pending] .sh-body[data-corner] .flow-board .flow-list{max-height:clamp(112px,calc(var(--lane-height,50dvh) - var(--corner-depth) - 16px),560px)}
+@container imperial (min-width:540px) and (max-width:760px){
+ .sh-jade[data-page]:not([data-page=朝堂]) .sh-head .sh-brand{margin-inline-start:clamp(140px,calc(50cqw - 76px),300px)}
+}
+@container imperial (min-width:480px) and (max-width:1119px){
+ .sh-jade[data-page]:not([data-page=朝堂]) main.sh-body{padding-inline:14px;padding-top:10px}
+ .sh-jade[data-page] .sh-body .court-banner{margin-bottom:12px;border-radius:15px}
+ .sh-jade[data-page] .sh-body .court-banner .court-intro{padding:9px 16px 5px;gap:12px;min-height:0}
+ .sh-jade[data-page] .sh-body .court-intro h2{font-size:22px}
+ .sh-jade[data-page] .sh-body .court-banner .sh-sections{padding:2px 10px 9px;gap:5px}
+ .sh-jade[data-page] .sh-body .court-banner .sh-sections button.sh-btn{min-height:32px;padding:5px 10px}
+ .sh-jade[data-page=memorials] .sh-body .court-banner{display:flex;align-items:center;min-height:68px}
+ .sh-jade[data-page=memorials] .sh-body .court-caption{padding:0 8px}
+ .sh-jade[data-page] .sh-body .sh-register[aria-label="御案待办"]{padding:14px;gap:10px}
+ .sh-jade[data-page=pending] .flow-board{gap:10px}
+ .sh-jade[data-page=pending] .flow-board>section[data-lane]{flex-basis:max(210px,calc(50% - 5px));padding:8px}
+ .sh-jade[data-page=pending] .flow-board h3{font-size:16px;margin:3px 2px 9px}
+ .sh-jade[data-page=pending] .sh-body .sh-register .flow-board article.sh-item:not(.sh-compose){padding:10px}
+ .sh-jade[data-page=pending] .sh-register>.team-filter{gap:5px}
+ .sh-jade[data-page=pending] .sh-register>.team-filter .team-focus{padding:4px 10px;min-height:32px}
+ .sh-jade[data-page] .sh-body .sh-register:is(.sh-results[data-reading=false],[aria-label="史馆检索"]){gap:10px}
+ .sh-jade[data-page] .sh-body .sh-register:is(.sh-results[data-reading=false],[aria-label="史馆检索"])>article.sh-item>.sh-slip{min-height:102px;padding:10px 14px;gap:3px}
+ .sh-jade[data-page] .sh-body .sh-register:is(.sh-results,[aria-label="史馆检索"])>article.sh-item>.sh-slip b{font-size:17px;line-height:1.35}
+ .sh-jade[data-page] .sh-register .court-file-mark svg{width:23px;height:23px;padding:4px}
+ .sh-jade[data-page] .sh-register .court-file-note{font-size:13px}
+ .sh-jade[data-page] .sh-register .court-file-time{font-size:12px}
+ .sh-jade[data-page=值房] .court-duty .sh-duty{grid-template-columns:repeat(auto-fit,minmax(166px,1fr));gap:10px}
+ .sh-jade[data-page=值房] .court-duty .sh-duty .sh-launcher{display:grid;grid-template-columns:54px minmax(0,1fr);text-align:left;justify-items:start;gap:1px 6px;padding:7px 8px;border-radius:14px;background:linear-gradient(115deg,#e5efe3,#fffdf6 72%)}
+ .sh-jade[data-page=值房] .court-duty .sh-duty .cq-portrait{grid-row:1/4;width:54px}
+ .sh-jade[data-page=值房] .court-duty .sh-duty .sh-launcher b{font:600 16px/1.3 var(--qc-serif)}
+ .sh-jade[data-page=值房] .court-duty .sh-duty .sh-launcher small{font-size:13px;text-align:left}
+ .sh-jade[data-page=值房] .court-duty-state{padding:1px 7px}
+ .sh-jade[data-page=值房] .court-resources{gap:8px}
+ .sh-jade[data-page=值房] .court-resources>.sh-launch{flex:1 1 140px}
+ .sh-jade[data-page=值房] .court-resources .sh-launcher{padding:8px 12px}
+}
+
+@container imperial (min-width:650px) and (max-width:920px){
+ .sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=false]>article{grid-column:span 2}
+}
+@container imperial (min-width:480px) and (max-width:1119px){
+ .sh-jade[data-page=值房] .court-resources{margin-top:0}
+ .sh-jade[data-page=memorials] .sh-body .court-caption{display:none}
+}
+@container imperial (min-width:480px) and (max-width:649px){
+ .sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=false]>article{grid-column:span 3}
+ .sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=false]>input{grid-column:1/4;grid-row:1;min-width:0}
+ .sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=false]>.sh-documents{grid-column:4/-1;grid-row:1}
+ .sh-jade[data-page=memorials] .sh-body .sh-register.sh-results .sh-documents>.sh-launcher{padding:6px;font-size:13px}
+}
+
+@container imperial (min-width:480px) and (max-width:649px){
+ .sh-jade[data-page] .sh-body .court-banner .sh-sections:has(button:nth-child(4)){display:flex;gap:4px}
+ .sh-jade[data-page] .sh-body .court-banner .sh-sections button.sh-btn{padding-inline:7px;font-size:12px}
+ .sh-jade[data-page] .sh-body .sh-register[aria-label="史馆检索"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sh-jade[data-page=pending] .sh-register>.team-filter{display:flex}
+ .sh-jade[data-page=pending] .sh-register>.team-filter .team-focus{font-size:12px;padding-inline:7px}
+ .sh-jade[data-page=pending] .sh-register .sh-search{display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+ .sh-jade[data-page=值房] .court-duty .sh-duty{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+ .sh-jade[data-page=值房] .court-duty .sh-duty .sh-launcher{grid-template-columns:40px minmax(0,1fr);padding:4px 5px;gap:0 4px}
+ .sh-jade[data-page=值房] .court-duty .sh-duty .cq-portrait{width:40px}
+ .sh-jade[data-page=值房] .court-duty .sh-duty .sh-launcher small{font-size:12px}
+}
+@container imperial (min-width:1120px){
+ .sh-jade[data-page=memorials] main[data-corner] .sh-register.sh-results[data-reading=false]>article.sh-item>.sh-slip{min-height:116px;padding:10px 14px;gap:2px}
+ .sh-jade[data-page=memorials] main[data-corner] .court-banner{min-height:0;margin-bottom:12px}
+ .sh-jade[data-page=memorials] main[data-corner] .court-banner .court-intro{padding-block:14px}
+}
+
+@container imperial (min-width:480px) and (max-width:649px){
+ .sh-jade[data-page=memorials] .sh-body .court-banner{min-height:54px}
+ .sh-jade[data-page=memorials] .sh-body .sh-register.sh-results[data-reading=false]>article.sh-item>.sh-slip{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;min-height:80px;align-items:center;gap:1px 4px;padding:7px 10px
+ }
+ .sh-jade .sh-results[data-reading=false] .court-file-time{display:contents}
+ .sh-jade .sh-results[data-reading=false] .court-file-time time{grid-area:1/2;justify-self:end}
+ .sh-jade .sh-results[data-reading=false] .court-file-time span{grid-area:3/2;justify-self:end}
+ .sh-jade .sh-results[data-reading=false] .court-file-mark{grid-area:1/1;gap:4px;font-size:12px}
+ .sh-jade .sh-results[data-reading=false] .sh-slip>b{grid-area:2/1/3/-1}
+ .sh-jade .sh-results[data-reading=false] .court-file-note{grid-area:3/1;font-size:12px}
+}
+@container imperial (min-width:1120px){
+ .sh-jade[data-page=memorials] main.sh-body[data-corner] .sh-register.sh-results[data-reading=false]{gap:10px}
+ .sh-jade[data-page=memorials] main[data-corner] .court-file-mark svg{width:24px;height:24px;padding:4px}
+}
 
 `
 
@@ -4087,10 +4175,18 @@ const SSLComponents = {
 
     // 以宿主面板的可视高度对齐各层，缩放时保留原始画布，不重绘山水。
     // 只读取宿主挂件的实际图像边界，不改变其位置、大小或事件。
-    function ComposePanel({children}){
-      const ref=React.useRef(null)
+    function useCorner(ref,active=true){
       React.useLayoutEffect(()=>{
-        const panel=ref.current, root=panel.closest('[data-sansheng]')
+        const panel=ref.current
+        if(!active||!panel)return
+        const root=panel.closest('[data-sansheng]')
+        const workspace=panel.querySelector(':scope > .sh-workspace')
+        function clear(){
+          panel.removeAttribute('data-corner')
+          panel.removeAttribute('data-tail')
+          panel.style.removeProperty('--corner-depth')
+          panel.style.removeProperty('--corner-inset')
+        }
         if(!root||!window.ResizeObserver||!window.MutationObserver)return
         let widget, graphic, frame=0
         function measure(){
@@ -4100,13 +4196,17 @@ const SSLComponents = {
           if(!box?.width||!box.height||box.right<view.right-60||box.bottom<view.bottom-60||
              box.left>=view.right||box.top>=view.bottom||window.getComputedStyle(graphic).visibility==='hidden'||
              window.getComputedStyle(widget).opacity==='0'||window.getComputedStyle(graphic).opacity==='0'){
-            panel.removeAttribute('data-corner')
+            clear()
             return
           }
           const rect=panel.getBoundingClientRect()
           const padding=parseFloat(window.getComputedStyle(panel).paddingRight)||0
           const inset=Math.ceil(rect.right-padding-box.left+16)
-          if(inset<=0){panel.removeAttribute('data-corner');return}
+          if(inset<=0){clear();return}
+          if(workspace){
+            const end=workspace.getBoundingClientRect().bottom+root.scrollTop
+            panel.toggleAttribute('data-tail',end>box.top)
+          }
           const compact=rect.width-2*padding-inset<266
           panel.style.setProperty('--corner-inset',compact?'0px':inset+'px')
           panel.style.setProperty('--corner-depth',Math.ceil(view.bottom-box.top+12)+'px')
@@ -4126,20 +4226,32 @@ const SSLComponents = {
           widget=next?.closest('.dshwv-root')
           if(widget){
             widget.addEventListener('transitionend',schedule)
-            for(const el of [graphic,widget,panel,root])sizes.observe(el)
+            for(const el of [graphic,widget,panel,root,workspace])if(el)sizes.observe(el)
             for(const el of [graphic,widget])changes.observe(el,{attributes:true,attributeFilter:['style','class','hidden']})
           }
           measure()
         }
+        function reveal(event){
+          if(!panel.hasAttribute('data-tail')||!graphic||event.target.closest('dialog')||!event.target.matches(':focus-visible'))return
+          const box=graphic.getBoundingClientRect(),control=event.target.getBoundingClientRect()
+          if(control.right>box.left&&control.bottom>box.top)root.scrollTop+=control.bottom-box.top+12
+        }
+        if(workspace)panel.addEventListener('focusin',reveal)
         const mounts=new window.MutationObserver(connect)
         mounts.observe(document.body,{childList:true})
         connect()
         return ()=>{
+          panel.removeEventListener('focusin',reveal)
+          clear()
           mounts.disconnect();changes.disconnect();sizes.disconnect()
           widget?.removeEventListener('transitionend',schedule)
           if(frame)window.cancelAnimationFrame(frame)
         }
-      },[])
+      },[active,ref])
+    }
+    function ComposePanel({children}){
+      const ref=React.useRef(null)
+      useCorner(ref)
       return h('section',{className:'sh-panel sh-compose',ref},children)
     }
     const InkScroll=React.memo(function InkScroll(){
@@ -6357,7 +6469,7 @@ const SSLComponents = {
             h('span',{className:'court-file-mark'},h(DeliveryIcon,{type:final?'check':'file'}),
               h('small',null,action|| (final?'已签收 · 定稿':t?'工作包 · '+(done?'已验收':'未验收'):'独立办差 · '+(done?'已签收':'未签收')))),
             h('span',{className:'court-file-note'},final?title:action&&!t?(receiptFiles(records[0]).length?receiptFiles(records[0]).length+' 份候选文件':'文字回奏')+' · 未签收':docs.length?docs.length+' 份交付记录':action?'回奏已提交':done?'查看回奏':'查看进展'),
-            h('span',{className:'court-file-time'},time?new Date(time).toLocaleDateString('zh-CN'):'',h('span',{'aria-hidden':true},action?'核阅 →':final?'查看定稿 →':'↗'))),
+            h('span',{className:'court-file-time'},h('time',null,time?new Date(time).toLocaleDateString('zh-CN'):''),h('span',{'aria-hidden':true},action?'核阅 →':final?'查看定稿 →':'↗'))),
           selected===id&&h('div',{className:'sh-result-body'},
             t&&h(TaskOutcome,{task:t,input}),
             [...records].sort((a,b)=>Number(b.id===target?.edict)-Number(a.id===target?.edict)).map(e=>h(DeliveryRounds,{key:[e.id,e.updatedAt,e.attemptCount,e.status].join('-'),e,open,input})),
@@ -8286,7 +8398,9 @@ const SSLComponents = {
       const [skills, setSkills] = React.useState([])
       const [pmiQuery,setPmiQuery]=React.useState('')
       const desk=React.useRef(null)
+      const pageBody=React.useRef(null)
       const [tab,setTab]=React.useState('朝堂')
+      useCorner(pageBody,state!=null&&tab!=='朝堂'?tab:false)
       React.useLayoutEffect(()=>{
         const root=desk.current
         if(!root)return
@@ -8400,7 +8514,7 @@ const SSLComponents = {
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.56','data-page':tab },
+      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.60','data-page':tab },
         h('style', null, CSS),
         h(InkScroll),
         h('header', { className: 'sh-head' },
@@ -8412,7 +8526,7 @@ const SSLComponents = {
         ),
         h(Palace),
         h('div',{className:'palace-mark','aria-hidden':true},'朝堂',h('span',null,'御前')),
-        h('main', { className: 'sh-body'+(sections[parent]?' sh-split':'') },
+        h('main', { ref:pageBody,className: 'sh-body'+(sections[parent]?' sh-split':'') },
           tab!=='朝堂'&&h('section',{className:'court-banner','data-place':parent,'aria-label':'栏目概览'},
             h('img',{key:parent,className:'court-scenery',src:API+'/libu/palace.webp',alt:'',decoding:'async'}),
             h(Cranes),h('div',{className:'court-intro'},
