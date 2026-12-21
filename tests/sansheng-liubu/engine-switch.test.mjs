@@ -132,6 +132,7 @@ const root = ReactDOMClient.createRoot(container)
 testRoot = root
 const act = React.act ?? ReactDOMClient.act
 
+window.ResizeObserver=class { observe(){} disconnect(){} unobserve(){} }
 await act(async () => { root.render(React.createElement(appPage, {})) })
 await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
 
@@ -266,6 +267,29 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.match(container.querySelector('[data-sansheng] style').textContent,/\.ink-sun\{[^}]*aspect-ratio:1\/1[^}]*clip-path:circle\(50% at 50% 50%\)/)
   assert.equal(container.querySelectorAll('.ink-scroll .ink-vapor').length,2)
   assert.ok(container.querySelector('.sh-panorama[aria-hidden=true] .ink-boat'))
+  const panel=container.querySelector('.sh-compose')
+  const viewport=container.querySelector('[data-sansheng]')
+  const widget=document.createElement('div')
+  widget.className='dshwv-root'
+  widget.innerHTML='<div class="dshwv-img"></div>'
+  const bounds=(left,top,width,height)=>({left,top,width,height,right:left+width,bottom:top+height})
+  viewport.getBoundingClientRect=()=>bounds(0,0,728,830)
+  panel.getBoundingClientRect=()=>bounds(12,360,704,570)
+  widget.firstChild.getBoundingClientRect=()=>bounds(528,630,200,200)
+  try{
+    document.body.append(widget)
+    await Promise.resolve()
+    assert.equal(panel.dataset.corner,'inset')
+    assert.equal(widget.getAttribute('style'),null)
+    widget.firstChild.getBoundingClientRect=()=>bounds(0,0,200,200)
+    widget.dispatchEvent(new window.Event('transitionend'))
+    await new Promise(resolve=>window.requestAnimationFrame(resolve))
+    assert.equal(panel.dataset.corner,undefined)
+  }finally{
+    widget.remove()
+    delete viewport.getBoundingClientRect
+    delete panel.getBoundingClientRect
+  }
   const art=container.querySelectorAll('.sh-panorama .jg-flight svg,.sh-panorama .ink-boat')
   assert.deepEqual([...art].map(el=>el.getAttribute('viewBox')).sort(),['0 0 100 66','0 0 100 66','0 0 184 88'])
   assert.ok([...art].every(el=>el.getAttribute('preserveAspectRatio')==='xMidYMid meet'))

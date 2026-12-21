@@ -2454,6 +2454,28 @@ const SSLComponents = {
 
 [data-sansheng].sh-jade[data-page]{min-height:0;background:#efe6d0}
 .sh-jade .ink-scroll{position:sticky;top:0;height:var(--ink-height,100dvh);margin-bottom:calc(-1 * var(--ink-height,100dvh));overflow:hidden;pointer-events:none;isolation:isolate;z-index:-2;background:linear-gradient(#ead8b8,#fff7e4 64%,#80a7a0)}
+/* 卷首与正文共用纸边，短卷缩小字距，长卷保留原字号。 */
+.sh-jade[data-page=朝堂] .sh-compose .sh-scroll-sheet{min-height:232px}
+.sh-jade[data-page=朝堂] .sh-compose .sh-prologue{container-type:size;gap:clamp(6px,1vh,10px)}
+.sh-jade[data-page=朝堂] .sh-compose .sh-prologue b{font-size:clamp(17px,8.5cqh,20px);letter-spacing:.1em}
+.sh-jade[data-page=朝堂] .sh-compose .sh-prologue span{font-size:clamp(14px,7cqh,16px);letter-spacing:.05em}
+.sh-jade[data-page=朝堂] .sh-compose .sh-epilogue{padding-block:16px}
+.sh-jade[data-page=朝堂] .sh-compose .sh-scroll-sheet textarea{padding-block:0;padding-inline:16px}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner] :is(.hm-road,.court-compose-tools,.sh-draft-note){
+ width:calc(100% - var(--corner-inset));margin-inline:0;box-sizing:border-box
+}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner] .court-compose-tools{justify-content:flex-start;gap:4px 14px}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner] .hm-controls>span{margin-right:8px}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner] .sh-target{max-width:100%}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner] .sh-settings>.sh-launcher span{max-width:100%}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner=scroll]{margin-bottom:var(--corner-depth)!important}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner] .hm-road[data-demo=false] .hm-controls>span{width:auto;margin-right:auto}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner] .court-compose-tools .sh-target{flex:1 1 204px;justify-content:flex-start;text-align:left;gap:0}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner] .court-compose-tools .sh-target>small{width:100%}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner] .court-compose-tools .sh-settings{width:100%}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner] .court-compose-tools .sh-settings>.sh-launcher{width:100%;flex-wrap:nowrap;justify-content:flex-start;padding:5px 0}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner] .court-compose-tools .sh-settings>.sh-launcher span{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.sh-jade[data-page=朝堂] .sh-compose[data-corner] .court-compose-tools .sh-settings>.sh-launcher b{flex-shrink:0}
 /* 日轮与远山独立定位。 */
 .sh-jade .ink-scroll>.ink-sun{position:absolute;left:34.11%;height:auto;aspect-ratio:1/1;transform:translate(-50%,-50%);clip-path:circle(50% at 50% 50%);background:linear-gradient(#cd563cc4,#e48254a6)}
 @container imperial (max-width:700px){
@@ -4020,6 +4042,62 @@ const SSLComponents = {
     }
 
     // 以宿主面板的可视高度对齐各层，缩放时保留原始画布，不重绘山水。
+    // 只读取宿主挂件的实际图像边界，不改变其位置、大小或事件。
+    function ComposePanel({children}){
+      const ref=React.useRef(null)
+      React.useLayoutEffect(()=>{
+        const panel=ref.current, root=panel.closest('[data-sansheng]')
+        if(!root||!window.ResizeObserver||!window.MutationObserver)return
+        let widget, graphic, frame=0
+        function measure(){
+          frame=0
+          const box=graphic?.getBoundingClientRect()
+          const view=root.getBoundingClientRect()
+          if(!box?.width||!box.height||box.right<view.right-60||box.bottom<view.bottom-60||
+             box.left>=view.right||box.top>=view.bottom||window.getComputedStyle(graphic).visibility==='hidden'||
+             window.getComputedStyle(widget).opacity==='0'||window.getComputedStyle(graphic).opacity==='0'){
+            panel.removeAttribute('data-corner')
+            return
+          }
+          const rect=panel.getBoundingClientRect()
+          const padding=parseFloat(window.getComputedStyle(panel).paddingRight)||0
+          const inset=Math.ceil(rect.right-padding-box.left+16)
+          if(inset<=0){panel.removeAttribute('data-corner');return}
+          const compact=rect.width-2*padding-inset<266
+          panel.style.setProperty('--corner-inset',compact?'0px':inset+'px')
+          panel.style.setProperty('--corner-depth',Math.ceil(view.bottom-box.top+12)+'px')
+          panel.dataset.corner=compact?'scroll':'inset'
+        }
+        function schedule(){
+          if(!frame)frame=window.requestAnimationFrame(measure)
+        }
+        const sizes=new window.ResizeObserver(schedule)
+        const changes=new window.MutationObserver(schedule)
+        function connect(){
+          const next=document.querySelector('.dshwv-root .dshwv-img')
+          if(next===graphic)return
+          widget?.removeEventListener('transitionend',schedule)
+          sizes.disconnect();changes.disconnect()
+          graphic=next
+          widget=next?.closest('.dshwv-root')
+          if(widget){
+            widget.addEventListener('transitionend',schedule)
+            for(const el of [graphic,widget,panel,root])sizes.observe(el)
+            for(const el of [graphic,widget])changes.observe(el,{attributes:true,attributeFilter:['style','class','hidden']})
+          }
+          measure()
+        }
+        const mounts=new window.MutationObserver(connect)
+        mounts.observe(document.body,{childList:true})
+        connect()
+        return ()=>{
+          mounts.disconnect();changes.disconnect();sizes.disconnect()
+          widget?.removeEventListener('transitionend',schedule)
+          if(frame)window.cancelAnimationFrame(frame)
+        }
+      },[])
+      return h('section',{className:'sh-panel sh-compose',ref},children)
+    }
     const InkScroll=React.memo(function InkScroll(){
       const sheet=React.useRef(null)
       React.useLayoutEffect(()=>{
@@ -7948,7 +8026,7 @@ const SSLComponents = {
                     item.interventions.map((v,i)=>h('p',{key:i},'第'+v.seq+'步 · '+({repair:'定向整改',consult:'批准协办',decline:'不予协办',guide:'补充批示'})[v.kind]+' · '+v.note+(v.redo?' · 重办步骤 '+v.redo.join('、'):'')))),
 
                 ):h(React.Fragment,null,
-        h('section',{className:'sh-panel sh-compose'},
+        h(ComposePanel,null,
           previous&&h('div',{className:'sh-context'},
             h('details',{key:previous.question,className:'sh-fold'},h('summary',null,'查看上轮问答'),
               h('p',null,previous.question),h('p',null,previous.reply)),
