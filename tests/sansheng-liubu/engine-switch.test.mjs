@@ -263,7 +263,7 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   await click(button('停止预演'))
   assert.equal(container.querySelector('.sh-scroll-sheet').previousElementSibling.textContent,'御笔拟旨')
   assert.ok(container.querySelector('.ink-scroll[aria-hidden=true] .ink-sun + canvas.ink-ridges'))
-  assert.match(container.querySelector('[data-sansheng] style').textContent,/\.ink-sun\{[^}]*aspect-ratio:1\/1/)
+  assert.match(container.querySelector('[data-sansheng] style').textContent,/\.ink-sun\{[^}]*aspect-ratio:1\/1[^}]*clip-path:circle\(50% at 50% 50%\)/)
   assert.equal(container.querySelectorAll('.ink-scroll .ink-vapor').length,2)
   assert.ok(container.querySelector('.sh-panorama[aria-hidden=true] .ink-boat'))
   const art=container.querySelectorAll('.sh-panorama .jg-flight svg,.sh-panorama .ink-boat')

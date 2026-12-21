@@ -2455,7 +2455,7 @@ const SSLComponents = {
 [data-sansheng].sh-jade[data-page]{min-height:0;background:#efe6d0}
 .sh-jade .ink-scroll{position:sticky;top:0;height:var(--ink-height,100dvh);margin-bottom:calc(-1 * var(--ink-height,100dvh));overflow:hidden;pointer-events:none;isolation:isolate;z-index:-2;background:linear-gradient(#ead8b8,#fff7e4 64%,#80a7a0)}
 /* 日轮与远山独立定位。 */
-.sh-jade .ink-scroll>.ink-sun{position:absolute;left:34.11%;height:auto;aspect-ratio:1/1;transform:translate(-50%,-50%);border-radius:50%;background:linear-gradient(#cd563cc4,#e48254a6);box-shadow:0 0 26px #df925533}
+.sh-jade .ink-scroll>.ink-sun{position:absolute;left:34.11%;height:auto;aspect-ratio:1/1;transform:translate(-50%,-50%);clip-path:circle(50% at 50% 50%);background:linear-gradient(#cd563cc4,#e48254a6)}
 @container imperial (max-width:700px){
  .sh-jade .ink-scroll>.ink-sun{left:26.58%}
 }
