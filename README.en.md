@@ -1,4 +1,8 @@
-# Three Departments and Six Ministries
+# Three Departments and Six Ministries 3.0
+
+[Illustrated walkthrough](docs/DETAIL.md) · [Release](https://github.com/jasonbenw/dsh-sansheng-libu/releases/tag/v3.0.0)
+
+Follow a task from the initial brief to a signed delivery. Compare revisions, review Word comments one at a time, and keep internal records separate from the external package. The top-right conversation panel is now called 君臣密奏. Screenshots use fictional examples.
 
 A multi-agent project-governance and PMP workspace for DeepSeek Harness (DSH) project managers: the Secretariat drafts, the Censor reviews independently, the Department of State Affairs dispatches, and the six ministries execute — connected by a local project ledger, deliverable evidence, and audit records across initiation, planning, review, execution, acceptance, and archive.
 
@@ -119,7 +123,7 @@ Attachment files live in `~/.dsh/sansheng-liubu-attachments/<kind>/<refId>/`, se
 
 `engines.dsh` is declared as `>=0.2.2-rc.5`. DSH evaluates it with `semver.satisfies(version, range, { includePrerelease: true })`, so the range covers `0.2.2-rc.5` and every later release while **not** accidentally matching the earlier `0.2.2-alpha.2`.
 
-> What the DSH 0.2.3 upgrade required: from DSH 0.2.3 on, WebServer routes require authentication by default, so the plugin's `/sansheng-api` route now declares `auth: 'anonymous'` explicitly — that endpoint only serves the same-machine page.
+> Document review, revision and bundling use dedicated authenticated routes. Keep the host local and enable connection admission.
 
 ## Development and verification
 
