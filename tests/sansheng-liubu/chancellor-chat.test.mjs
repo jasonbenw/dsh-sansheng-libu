@@ -54,7 +54,7 @@ test('统一青绿山水界面，支持减少动效，无主题切换',()=>{
 
 test('chat and PMI surfaces exist in the page', () => {
   assert.match(client, /className: 'sh-chat'/)
-  assert.match(client, /临朝议事/)
+  assert.match(client, /君臣密奏/)
   assert.match(client, /PmiPage/)
   assert.match(client, /PMI 知识/)
 })

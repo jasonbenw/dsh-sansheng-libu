@@ -666,7 +666,7 @@ export function apply(ctx) {
   }
 
   let packing=false
-  const route = async (method, req, res, url) => {
+  const route = async (method, req, res, url, owner=false) => {
     const routePath = url.pathname.replace(/^\/sansheng-api/, '') || '/'
 
     // ===== Engine B：编码编排 =====
@@ -721,9 +721,16 @@ export function apply(ctx) {
       if (['access','document','revision','bundle'].includes(libuPath)) {
         const headers=req.headers||{}
         const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket?.remoteAddress)
-        if(method!=='POST'||!local||headers['x-sansheng-panel']!=='1'||
-          !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(headers.origin||'')||
-          new URL(headers.origin).host!==headers.host){
+        const browser=typeof headers.origin==='string'&&
+          /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(headers.origin)&&
+          new URL(headers.origin).host===headers.host
+        // 桌面代理可能不带 Origin。仅文档专用路由可使用宿主已验证的所有者身份。
+        const desktop=owner&&libuPath!=='access'&&[undefined,'dsh-app://app'].includes(headers.origin)&&
+          [undefined,'same-origin'].includes(headers['sec-fetch-site'])&&
+          [undefined,'dsh-app://app/','dsh-app://app'].includes(headers.referer)&&
+          Number.isInteger(req.socket?.localPort)&&req.socket.localPort>0&&
+          ['127.0.0.1','localhost','[::1]'].some(host=>headers.host===host+':'+req.socket.localPort)
+        if(method!=='POST'||!local||headers['x-sansheng-panel']!=='1'||!(browser||desktop)){
           sendJson(res,403,{ok:false,error:libuPath!=='access'?'请在本机同源面板处理文档':'请在本机同源面板管理接入'})
           return
         }
@@ -1465,7 +1472,7 @@ export function apply(ctx) {
             break
           }
           const turn = await runChatTurn('chengxiang', [guidance,
-            '【临朝议事 · 快速模式】直接回答，不走工作流转。',
+            '【君臣密奏 · 快速模式】直接回答，不走工作流转。',
             '只给结论与必要依据；不确定的标为待确认；不要创建任务、不要派单、不要调用工具。',
             '回答控制在 300 字以内，直接给结论，不要展开推理过程，不要复述问题。',
             context === '' ? '' : `【此前对话记录】\n${context}\n【本轮问题】`,
@@ -1649,28 +1656,33 @@ export function apply(ctx) {
   // 只在用户主动选择时切换模型。启动时不探测、不改写已保存的路由。
 
   ctx.inject(['webServer'], webCtx => {
-    // `auth: 'anonymous'` 让面板自己的 XHR/fetch 直连本机接口。
-    // DSH 0.2.3 起 WebServer 路由默认要求认证（缺省会返回 503），
-    // 本接口只服务同机页面、不对外暴露，因此显式声明为匿名放行。
-    // 安全边界由宿主连接准入兜底：handler 入口调用 connection.requestRejection(req)，
-    // 未通过准入的请求（无浏览器会话/无 API 凭证、或非可信 Host/Origin）直接返回 403/401，
-    // 与 DSH 自身 /api 通道使用同一套校验，浏览器中任意网页无法直接调用本接口。
-    const connection = ctx.get?.('connection')
-    const dispose = webCtx.webServer.register({ kind: 'prefix', path: API_PREFIX, auth: 'anonymous', async handler(req, res) {
+    const server=webCtx.webServer
+    const documentPaths=['document','revision','bundle'].map(area=>API_PREFIX+'/libu/'+area)
+    const handle=dedicated=>async(req,res,peer)=>{
       try {
-        const rejection = connection?.requestRejection?.(req)
-        if (rejection !== undefined) {
-          sendJson(res, rejection, { ok: false, error: 'forbidden' })
+        const url=new URL(req.url??'/', 'http://sansheng.local')
+        const owner=dedicated&&peer?.principal?.kind==='owner'&&peer.signal?.aborted===false
+        if(dedicated&&(!documentPaths.includes(url.pathname)||(peer!==undefined&&!owner))){
+          sendJson(res,403,{ok:false,error:'请在本机所有者面板核阅'})
           return
         }
-        const url = new URL(req.url ?? '/', 'http://sansheng.local')
-        await route((req.method ?? 'GET').toUpperCase(), req, res, url)
-      } catch (error) {
-        if (!res.headersSent) sendJson(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) })
+        if(!owner){
+          const connection=ctx.get?.('connection')
+          const rejection=connection?.requestRejection?.(req)
+          if(rejection!==undefined){
+            sendJson(res,rejection,{ok:false,error:'forbidden'})
+            return
+          }
+        }
+        await route((req.method??'GET').toUpperCase(),req,res,url,owner)
+      }catch(error){
+        if(!res.headersSent)sendJson(res,400,{ok:false,error:error instanceof Error?error.message:String(error)})
         else res.end()
       }
-    } })
-    return () => dispose()
+    }
+    const disposers=[server.register({kind:'prefix',path:API_PREFIX,auth:'anonymous',handler:handle(false)})]
+    for(const path of documentPaths)disposers.push(server.register({kind:'exact',path,auth:'required',handler:handle(true)}))
+    return ()=>{for(const dispose of disposers.reverse())dispose()}
   })
 
   ctx.inject(['skills'], skillCtx => {

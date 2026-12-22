@@ -38,7 +38,7 @@ window.__ModuleLoader__.load({
 
     // 角色档案：职责说明、所属层级、擅长领域、建议用途，供配置页展示。
     const ROLE_PROFILES = {
-      chengxiang: { summary: '判断意图，协调三省六部', tier: '中枢', scope: '总领三省六部，承接临朝议事与跨部协调', domains: ['整合', '沟通', '资源'], advice: '适合综合判断、跨部门统筹、临时议事' },
+      chengxiang: { summary: '判断意图，协调三省六部', tier: '中枢', scope: '总领三省六部，承接君臣密奏与跨部协调', domains: ['整合', '沟通', '资源'], advice: '适合综合判断、跨部门统筹、临时议事' },
       zhongshu: { summary: '拟定计划，拆分任务', tier: '三省', scope: '拟制章程与计划，拆解 WBS', domains: ['整合', '范围', '干系人'], advice: '适合立项、规划、范围分解类工作' },
       menxia: { summary: '审议方案，复核成果', tier: '三省', scope: '独立审议计划的完整性、可行性与风险', domains: ['整合', '质量', '风险'], advice: '适合质量审查、风险评估、封驳意见' },
       shangshu: { summary: '分派任务，跟踪进度', tier: '三省', scope: '依基准派发六部，跟踪关键路径与依赖', domains: ['整合', '沟通', '资源'], advice: '适合执行统筹、进度跟踪、变更登记' },
@@ -704,7 +704,7 @@ const SSLComponents = {
 [data-sansheng] .sh-toast.error{border-left-color:var(--qc-seal);color:var(--qc-seal)}
 [data-sansheng] .sh-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-/* ---------- 临朝议事（侧聊） ---------- */
+/* ---------- 君臣密奏（侧聊） ---------- */
 [data-sansheng] .sh-chat{
   position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);z-index:1500;
   background:var(--qc-scroll);border-left:1px solid var(--qc-paper-line-2);
@@ -2829,7 +2829,14 @@ const SSLComponents = {
  .sh-jade[data-page] .sh-receipt .note-sheet{padding:7px 10px}
  .sh-jade[data-page] .note-bar button.orbit-step{white-space:nowrap;flex:none}
 }
-.sh-jade[data-page] .folio-editor>.review-tools{justify-self:end}
+.sh-jade[data-page] .folio-editor>.review-tools{justify-self:end;margin:0}
+.sh-jade[data-page] .folio-editor .note-sheet{max-height:none;overflow:visible;margin:4px 0;padding:8px 12px}
+.sh-jade[data-page] .folio-editor .note-sheet textarea{height:clamp(112px,18dvh,230px);min-height:96px;margin:4px 0}
+.sh-jade[data-page] .folio-editor[data-review-large=true] .note-sheet textarea{font-size:max(20px,1.25rem);line-height:1.6}
+.sh-jade[data-page] .folio-editor .note-sheet blockquote{margin:4px 0;max-height:3.5em}
+.sh-jade[data-page] .folio-editor .review-tools:has(.word-tabs){justify-self:stretch}
+.sh-jade[data-page] .folio-editor .review-tools>.review-size{flex:none}
+.sh-jade[data-page] .folio-editor .review-tools .word-tabs{min-width:min(210px,100%)}
 .sh-jade[data-page] .note-reader .note-bar button{font-size:14px;min-height:34px}
 .sh-jade[data-page] .sh-receipt .word-tabs button{white-space:nowrap;flex:1 1 auto}
 .sh-jade[data-page] .sh-receipt .review-tools .review-size{flex:0 0 auto}
@@ -3196,17 +3203,17 @@ const SSLComponents = {
         } catch (error) { notify(error.message, true) }
       }
 
-      return h('aside', { className: 'sh-chat', role: 'dialog', 'aria-modal': 'true', 'aria-label': '临朝议事' },
+      return h('aside', { className: 'sh-chat', role: 'dialog', 'aria-modal': 'true', 'aria-label': '君臣密奏' },
         h('div', { className: 'sh-chat-head' },
           h('span', { style: { fontSize: '22px', color: 'var(--qc-gold)' } }, '丞'),
-          h('div', null, h('div', { className: 'sh-chat-title' }, '临朝议事'), messages.length?h('button',{className:'sh-find-open',onClick:()=>{setShowHistory(false);find(true)}},'查找对话'):h('small',null,'默认与丞相对话')),
-          h('div', { className: 'sh-chat-mode', role: 'group', 'aria-label': '议事模式' },
+          h('div', null, h('div', { className: 'sh-chat-title' }, '君臣密奏'), messages.length?h('button',{className:'sh-find-open',onClick:()=>{setShowHistory(false);find(true)}},'查找对话'):h('small',null,'默认与丞相对话')),
+          h('div', { className: 'sh-chat-mode', role: 'group', 'aria-label': '密奏模式' },
             h('button', { 'data-on': mode === 'fast' ? '1' : '0', onClick: () => setMode('fast'), title: '直接答复，关闭推理，响应更快' }, '快速'),
             h('button', { 'data-on': mode === 'slow' ? '1' : '0', onClick: () => setMode('slow'), title: '走三省六部流转生成回答' }, '慢速'),
           ),
           h('button', { className: 'sh-btn', 'aria-label':'查看历史会话', onClick: () => { filterHistory('');setShowHistory(current => !current); if (!showHistory) void loadHistory() }, title: '查看历史会话' }, '🕘'),
           h('button', { className: 'sh-btn', onClick: newConversation, 'aria-label':'开启新会话', title: '开启新会话' }, '＋'),
-          h('button', { className: 'sh-btn', onClick: onClose, 'aria-label': '关闭议事' }, '×'),
+          h('button', { className: 'sh-btn', onClick: onClose, 'aria-label': '关闭密奏' }, '×'),
         ),
         showHistory ? h('div', { className: 'sh-chat-history' },
           h('div', { className: 'sh-chat-history-head' }, h('span', null, '历史会话'), h('button', { className: 'sh-btn', onClick: () => setShowHistory(false) }, '收起')),
@@ -6211,15 +6218,15 @@ const SSLComponents = {
       }
       const output=format=>h('button',{className:'sh-btn',title:scanReady?(format==='docx'?'保留可编辑内容，换软件可能重新分页':'固定版式，适合跨软件核对'):undefined,disabled:busy||!draft.trim()||draft.length>100000||format==='docx'&&blocked||format==='pdf'&&notes.dirty,onClick:()=>save(format)},scanReady?(format==='pdf'?'导出 PDF · 固定版式':'导出 Word · 可编辑'):format==='pdf'?'导出 PDF':'导出 Word')
       return h('div',{className:'folio-editor','data-review-large':largeReview},
-        !scanLayout&&!part&&h('div',{className:'review-tools'},sizeButton),
+        !scanLayout&&!part&&!(structured&&formatting)&&h('div',{className:'review-tools'},sizeButton),
         dirty&&h('div',{className:'draft-state'},
           h('small',{role:'status'},local&&notes.local?'草稿已暂存 · 关闭标签页前请导出':'只能临时保留，请在刷新前导出'),
           h('button',{className:'orbit-step',disabled:busy,onClick:discard},'放弃草稿')),
         word&&structure===false&&h('p',{role:'status'},'无法安全核对表格和批注，请下载原件检查。'),
         word&&structure===null&&h('small',{role:'status'},'正在核对文档结构…'),
-        !!structured&&formatting&&!part&&h('div',{className:'word-tabs',role:'group','aria-label':'文档内容'},
+        !!structured&&formatting&&!part&&h('div',{className:'review-tools'},h('div',{className:'word-tabs',role:'group','aria-label':'文档内容'},
           [['body','正文',true],['tables','表格',structure.tables.length],['notes','批注',structure.comments.length]].map(([id,label,n])=>
-            n?h('button',{key:id,'aria-pressed':section===id,disabled:busy||id!=='body'&&!aligned,onClick:()=>selectTab(id)},label+(n===true?'':' '+n)):null)),
+            n?h('button',{key:id,'aria-pressed':section===id,disabled:busy||id!=='body'&&!aligned,onClick:()=>selectTab(id)},label+(n===true?'':' '+n)):null)),sizeButton),
         blocked&&h('p',{role:'alert'},!aligned?'带表格或批注的文档请保持原有行数，以免内容错位。':'请核对批注内容，不能留空或改变段落数。'),
         (scanTables?.length>0||scanLayout?.length>0)&&!part&&h('div',{className:'word-tabs'},
           h('button',{'aria-pressed':section==='body',onClick:()=>selectTab('body')},'正文'),
@@ -8699,11 +8706,11 @@ const SSLComponents = {
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'alpha.62','data-page':tab },
+      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'3.0.0','data-page':tab },
         h('style', null, CSS),
         h(InkScroll),
         h('header', { className: 'sh-head' },
-          h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, '三省六部'))), h('div', { className: 'sh-actions' }, h(QuickJump,{items:shortcuts,visit:jump}),h('button',{className:'sh-btn',onClick:()=>setChatOpen(true)},'临朝议事'),
+          h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, '三省六部'))), h('div', { className: 'sh-actions' }, h(QuickJump,{items:shortcuts,visit:jump}),h('button',{className:'sh-btn',onClick:()=>setChatOpen(true)},'君臣密奏'),
             h('button',{className:'sh-btn','aria-label':'刷新',title:'刷新',onClick:()=>void reload()},'↻'))),
           h('nav',{className:'sh-tabs','aria-label':'三省六部'},tabItems.map(([id,label,title])=>
             h('button',{key:id,className:'sh-tab',title,'aria-label':label,'aria-current':parent===id?'page':undefined,

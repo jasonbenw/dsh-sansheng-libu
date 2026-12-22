@@ -197,7 +197,7 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   const click=async b=>act(async()=>{b.click();await new Promise(r=>setTimeout(r,80))})
   assert.equal(container.querySelector('.sh-engine-switch'),null)
   assert.equal(container.querySelector('.sh-flow,.sh-context,.sh-draft-note'),null)
-  assert.equal(button('临朝议事').closest('details'),null)
+  assert.equal(button('君臣密奏').closest('details'),null)
   assert.equal(container.querySelector('.sh-recent dialog').open,false)
   await click(container.querySelector('.sh-recent .sh-launcher'))
   assert.equal(container.querySelector('.sh-theme'),null)
@@ -879,7 +879,7 @@ async function enterText(field,value){
   })
 }
 
-test('临朝议事检索已载入消息，保留草稿，切换会话清除查找',async()=>{
+test('君臣密奏检索已载入消息，保留草稿，切换会话清除查找',async()=>{
   const el=document.createElement('div')
   document.body.append(el)
   const root=ReactDOMClient.createRoot(el)
@@ -901,7 +901,7 @@ test('临朝议事检索已载入消息，保留草稿，切换会话清除查�
   try{
     await act(async()=>root.render(React.createElement(appPage,{})))
     await act(async()=>new Promise(done=>setTimeout(done,150)))
-    await click(button('临朝议事'))
+    await click(button('君臣密奏'))
     await click(el.querySelector('[title="查看历史会话"]'))
     await enterText(el.querySelector('[aria-label="搜索历史会话"]'),'书目')
     assert.equal(el.querySelectorAll('.sh-chat-history-open').length,1)
@@ -1878,4 +1878,27 @@ test('逐条批注保留修改，复杂批注只读，大字号可还原',async(
     await click('.review-size')
     assert.equal(el.firstChild.dataset.large,'false')
   }finally{await act(async()=>view.unmount())}
+})
+
+test('桌面核阅仅限宿主已核验的本机所有者，拒绝跨站、失效身份和错误端口',async()=>{
+  const h=createHarness()
+  apply(h.ctx)
+  await callApi(h,'GET','/sansheng-api/libu/edicts')
+  await callApi(h,'GET','/sansheng-api/state')
+  const path='/sansheng-api/libu/document'
+  const exact=h.routes.filter(r=>r.kind==='exact'&&r.auth==='required')
+  assert.deepEqual(exact.map(r=>r.path),['document','revision','bundle'].map(n=>'/sansheng-api/libu/'+n))
+  const route=exact.find(r=>r.path===path)
+  const owner={principal:{kind:'owner'},signal:{aborted:false}}
+  const run=async(peer,patch={},remoteAddress='127.0.0.1',url=path)=>{
+    const harness={routes:[{kind:'prefix',handler:(req,res)=>route.handler(req,res,peer)}]}
+    const headers={host:'127.0.0.1:8080','x-sansheng-panel':'1',...patch}
+    return (await callApi(harness,'POST',url,{action:'invalid'},{headers,socket:{remoteAddress,localPort:8080}})).status
+  }
+  assert.equal(await run(owner),400)
+  for(const p of [undefined,{}, {...owner,signal:{aborted:true}},{...owner,principal:{kind:'guest'}}])assert.equal(await run(p),403)
+  for(const patch of [{origin:'null'},{origin:'https://other.invalid'},{referer:'https://other.invalid/'},{'sec-fetch-site':'cross-site'},{host:'localhost:9999'},{'x-sansheng-panel':''}])
+    assert.equal(await run(owner,patch),403)
+  assert.equal(await run(owner,{},'192.0.2.1'),403)
+  assert.equal(await run(owner,{},'127.0.0.1','/sansheng-api/libu/access'),403)
 })

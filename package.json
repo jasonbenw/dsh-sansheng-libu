@@ -1,9 +1,9 @@
 {
   "name": "@local/sansheng-liubu",
-  "version": "1.2.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "三省六部多智能体项目治理与 PMP 看板（含语音输入、附件上传、对话历史与 PMI 知识库）",
+  "description": "三省六部多智能体工作台，支持君臣密奏、任务分派、六部协办、Word 批注核阅、签收定稿与交付打包。",
   "icon": "./icon.svg",
   "engines": {
     "node": ">=22",
@@ -27,7 +27,8 @@
     "NOTICE.md",
     "skills",
     "docs",
-    "knowledge"
+    "knowledge",
+    "screenshots.json"
   ],
   "scripts": {
     "test": "node --test tests/sansheng-liubu/*.test.mjs",

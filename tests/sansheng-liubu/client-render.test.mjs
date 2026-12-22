@@ -153,13 +153,13 @@ console.log('')
 
 const mainTab=name=>[...container.querySelectorAll('.sh-tabs button')].find(b=>b.textContent===name)
 check(!!mainTab('御案')&&!mainTab('工作包管理'), '工作看板归入御案')
-check(text.includes('临朝议事'), '主页面含「临朝议事」按钮')
+check(text.includes('君臣密奏'), '主页面含「君臣密奏」按钮')
 check(!text.includes('PMI 知识库'), '知识库收进史馆')
 check(text.includes('测试项目'), '项目数据已渲染')
 check(text.includes('测试工作包'), '工作包卡片已渲染')
 
-const chatButton = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('临朝议事'))
-check(chatButton !== undefined, '找到「临朝议事」按钮')
+const chatButton = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('君臣密奏'))
+check(chatButton !== undefined, '找到「君臣密奏」按钮')
 if (chatButton !== undefined) {
   await act(async () => { chatButton.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)) })
@@ -178,7 +178,7 @@ if (chatButton !== undefined) {
   }
 }
 
-await act(async()=>container.querySelector('[aria-label="关闭议事"]').click())
+await act(async()=>container.querySelector('[aria-label="关闭密奏"]').click())
 await act(async()=>mainTab('御案').click())
 check(container.querySelector('.court-banner .sh-sections [aria-current]')?.textContent==='流转看板','御案页头标明当前看板')
 check(!container.querySelector('.sh-rail-land'),'移除旧侧栏')
