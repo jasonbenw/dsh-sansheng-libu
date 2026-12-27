@@ -509,7 +509,7 @@ async function verifyBundleResponse(edictId,index,file){
   assert.equal((await api('bundle',{...pack,index:index+1})).ok,false)
   const res={writeHead(status,headers){this.status=status;this.headers=headers},end(data){this.data=data}}
   await h.routes.find(r=>r.kind==='prefix').handler({...panel,method:'POST',url:'/sansheng-api/libu/bundle',
-    async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify(pack))}},res)
+    async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify(pack))}},res,{principal:{kind:'owner'},signal:new AbortController().signal})
   assert.equal(res.headers['content-type'],'application/zip',String(res.data).slice(0,80))
   assert.equal(res.headers['x-sansheng-bundle'],'external')
   assert.equal(res.headers['x-sansheng-word'],'review-v4')

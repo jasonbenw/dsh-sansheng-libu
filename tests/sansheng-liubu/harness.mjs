@@ -64,6 +64,6 @@ export async function callApi(harness, method, pathname, body, requestOptions={}
       if (body !== undefined) yield Buffer.from(JSON.stringify(body))
     },
   }
-  await route.handler(req, res)
+  await route.handler(req, res, {principal:{kind:'owner'},signal:new AbortController().signal})
   return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : null }
 }

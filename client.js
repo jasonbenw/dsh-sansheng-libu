@@ -8706,7 +8706,7 @@ const SSLComponents = {
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'3.0.0','data-page':tab },
+      return h('div', { ref:desk,'data-sansheng': '', className:'sh-jade','data-ui-build':'3.0.1','data-page':tab },
         h('style', null, CSS),
         h(InkScroll),
         h('header', { className: 'sh-head' },

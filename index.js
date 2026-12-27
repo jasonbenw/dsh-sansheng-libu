@@ -1661,26 +1661,20 @@ export function apply(ctx) {
     const handle=dedicated=>async(req,res,peer)=>{
       try {
         const url=new URL(req.url??'/', 'http://sansheng.local')
-        const owner=dedicated&&peer?.principal?.kind==='owner'&&peer.signal?.aborted===false
-        if(dedicated&&(!documentPaths.includes(url.pathname)||(peer!==undefined&&!owner))){
-          sendJson(res,403,{ok:false,error:'请在本机所有者面板核阅'})
+        // DSH 验证登录并传入当前连接。仅活动的所有者会话可读写本机数据。
+        if(peer?.principal?.kind!=='owner'||peer.signal?.aborted!==false||
+          (dedicated&&!documentPaths.includes(url.pathname))){
+          sendJson(res,403,{ok:false,error:'请在 DSH 所有者会话中打开三省六部'})
           return
         }
-        if(!owner){
-          const connection=ctx.get?.('connection')
-          const rejection=connection?.requestRejection?.(req)
-          if(rejection!==undefined){
-            sendJson(res,rejection,{ok:false,error:'forbidden'})
-            return
-          }
-        }
-        await route((req.method??'GET').toUpperCase(),req,res,url,owner)
+        // 仅文档专用路由允许使用桌面代理的来源判定。
+        await route((req.method??'GET').toUpperCase(),req,res,url,dedicated)
       }catch(error){
         if(!res.headersSent)sendJson(res,400,{ok:false,error:error instanceof Error?error.message:String(error)})
         else res.end()
       }
     }
-    const disposers=[server.register({kind:'prefix',path:API_PREFIX,auth:'anonymous',handler:handle(false)})]
+    const disposers=[server.register({kind:'prefix',path:API_PREFIX,auth:'required',handler:handle(false)})]
     for(const path of documentPaths)disposers.push(server.register({kind:'exact',path,auth:'required',handler:handle(true)}))
     return ()=>{for(const dispose of disposers.reverse())dispose()}
   })

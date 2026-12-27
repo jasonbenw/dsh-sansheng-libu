@@ -97,3 +97,18 @@ test('损坏记录单独提示，已采纳正文可从历史恢复，不重复�
   assert.equal(result.history.find(r=>r.id===id).brief,args.brief)
   assert.equal(result.requests.filter(r=>r.id===id).length,0)
 })
+
+test('所有者会话生效时才可访问面板，拒绝缺失、访客和已断开的身份',async()=>{
+  const route=h.routes.find(r=>r.kind==='prefix')
+  assert.equal(route.auth,'required')
+  const controller=new AbortController()
+  const owner={principal:{kind:'owner'},signal:controller.signal}
+  const read=peer=>callApi({routes:[{kind:'prefix',handler:(req,res)=>route.handler(req,res,peer)}]},'GET','/sansheng-api/state')
+  assert.equal((await read(owner)).status,200)
+  controller.abort()
+  for(const peer of [undefined,{},owner,{principal:{kind:'owner'}},{principal:{kind:'guest'},signal:new AbortController().signal}]){
+    const r=await read(peer)
+    assert.equal(r.status,403)
+    assert.deepEqual(Object.keys(r.body).sort(),['error','ok'])
+  }
+})

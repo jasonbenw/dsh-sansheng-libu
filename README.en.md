@@ -1,6 +1,6 @@
 # Three Departments and Six Ministries 3.0
 
-[Illustrated walkthrough](docs/DETAIL.md) · [Release](https://github.com/jasonbenw/dsh-sansheng-libu/releases/tag/v3.0.0)
+[Illustrated walkthrough](docs/DETAIL.md) · [Release](https://github.com/jasonbenw/dsh-sansheng-libu/releases/tag/v3.0.1)
 
 Follow a task from the initial brief to a signed delivery. Compare revisions, review Word comments one at a time, and keep internal records separate from the external package. The top-right conversation panel is now called 君臣密奏. Screenshots use fictional examples.
 
@@ -123,7 +123,7 @@ Attachment files live in `~/.dsh/sansheng-liubu-attachments/<kind>/<refId>/`, se
 
 `engines.dsh` is declared as `>=0.2.2-rc.5`. DSH evaluates it with `semver.satisfies(version, range, { includePrerelease: true })`, so the range covers `0.2.2-rc.5` and every later release while **not** accidentally matching the earlier `0.2.2-alpha.2`.
 
-> Document review, revision and bundling use dedicated authenticated routes. Keep the host local and enable connection admission.
+> All panel routes require an active DSH owner session. Keep the host local and enable connection admission.
 
 ## Development and verification
 
