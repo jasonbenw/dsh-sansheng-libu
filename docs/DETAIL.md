@@ -2,7 +2,11 @@
 
 把一件事从提出要求办到交付定稿。你可以先问丞相，再让多个部门分头办理，最后在一处核对原稿、修订稿和批注。适用于 DeepSeek Harness（DSH），其他智能体可通过 MCP 接入获准的功能。
 
-[下载 3.0.0 安装包](https://github.com/jasonbenw/dsh-sansheng-libu/releases/download/v3.0.0/dsh-sansheng-libu-3.0.0.tgz) · [首次使用](START.md) · [智能体接入](AGENT_INTEGRATION.md) · [版本记录](RELEASES.md)
+[下载 3.0.1 安装包](https://github.com/jasonbenw/dsh-sansheng-libu/releases/download/v3.0.1/dsh-sansheng-libu-3.0.1.tgz) · [首次使用](START.md) · [智能体接入](AGENT_INTEGRATION.md) · [版本记录](RELEASES.md)
+
+**在 DSH 安装**　打开「插件 → 发现」，选中已收录的索引源，搜索「三省六部」。核对包名 `dsh-sansheng-libu` 和仓库 `jasonbenw/dsh-sansheng-libu`。搜不到时，在「索引源」中添加下方地址并切换到「三省六部 · 官方发布」。
+
+`https://raw.githubusercontent.com/jasonbenw/dsh-sansheng-libu/main/market/index.json`
 
 **第一次试用**　打开「值房 → 初入朝堂」预演流程。实际办差前请核对模型、外发范围和费用。以下为虚构书展项目的隔离演示，未使用真实业务材料。
 
@@ -60,6 +64,11 @@
 
 ![单独核阅 · 保留 Word 原格式](../screenshots/v3-editor.jpg)
 
+
+## 3.0.1 · 2026-12-27
+
+- 增加 DSH 原生「发现」索引和安装、更新说明。
+- 面板统一使用 DSH 宿主认证。缺少所有者身份、访客访问或会话已断开时停止处理。原任务、附件和修订记录保留。
 
 ## 3.0.0 · 2026-12-22
 

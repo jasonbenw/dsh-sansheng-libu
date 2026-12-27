@@ -1,6 +1,6 @@
 {
   "name": "@local/sansheng-liubu",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "private": true,
   "type": "module",
   "description": "三省六部多智能体工作台，支持君臣密奏、任务分派、六部协办、Word 批注核阅、签收定稿与交付打包。",

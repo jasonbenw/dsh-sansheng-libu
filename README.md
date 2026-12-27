@@ -2,7 +2,11 @@
 
 把一件事从提出要求办到交付定稿。你可以先问丞相，再让多个部门分头办理，最后在一处核对原稿、修订稿和批注。适用于 DeepSeek Harness（DSH），其他智能体可通过 MCP 接入获准的功能。
 
-[下载 3.0.0 安装包](https://github.com/jasonbenw/dsh-sansheng-libu/releases/download/v3.0.0/dsh-sansheng-libu-3.0.0.tgz) · [首次使用](docs/START.md) · [智能体接入](docs/AGENT_INTEGRATION.md) · [版本记录](docs/RELEASES.md)
+[下载 3.0.1 安装包](https://github.com/jasonbenw/dsh-sansheng-libu/releases/download/v3.0.1/dsh-sansheng-libu-3.0.1.tgz) · [首次使用](docs/START.md) · [智能体接入](docs/AGENT_INTEGRATION.md) · [版本记录](docs/RELEASES.md)
+
+**在 DSH 安装**　打开「插件 → 发现」，选中已收录的索引源，搜索「三省六部」。核对包名 `dsh-sansheng-libu` 和仓库 `jasonbenw/dsh-sansheng-libu`。搜不到时，在「索引源」中添加下方地址并切换到「三省六部 · 官方发布」。
+
+`https://raw.githubusercontent.com/jasonbenw/dsh-sansheng-libu/main/market/index.json`
 
 **第一次试用**　打开「值房 → 初入朝堂」预演流程。实际办差前请核对模型、外发范围和费用。以下为虚构书展项目的隔离演示，未使用真实业务材料。
 
@@ -336,7 +340,7 @@ Bionic 默认按 `autoFitMinContextLength`（本机实测 120K）给模型分配
 
 `engines.dsh` 声明为 `>=0.2.2-rc.5`。DSH 用 `semver.satisfies(version, range, { includePrerelease: true })` 判定，因此该范围覆盖 `0.2.2-rc.5` 及其后的全部版本，同时**不会**意外匹配更早的 `0.2.2-alpha.2`。
 
-> 3.0 的文档、修订与打包接口单独要求宿主认证。通用接口仍使用原有前缀和连接准入机制。仅在可信本机使用，不要公开映射接口。
+> 3.0.1 起，面板接口要求有效的 DSH 所有者会话。文档、修订与打包保留独立的来源检查。仅在可信本机使用，不要公开映射接口。
 
 ## 本机实测记录（2026-11-21）
 

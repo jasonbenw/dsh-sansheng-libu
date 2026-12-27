@@ -79,7 +79,7 @@ async function callApi(harness, method, pathname, body) {
       if (body !== undefined) yield Buffer.from(JSON.stringify(body))
     },
   }
-  await route.handler(req, res)
+  await route.handler(req, res, {principal:{kind:'owner'},signal:new AbortController().signal})
   const parsed = res.body ? JSON.parse(res.body) : null
   return { status: res.statusCode, body: parsed }
 }
@@ -87,10 +87,10 @@ async function callApi(harness, method, pathname, body) {
 test('v2.0 双引擎：宿主契约与端点注册', async (t) => {
   const harness = createHarness()
   const dispose = apply(harness.ctx)
-  await t.test('webServer 路由带 auth anonymous（DSH 0.2.3 必需）', () => {
+  await t.test('全部面板路由都要求宿主认证', () => {
     const route = harness.routes.find(item => item.kind === 'prefix')
     assert.ok(route, '存在前缀路由')
-    assert.equal(route.auth, 'anonymous', '路由显式声明匿名放行')
+    assert.ok(harness.routes.every(item => item.auth === 'required'))
     assert.equal(route.path, '/sansheng-api')
   })
   await t.test('注册 7 个 PMP 技能', () => {

@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "title": {
+    "zh": "三省六部 · 官方发布",
+    "en": "Three Departments and Six Ministries"
+  },
+  "description": "由 jasonbenw 维护的三省六部稳定版，支持 DSH 原生安装与更新。",
+  "plugins": [
+    {
+      "name": "dsh-sansheng-libu",
+      "title": {
+        "zh": "三省六部框架",
+        "en": "Three Departments and Six Ministries"
+      },
+      "description": "从下旨到签收的多智能体工作台。君臣密奏随时追问，御案跟进六部协作，奏折阁核对 Word 批注、修订和定稿，史馆追溯办理记录，值房配置模型与技能。",
+      "author": "城知科技-AI工作坊 · jasonbenw",
+      "repository": {
+        "url": "https://github.com/jasonbenw/dsh-sansheng-libu"
+      },
+      "homepage": "https://github.com/jasonbenw/dsh-sansheng-libu",
+      "icon": "../assets/icon-180.png",
+      "metadata": {
+        "keywords": [
+          "三省六部",
+          "君臣密奏",
+          "多智能体",
+          "任务看板",
+          "协作",
+          "文档核阅",
+          "Word",
+          "PDF",
+          "DSH",
+          "sansheng",
+          "liubu",
+          "jasonbenw"
+        ]
+      },
+      "versions": [
+        {
+          "version": "3.0.1",
+          "publishTimestamp": 1798373636,
+          "source": {
+            "type": "npm",
+            "registry": "https://registry.npmjs.org/"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5"
+          }
+        }
+      ]
+    }
+  ]
+}
