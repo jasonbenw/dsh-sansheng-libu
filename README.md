@@ -4,9 +4,15 @@
 
 [下载 3.1.0 安装包](https://github.com/jasonbenw/dsh-sansheng-libu/releases/download/v3.1.0/dsh-sansheng-libu-3.1.0.tgz) · [首次使用](docs/START.md) · [智能体接入](docs/AGENT_INTEGRATION.md) · [版本记录](docs/RELEASES.md)
 
-**在 DSH 安装**　打开「插件 → 发现」，选中已收录的索引源，搜索「三省六部」。核对包名 `dsh-sansheng-libu` 和仓库 `jasonbenw/dsh-sansheng-libu`。搜不到时，在「索引源」中添加下方地址并切换到「三省六部 · 官方发布」。
+**直接安装，无需添加索引源**　打开 DSH「插件 → 添加插件」，粘贴下面的包名，核对来源后点「安装 → 立即启用」。
 
-`https://raw.githubusercontent.com/jasonbenw/dsh-sansheng-libu/main/market/index.json`
+```text
+dsh-sansheng-libu
+```
+
+已有旧版？打开「插件 → 我的 → 三省六部框架」，点「重新检查」，确认版本后升级。使用压缩包或本地链接安装的用户请先看[安装图解与升级说明](docs/START.md)。
+
+「发现」只搜索已选索引。若搜不到或仍显示旧版，可直接使用上面的包名安装，已安装的用户无需重复安装。
 
 **第一次试用**　打开「值房 → 初入朝堂」预演流程。实际办差前请核对模型、外发范围和费用。以下为虚构书展项目的隔离演示，未使用真实业务材料。
 

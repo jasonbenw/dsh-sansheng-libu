@@ -2,17 +2,29 @@
 
 ## 3.1 快速体验
 
-打开「插件 → 发现」，在当前索引搜索「三省六部」。核对包名 `dsh-sansheng-libu`，来源仓库为 [jasonbenw/dsh-sansheng-libu](https://github.com/jasonbenw/dsh-sansheng-libu)。请留意包名最后是 `libu`。
+**直接安装**　无需启用「自定义插件索引」。进入「插件 → 添加插件」，复制下方完整包名，使用默认安装源即可。末尾为 `libu`。
 
-**搜不到时**　「发现」只搜索当前选中的索引。在「索引源 → 添加索引源」中粘贴下方地址，选择「三省六部 · 官方发布」并刷新。若没有「发现」，先在宿主中启用自定义插件市场，或在「已安装」页使用安装入口填写包名。
+```text
+dsh-sansheng-libu
+```
+
+![添加插件时填写包名](../screenshots/v31-add-package.png)
+
+核对 [npm 软件包](https://www.npmjs.com/package/dsh-sansheng-libu) 与来源仓库 [jasonbenw/dsh-sansheng-libu](https://github.com/jasonbenw/dsh-sansheng-libu)，确认后点「安装」，完成后点「立即启用」。
+
+![安装完成后立即启用](../screenshots/v31-enable-package.png)
+
+**通过「发现」浏览**　已有社区索引时，可搜索「三省六部」或完整包名。相似名称可能对应其他插件。按 [DSH 官方指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.zh.md)，全新配置未预置索引。搜索无结果时可直接按包名安装。已有旧版请从「我的」检查更新，社区展示的版本可能滞后。
+
+如需单独订阅本项目，可在「发现 → 添加索引源」填写下方地址，选中「三省六部 · 官方发布」。此步骤可选。
 
 `https://raw.githubusercontent.com/jasonbenw/dsh-sansheng-libu/main/market/index.json`
 
-**首次安装**　选稳定版并确认安装，按宿主提示重新加载。从侧栏打开「三省六部框架」，确认右上角显示「君臣密奏」。若安装后未显示，请确认插件已启用，且使用当前 DSH 所有者会话。
+**打开插件**　从侧栏打开「三省六部框架」，确认右上角显示「君臣密奏」。若安装后未显示，请确认插件已启用，且使用当前 DSH 所有者会话。
 
 **新版入口**　御案默认显示列表，点「横向看板」切换。奏折阁点待批阅进入核阅。收起表单后可以续写本页草稿，刷新或重启前请先保存。
 
-**更新**　等在办任务结束，先备份业务数据。通过 npm 安装的用户在「插件 → 已安装」检查更新。旧压缩包或本地链接没有 npm 自动更新能力，请先确认安装来源，保留原配置，在同一配置中改装同名正式包。不要同时启用两份，也不要删除业务目录。更新后核对原有任务和附件。也可保留 [GitHub 正式版](https://github.com/jasonbenw/dsh-sansheng-libu/releases/tag/v3.1.0) 作为离线安装包。
+**更新**　等在办任务结束，先备份业务数据。通过 npm 安装的用户在「插件 → 我的 → 三省六部框架」点「重新检查」，确认升级前后的版本和安装源，点「更新」。部分宿主版本称为「已安装」。旧压缩包或本地链接没有 npm 自动更新能力，请先确认安装来源，保留原配置，在同一配置中改装同名正式包。不要同时启用两份，也不要删除业务目录。更新后核对原有任务和附件。也可保留 [GitHub 正式版](https://github.com/jasonbenw/dsh-sansheng-libu/releases/tag/v3.1.0) 作为离线安装包。
 
 第一次可从「值房 → 初入朝堂」预演。直接提问可用右上角「君臣密奏」，需要正式跟进的工作从朝堂下旨。要核阅现有文档，直接进入「奏折阁 → 打开 Word、PDF 或扫描件」。桌面核阅需要宿主提供有效的所有者身份。若提示无权访问，请检查宿主版本和当前会话，勿关闭准入保护。
 
