@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { JSDOM } from '../vendor/node_modules/jsdom/lib/api.js'
 import React from '../vendor/node_modules/react/index.js'
-import * as ReactDOMClient from '../vendor/node_modules/react-dom/client.js'
 
 const PLUGIN = fileURLToPath(new URL('../../client.js', import.meta.url))
 const source = readFileSync(PLUGIN, 'utf8')
@@ -28,6 +27,10 @@ global.getComputedStyle = window.getComputedStyle.bind(window)
 global.requestAnimationFrame = window.requestAnimationFrame?.bind(window) ?? (fn => setTimeout(fn, 16))
 global.cancelAnimationFrame = window.clearTimeout?.bind(window)
 global.IS_REACT_ACT_ENVIRONMENT = true
+// 先建立浏览器环境，避免 React 在没有 document 时误选旧版输入事件路径。
+const runtimeErrors = []
+window.addEventListener('error',event=>runtimeErrors.push(event.error||event.message))
+const ReactDOMClient = await import('../vendor/node_modules/react-dom/client.js')
 
 const MOCK_STATE = {
   schema: 3,
@@ -245,6 +248,7 @@ if (rolesTab !== undefined) {
 }
 
 console.log('')
+check(runtimeErrors.length===0,'输入聚焦、切换与返回无未捕获异常')
 let failed = 0
 for (const [ok, label] of results) {
   console.log((ok ? '✅ ' : '❌ ') + label)
