@@ -133,6 +133,17 @@ testRoot = root
 const act = React.act ?? ReactDOMClient.act
 
 window.ResizeObserver=class { observe(){} disconnect(){} unobserve(){} }
+// 交互用例在 act 内主动触发轮询，避免定时刷新与慢速文件读写竞争。
+const originalInterval=window.setInterval
+const originalClear=window.clearInterval
+const ticks=new Map()
+window.setInterval=(fn,ms,...args)=>{
+  if(ms!==5000&&ms!==12000)return originalInterval.call(window,fn,ms,...args)
+  const key=Symbol('模拟时钟')
+  ticks.set(key,()=>fn(...args))
+  return key
+}
+window.clearInterval=key=>{if(!ticks.delete(key))originalClear.call(window,key)}
 await act(async () => { root.render(React.createElement(appPage, {})) })
 await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
 
@@ -192,9 +203,21 @@ test('签收、退回与入阁按裁决状态区分，重阅不重复落印',asy
 })
 
 test('统一朝堂、下旨、路线与官职配置',async t=>{
-  t.after(async()=>{await act(async()=>testRoot.unmount())})
+  t.after(async()=>{
+    await act(async()=>testRoot.unmount())
+    window.setInterval=originalInterval
+    window.clearInterval=originalClear
+  })
   const button=text=>[...container.querySelectorAll('button')].find(b=>b.textContent.includes(text))
   const click=async b=>act(async()=>{b.click();await new Promise(r=>setTimeout(r,80))})
+  // 样例落盘和看板刷新是异步的。等待目标视图，避免把固定延迟当作完成信号。
+  const waitForView=async selector=>{
+    const until=Date.now()+5000
+    while(!container.querySelector(selector)&&Date.now()<until){
+      await act(async()=>new Promise(resolve=>setTimeout(resolve,40)))
+    }
+    assert.ok(container.querySelector(selector),'未进入预期视图 '+selector)
+  }
   assert.equal(container.querySelector('.sh-engine-switch'),null)
   assert.equal(container.querySelector('.sh-flow,.sh-context,.sh-draft-note'),null)
   assert.equal(button('君臣密奏').closest('details'),null)
@@ -253,7 +276,9 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   assert.equal(container.querySelectorAll('.sh-sample-card').length,6)
   await click(container.querySelector('.sh-examples .sh-launcher'))
   await click(container.querySelector('.sh-sample-card button'))
-  assert.match(container.textContent,/待执行/)
+  await waitForView('.sh-record .sh-progress-head')
+  await act(async()=>{for(const tick of ticks.values())await tick()})
+  assert.match(container.querySelector('.sh-record .sh-progress-head').textContent,/待执行/)
   await click(button('史馆'))
   assert.match(container.textContent,/史馆 · 卷宗与复盘/)
   await click(button('风险与变更'))
@@ -309,7 +334,7 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
     assert.equal(widget.getAttribute('style'),null)
     widget.firstChild.getBoundingClientRect=()=>bounds(0,0,200,200)
     widget.dispatchEvent(new window.Event('transitionend'))
-    await new Promise(resolve=>window.requestAnimationFrame(resolve))
+    await act(async()=>new Promise(resolve=>window.requestAnimationFrame(resolve)))
     assert.equal(panel.dataset.corner,undefined)
     assert.equal(viewport.style.getPropertyValue('--overlay-clearance'),'')
   }finally{
@@ -333,9 +358,11 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   await click(button('值房'))
   await click(container.querySelector('.sh-examples .sh-launcher'))
   await click(container.querySelector('.sh-sample-card button'))
+  await waitForView('[role="alert"]')
   assert.match(container.querySelector('[role="alert"]').textContent,/无权访问/)
   deny=false
   await click(container.querySelector('[role="alert"] button'))
+  await waitForView('.sh-bench')
   assert.ok(container.querySelector('.sh-bench'))
   await click(button('御案'))
   assert.deepEqual([...container.querySelectorAll('.sh-sections button')].map(b=>b.textContent),['流转看板','工作包管理','项目章程'])
@@ -840,9 +867,10 @@ test('奏折阁按项目归并，签收在前，预览按真实轮次请求并�
     await click(el.querySelector('[aria-label="史馆"]'))
     await click(el.querySelector('[aria-label="奏折阁"]'))
     assert.equal(el.querySelector('.sh-result-body'),null)
-    await click([...el.querySelectorAll('.sh-results .sh-slip')].find(b=>b.textContent.includes('待签稿')))
     unavailable=true
-    await click(el.querySelector('.sh-result-body>div>button'))
+    await click([...el.querySelectorAll('.sh-results .sh-slip')].find(b=>b.textContent.includes('待签稿')))
+    assert.ok(el.querySelector('.case-back'),'待签稿单击直达核阅')
+    assert.equal(el.querySelector('.sh-results .sh-result-body'),null)
     assert.equal(el.querySelector('.sh-finished a[download]'),null)
     assert.equal(el.querySelector('.sh-finished .sh-launcher').textContent,'各步回奏')
     assert.equal(el.querySelector('.sh-finished dialog').open,false)
@@ -1901,4 +1929,83 @@ test('桌面核阅仅限宿主已核验的本机所有者，拒绝跨站、失�
     assert.equal(await run(owner,patch),403)
   assert.equal(await run(owner,{},'192.0.2.1'),403)
   assert.equal(await run(owner,{},'127.0.0.1','/sansheng-api/libu/access'),403)
+})
+
+test('纸本御案区分独立办差与项目，列表与看板共用筛选，收起表单保留草稿',async()=>{
+  const el=document.createElement('div')
+  document.body.append(el)
+  const root=ReactDOMClient.createRoot(el)
+  const original=global.fetch
+  const click=async b=>{assert.ok(b);await act(async()=>b.click())}
+  const button=t=>[...el.querySelectorAll('button')].find(b=>b.textContent===t)
+  global.fetch=async(url,init)=>{
+    if(url.includes('/libu/edicts?'))return {ok:true,json:async()=>({ok:true,edicts:[{id:'paper-solo',brief:'独立办差样稿',status:'done',steps:[],decision:{decision:'accept'}}]})}
+    return original(url,init)
+  }
+  try{
+    await act(async()=>root.render(React.createElement(appPage,{})))
+    await act(async()=>new Promise(resolve=>setTimeout(resolve,120)))
+    await click(el.querySelector('[aria-label="御案"]'))
+    const list=()=>el.querySelector('.paper-list')
+    assert.match(list().textContent,/独立办差样稿/)
+    await click(button('仅当前项目'))
+    assert.doesNotMatch(list().textContent,/独立办差样稿/)
+    await click(button('仅独立办差'))
+    assert.equal(list().querySelectorAll('article').length,1)
+    await enterText(el.querySelector('[aria-label="搜索待办"]'),'样稿')
+    await click(button('横向看板'))
+    assert.equal(el.querySelector('[aria-label="搜索待办"]').value,'样稿')
+    await click(button('切换列表'))
+    assert.match(list().textContent,/独立办差样稿/)
+    await click(button('项目章程'))
+    await click(el.querySelector('.sh-create'))
+    const title=()=>el.querySelector('.paper-form input')
+    await enterText(title(),'临时章程')
+    await act(async()=>document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape'})))
+    assert.ok(!title())
+    await click(el.querySelector('.sh-create'))
+    assert.equal(title().value,'临时章程')
+    await click(button('舍弃草稿'))
+    await click(button('确认舍弃'))
+    await click(el.querySelector('.sh-create'))
+    assert.equal(title().value,'')
+  }finally{global.fetch=original;await act(async()=>root.unmount());el.remove()}
+})
+
+test('密奏关闭保留草稿，发送中防重复，失败恢复，成功清空',async()=>{
+  const el=document.createElement('div')
+  document.body.append(el)
+  const root=ReactDOMClient.createRoot(el)
+  const original=global.fetch
+  let count=0,finish
+  global.fetch=async(url,init)=>{
+    if(!url.endsWith('/chat/send'))return original(url,init)
+    count++
+    return new Promise(resolve=>{finish=ok=>resolve({ok,status:ok?200:503,json:async()=>({ok,result:{reply:'模拟答复',chatId:'demo'},error:'暂时不可用'})})})
+  }
+  const click=async b=>{assert.ok(b);await act(async()=>b.click())}
+  const open=()=>click([...el.querySelectorAll('button')].find(b=>b.textContent==='君臣密奏'))
+  const close=()=>click(el.querySelector('[aria-label="关闭密奏"]'))
+  const text=()=>el.querySelector('.sh-chat textarea')
+  const send=()=>click(el.querySelector('.sh-chat-foot button.primary'))
+  try{
+    await act(async()=>root.render(React.createElement(appPage,{})))
+    await act(async()=>new Promise(resolve=>setTimeout(resolve,120)))
+    await open()
+    await enterText(text(),'模拟草稿')
+    await close()
+    await open()
+    assert.equal(text().value,'模拟草稿')
+    await send()
+    await send()
+    assert.equal(count,1)
+    await act(async()=>finish(false))
+    assert.equal(text().value,'模拟草稿')
+    await send()
+    await act(async()=>finish(true))
+    assert.equal(count,2)
+    await close()
+    await open()
+    assert.equal(text().value,'')
+  }finally{global.fetch=original;await act(async()=>root.unmount());el.remove()}
 })
