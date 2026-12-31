@@ -1,3 +1,4 @@
+import { lockLedger } from './ledger-lock.mjs'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -52,7 +53,8 @@ export class ProjectStore {
     const run = this.chain.then(async () => {
       await this.ready
       const raw = await this.readDisk()
-      if (raw !== undefined && raw !== this.disk) await this.load()
+      if (raw === undefined && this.disk !== undefined) throw Error('台账已移走，请恢复原文件后刷新')
+      if (raw !== this.disk) await this.load()
     })
     this.chain = run.catch(() => {})
     return run
@@ -66,11 +68,7 @@ export class ProjectStore {
     const run = this.chain.then(async () => {
       await this.ready
       await mkdir(dirname(this.file), { recursive: true })
-      const lock = this.file + '.writing'
-      try { await mkdir(lock) } catch (error) {
-        if (error.code !== 'EEXIST') throw error
-        throw Error('台账正在写入，稍后刷新再试。若持续出现，请检查其他实例和写入锁。')
-      }
+      const unlock = await lockLedger(this.file)
       try {
         const raw = await this.readDisk()
         if (raw !== this.disk) {
@@ -108,7 +106,7 @@ export class ProjectStore {
         }
         return value
       } finally {
-        await rm(lock, {recursive:true,force:true})
+        await unlock()
       }
     })
     this.chain = run.then(() => undefined, () => undefined)

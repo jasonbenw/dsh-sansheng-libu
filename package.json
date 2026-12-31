@@ -21,6 +21,8 @@
     "client.js",
     "src",
     "scripts/check-syntax.mjs",
+    "scripts/sync-client.mjs",
+    "frontend",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
@@ -33,6 +35,7 @@
   ],
   "scripts": {
     "test": "node --test tests/sansheng-liubu/*.test.mjs",
+    "build:client": "node scripts/sync-client.mjs --write",
     "check": "node scripts/check-syntax.mjs"
   },
   "dsh": {

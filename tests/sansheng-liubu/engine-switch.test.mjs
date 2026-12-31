@@ -525,7 +525,8 @@ test('宿主优先，测试前确认，取消不调用，切换同名渠道清�
     await submit()
     await click(button('核对工作包'))
     assert.match(el.textContent,/新建工作包/)
-    await click(button('取消'))
+    await click(button('稍后继续'))
+    assert.equal(el.querySelector('.paper-form'),null)
     for(const invalid of [{template:999},{template:0,mode:'express',ministries:['rites','war']},{template:0,mode:'standard',ministries:['unknown']}]){
       reply=JSON.stringify({route:'独立办差',reason:'异常',...invalid})
       await submit()
