@@ -1,0 +1,34 @@
+.sh-jade[data-page][data-layout=paper] .paper-form .paper-fields>fieldset{overflow:visible}
+.sh-jade[data-page][data-layout=paper] .paper-form .paper-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px 12px;flex-wrap:wrap}
+.sh-jade .paper-actions small:not(:empty){margin-right:auto;font-size:12px;color:#506256}
+.sh-jade .paper-actions small:empty{display:none}
+.sh-jade[data-page] .task-case .sh-record{scroll-padding-block:78px 70px;overflow-anchor:none}
+@container imperial (max-width:560px){
+ .sh-jade[data-page][data-layout=paper] .task-case .sh-drawer-panel.sh-record{width:100%;max-width:100%;padding:12px 12px max(22px,var(--corner-clearance,0px))}
+ .sh-jade[data-page] .task-case .sh-progress-head small{font-size:12px}
+ .sh-jade[data-page] .task-case .jg-proceedings>.sh-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+ .sh-jade[data-page] .task-case .sh-record .jg-proceedings>.sh-tools button[data-view]{white-space:normal;min-width:0;padding-inline:1px;font-size:13px}
+ .sh-jade[data-page] .task-case .sh-record .case-heading{padding:5px 0;gap:3px}
+ .sh-jade[data-page] .task-case .sh-record .case-heading h2{margin:0;font-size:18px}
+}
+.sh-jade[data-page][data-layout=paper] .task-case .sh-record{
+ display:flex;flex-direction:column;overflow:hidden;min-height:0
+}
+.sh-jade[data-page][data-layout=paper] .task-case .sh-record>.sh-progress-head{position:static;flex:none;margin:0;padding:4px 0 8px}
+.sh-jade[data-page] .task-case .case-heading{max-height:14dvh;overflow:auto;flex:none}
+.sh-jade[data-page] .task-case .sh-record>.jg-proceedings{display:flex;flex-direction:column;min-height:0;flex:auto}
+.sh-jade[data-page] .task-case .sh-record>.jg-proceedings>.sh-tools{flex:none;margin:2px 0 6px}
+.sh-jade[data-page] .task-case .case-pages{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;flex:auto;padding:0 3px 4px;scroll-padding:12px}
+.sh-jade[data-page] .task-case .case-pages [data-task-view=add]>.sh-panel{margin-top:0!important}
+.sh-jade[data-page] .task-case .case-actions{flex:none;border-top:1px solid var(--rule);padding:8px var(--corner-inset,0px) 0 0;text-align:right}
+.sh-jade[data-page] .task-case .case-actions .sh-actions{justify-content:flex-end;flex-wrap:wrap;margin:0}
+@media(max-height:560px){
+ .sh-jade[data-page] .task-case .case-heading small{display:none}
+ .sh-jade[data-page] .task-case .sh-record .case-heading{margin:0;padding:4px 0}
+ .sh-jade[data-page] .task-case .sh-record .case-heading h2{margin:0;font-size:16px}
+ .sh-jade[data-page] .task-case .sh-record>.jg-proceedings>.sh-tools{padding:0}
+}
+@media(max-height:360px){
+ .sh-jade[data-page][data-layout=paper] .task-case .sh-record{display:block;overflow:auto}
+ .sh-jade[data-page] .task-case .case-pages{overflow:visible}
+}

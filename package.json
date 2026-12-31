@@ -46,11 +46,14 @@
     "skills",
     "src",
     "scripts/check-syntax.mjs",
+    "scripts/sync-client.mjs",
+    "frontend",
     "src/engine-b",
     "screenshots.json"
   ],
   "scripts": {
     "test": "node --test tests/sansheng-liubu/*.test.mjs",
+    "build:client": "node scripts/sync-client.mjs --write",
     "check": "node scripts/check-syntax.mjs"
   },
   "dsh": {

@@ -1,3 +1,4 @@
+import { createListDelta } from './src/list-delta.mjs'
 import { chatPlan } from './src/chat-plan.mjs'
 /**
  * 三省六部框架 — DSH 宿主层。
@@ -278,6 +279,7 @@ export function apply(ctx) {
     }, 'sansheng-liubu: reader')
     return
   }
+  const delta = createListDelta()
   const store = new ProjectStore(dshHome('sansheng-liubu.json'))
   // Engine B：编码编排引擎实例（统一存储 / git 隔离 / 朝制 / 国库 / 史馆 / Wiki）
   const engineDataRoot = dshHome('sansheng-data')
@@ -923,8 +925,8 @@ export function apply(ctx) {
             const status=linkedStatus(e,store.snapshot().tasks)
             return {...e,waiting:!!jobs.active.get(e.id)?.waiting,control:jobs.active.get(e.id)?.state,status:status==='running'&&!jobs.active.has(e.id)?'interrupted':status}
           })
-        sendJson(res, 200, { ok: true, edicts: list, performance:performance(list),
-          queue:EngineB.orderQueue(list.filter(e=>e.status==='queued').map(({id,priority,mode,createdAt})=>({id,priority,mode,at:createdAt}))).map(e=>e.id) })
+        sendJson(res, 200, { ok: true, ...delta('edicts:'+JSON.stringify(projectId),url.searchParams.get('cursor'),{edicts:list,performance:performance(list),
+          queue:EngineB.orderQueue(list.filter(e=>e.status==='queued').map(({id,priority,mode,createdAt})=>({id,priority,mode,at:createdAt}))).map(e=>e.id) },'edicts') })
         return
       }
       if (method === 'GET' && libuPath === 'catalog') {
@@ -1206,7 +1208,9 @@ export function apply(ctx) {
 
     if (method === 'GET' && (routePath === '/' || routePath === '/state')) {
       await store.refresh()
-      sendJson(res, 200, { ok: true, state: publicState(store.snapshot()), phases: PHASES, statuses: STATUSES, roles: DEFAULT_ROLES, pmi: PMI_KNOWLEDGE })
+      const snapshot = delta('tasks',url.searchParams.get('cursor')||'',publicState(store.snapshot()),'tasks')
+      const {cursor,...state}=snapshot
+      sendJson(res,200,{ok:true,cursor,state,...(state.tasks?{phases:PHASES,statuses:STATUSES,roles:DEFAULT_ROLES,pmi: PMI_KNOWLEDGE}:{})})
       return
     }
     if (method === 'GET' && routePath === '/models') { sendJson(res, 200, { ok: true, models: await listModels() }); return }

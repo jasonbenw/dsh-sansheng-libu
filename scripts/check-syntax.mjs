@@ -1,6 +1,7 @@
+import './sync-client.mjs'
 import { readdirSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-const files = ['index.js', 'client.js', 'scripts/check-syntax.mjs',
+const files = ['scripts/sync-client.mjs','index.js', 'client.js', 'scripts/check-syntax.mjs',
   ...readdirSync('src', { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile() && /\.m?js$/.test(entry.name))
     .map(entry => entry.parentPath + '/' + entry.name)]

@@ -3031,11 +3031,81 @@ const SSLComponents = {
  .sh-jade[data-page=值房] .court-duty-state{padding:1px 6px}
 }
 
+/* frontend/sheets.css */
+.sh-jade[data-page][data-layout=paper] .paper-form .paper-fields>fieldset{overflow:visible}
+.sh-jade[data-page][data-layout=paper] .paper-form .paper-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px 12px;flex-wrap:wrap}
+.sh-jade .paper-actions small:not(:empty){margin-right:auto;font-size:12px;color:#506256}
+.sh-jade .paper-actions small:empty{display:none}
+.sh-jade[data-page] .task-case .sh-record{scroll-padding-block:78px 70px;overflow-anchor:none}
+@container imperial (max-width:560px){
+ .sh-jade[data-page][data-layout=paper] .task-case .sh-drawer-panel.sh-record{width:100%;max-width:100%;padding:12px 12px max(22px,var(--corner-clearance,0px))}
+ .sh-jade[data-page] .task-case .sh-progress-head small{font-size:12px}
+ .sh-jade[data-page] .task-case .jg-proceedings>.sh-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+ .sh-jade[data-page] .task-case .sh-record .jg-proceedings>.sh-tools button[data-view]{white-space:normal;min-width:0;padding-inline:1px;font-size:13px}
+ .sh-jade[data-page] .task-case .sh-record .case-heading{padding:5px 0;gap:3px}
+ .sh-jade[data-page] .task-case .sh-record .case-heading h2{margin:0;font-size:18px}
+}
+.sh-jade[data-page][data-layout=paper] .task-case .sh-record{
+ display:flex;flex-direction:column;overflow:hidden;min-height:0
+}
+.sh-jade[data-page][data-layout=paper] .task-case .sh-record>.sh-progress-head{position:static;flex:none;margin:0;padding:4px 0 8px}
+.sh-jade[data-page] .task-case .case-heading{max-height:14dvh;overflow:auto;flex:none}
+.sh-jade[data-page] .task-case .sh-record>.jg-proceedings{display:flex;flex-direction:column;min-height:0;flex:auto}
+.sh-jade[data-page] .task-case .sh-record>.jg-proceedings>.sh-tools{flex:none;margin:2px 0 6px}
+.sh-jade[data-page] .task-case .case-pages{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;flex:auto;padding:0 3px 4px;scroll-padding:12px}
+.sh-jade[data-page] .task-case .case-pages [data-task-view=add]>.sh-panel{margin-top:0!important}
+.sh-jade[data-page] .task-case .case-actions{flex:none;border-top:1px solid var(--rule);padding:8px var(--corner-inset,0px) 0 0;text-align:right}
+.sh-jade[data-page] .task-case .case-actions .sh-actions{justify-content:flex-end;flex-wrap:wrap;margin:0}
+@media(max-height:560px){
+ .sh-jade[data-page] .task-case .case-heading small{display:none}
+ .sh-jade[data-page] .task-case .sh-record .case-heading{margin:0;padding:4px 0}
+ .sh-jade[data-page] .task-case .sh-record .case-heading h2{margin:0;font-size:16px}
+ .sh-jade[data-page] .task-case .sh-record>.jg-proceedings>.sh-tools{padding:0}
+}
+@media(max-height:360px){
+ .sh-jade[data-page][data-layout=paper] .task-case .sh-record{display:block;overflow:auto}
+ .sh-jade[data-page] .task-case .case-pages{overflow:visible}
+}
+/* end frontend/sheets.css */
+
 `
 
+/* frontend/refresh.js */
+    // 仅在请求仍属于当前视图时提交游标，防止慢响应覆盖新结果。
+    function createListReader(path,field,request){
+      let snapshot, serial=0
+      return async function read(incremental){
+        const ticket=++serial
+        const prior=incremental?snapshot:null
+        const cursor=prior?.cursor||''
+        const url=path+(path.includes('?')?'&':'?')+'cursor='
+        let data=await request(url+encodeURIComponent(cursor))
+        if(data.unchanged||data.base){
+          if(prior&&cursor&&data.unchanged&&data.cursor===cursor)return prior
+          let rows
+          if(prior&&cursor&&data.base===cursor&&Array.isArray(data.ids)&&Array.isArray(data.changes)){
+            const byId=new Map([...prior[field],...data.changes].map(row=>[row.id,row]))
+            rows=data.ids.map(id=>byId.get(id))
+          }
+          if(!rows||rows.some(row=>!row)||!data.cursor){
+            data=await request(url)
+          }else{
+            const {cursor:old,[field]:discard,...header}=prior
+            for(const key of data.removed||[])delete header[key]
+            data={...header,...data.meta,[field]:rows,cursor:data.cursor}
+          }
+        }
+        if(!Array.isArray(data[field]))throw Error('列表数据不完整，请刷新重试')
+        if(ticket===serial)snapshot=data
+        return data
+      }
+    }
+/* end frontend/refresh.js */
     async function api(path, body, signal) {
       const init = body === undefined ? { method: 'GET' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
       if(signal)init.signal=signal
+      else if(!body&&/^\/(?:state|libu\/(?:edicts|treasury|catalog|samples|execution|lessons))(?:\?|$)/.test(path)&&globalThis.AbortSignal?.timeout)
+        init.signal=globalThis.AbortSignal.timeout(20000)
       if(['/libu/access','/libu/document','/libu/revision'].includes(path))init.headers['x-sansheng-panel']='1'
       const response = await fetch(API + path, init)
       let payload = {}
@@ -3081,6 +3151,7 @@ const SSLComponents = {
     function Select({ value, onChange, children, label }) {
       return h('select', { className: 'sh-select', 'aria-label':label, value: value ?? '', onChange: e => onChange(e.target.value) }, children)
     }
+/* frontend/sheets.js */
     // 草稿只随当前页面存活，不在宿主存储中写入业务内容。
     const DraftContext=React.createContext(null)
     function usePaperDraft(initial){
@@ -3090,12 +3161,40 @@ const SSLComponents = {
       React.useLayoutEffect(()=>{if(dirty.current)cache.set(key,value)},[value,cache,key])
       return [value,next=>{dirty.current=true;set(next)}]
     }
-    function useSheetFocus(ref){
+    const sheetStack=[]
+    const positions=new WeakMap()
+    function locations(cache){
+      if(!positions.has(cache))positions.set(cache,new Map())
+      return positions.get(cache)
+    }
+    function useSheetPosition(ref,cache,key){
+      React.useLayoutEffect(()=>{
+        const node=ref.current
+        const saved=locations(cache)
+        node.scrollTop=saved.get(key)||0
+        const remember=()=>{
+          saved.set(key,node.scrollTop)
+          if(saved.size>128)saved.delete(saved.keys().next().value)
+        }
+        node.addEventListener('scroll',remember)
+        return ()=>node.removeEventListener('scroll',remember)
+      },[cache,key])
+    }
+    function useSheetFocus(ref,close,locked=false){
+      const current=React.useRef()
+      current.current={close,locked}
       React.useLayoutEffect(()=>{
         const node=ref.current, prior=document.activeElement
+        sheetStack.push(node)
         node?.querySelector('textarea:not(:disabled),input:not(:disabled),[aria-label="关闭"]')?.focus({preventScroll:true})
         const keep=e=>{
-          if(e.key!=='Tab'||document.querySelector('[data-sansheng] dialog[open]'))return
+          if(sheetStack.at(-1)!==node||e.isComposing||e.defaultPrevented||document.querySelector('[data-sansheng] dialog[open]'))return
+          if(e.key==='Escape'&&current.current.close){
+            e.preventDefault()
+            if(!current.current.locked)current.current.close()
+            return
+          }
+          if(e.key!=='Tab')return
           const list=Array.from(node.querySelectorAll('a[href],button,input,textarea,select,[tabindex="0"]')).filter(x=>!x.disabled&&x.getClientRects().length)
           if(!list.length)return
           if(!node.contains(document.activeElement)||document.activeElement===(e.shiftKey?list[0]:list.at(-1))){
@@ -3103,18 +3202,15 @@ const SSLComponents = {
           }
         }
         document.addEventListener('keydown',keep)
-        return ()=>{document.removeEventListener('keydown',keep);if(prior?.isConnected)prior.focus({preventScroll:true})}
+        return ()=>{sheetStack.splice(sheetStack.indexOf(node),1);document.removeEventListener('keydown',keep);if(prior?.isConnected)prior.focus({preventScroll:true})}
       },[])
     }
     function Modal({ title, onClose, children }) {
       const ref=React.useRef(null)
       const {cache,key,saving}=React.useContext(DraftContext)
-      useSheetFocus(ref)
-      React.useEffect(() => {
-        const onKey = event => { if (!saving&&event.key==='Escape'&&!event.isComposing&&!event.defaultPrevented&&!document.querySelector('[data-sansheng] dialog[open]'))onClose() }
-        document.addEventListener('keydown', onKey)
-        return () => document.removeEventListener('keydown', onKey)
-      }, [onClose,saving])
+      const fields=React.useRef(null)
+      useSheetFocus(ref,onClose,saving)
+      useSheetPosition(fields,cache,key)
       const [changed,mark]=React.useState(cache.has(key))
       const [discard,confirm]=React.useState(false)
       const content=React.Children.toArray(children)
@@ -3124,12 +3220,13 @@ const SSLComponents = {
           h('div',{className:'sh-drawer-head'},h('h2',null,title),
             changed&&h('button',{type:'button',disabled:saving,className:'sh-btn',onClick:()=>{
               if(!discard)return confirm(true)
-              cache.delete(key);onClose()
+              cache.delete(key);locations(cache).delete(key);onClose()
             }},discard?'确认舍弃':'舍弃草稿'),
-            h('button',{className:'sh-btn',disabled:saving,onClick:onClose,'aria-label':'关闭',title:'收起后本页保留草稿'},'收起')),
-          h('div',{className:'paper-fields',onChange:()=>{mark(true);confirm(false)}},h('fieldset',{disabled:saving},content)),
-          h('fieldset',{disabled:saving,className:'paper-actions'},actions)))
+            h('button',{className:'sh-btn',disabled:saving,onClick:onClose,'aria-label':'关闭',title:'收起后本页保留草稿'},'×')),
+          h('div',{className:'paper-fields',ref:fields,onChange:()=>{mark(true);confirm(false)}},h('fieldset',{disabled:saving},content)),
+          h('fieldset',{disabled:saving,className:'paper-actions'},h('small',{role:'status'},saving?'正在提交…':changed?'草稿仅保留在本页':''),actions)))
     }
+/* end frontend/sheets.js */
     function Empty({ text, action, onAction }) {
       return h('div', { className: 'sh-empty' }, h('div', null, text), action ? h('button', { className: 'sh-btn primary', style: { marginTop: '12px' }, onClick: onAction }, action) : null)
     }
@@ -3166,6 +3263,7 @@ const SSLComponents = {
       )))
     }
 
+/* frontend/forms.js */
     function ProjectForm({ initial, onClose, onSave }) {
       const [form, setForm] = usePaperDraft(initial || { title: '', objective: '', scope: '', outOfScope: '', acceptance: '', startDate: '', endDate: '', manager: '', budget: '', milestones: [{ name: '', date: '' }] })
       const set = (key, value) => setForm(current => ({ ...current, [key]: value }))
@@ -3197,7 +3295,7 @@ const SSLComponents = {
           h(Field,{label:'变更原因'},h(Area,{value:form.changeReason||'',onChange:v=>set('changeReason',v)})),
           h(Field,{label:'范围、进度、资源、费用、质量与验收影响'},h(Area,{value:form.changeImpact||'',onChange:v=>set('changeImpact',v)}))) : null,
         h(Field, { label: '计划正文' }, h(Area, { value: form.plan, onChange: v => set('plan', v), rows: 6, placeholder: '中书省形成的可审议计划；至少包含范围、进度、成本、质量、风险、资源和干系人安排' })),
-        h('div', { className: 'sh-actions', style: { justifyContent: 'flex-end', marginTop: '14px' } }, h('button', { className: 'sh-btn', onClick: onClose, title:'取消本次提交并保留草稿' }, '取消'), h('button', { className: 'sh-btn primary', onClick: save }, '保存')),
+        h('div', { className: 'sh-actions', style: { justifyContent: 'flex-end', marginTop: '14px' } }, h('button', { className: 'sh-btn', onClick: onClose, title:'收起后本页保留草稿' }, '稍后继续'), h('button', { className: 'sh-btn primary', onClick: save }, '保存')),
       )
     }
 
@@ -3211,10 +3309,11 @@ const SSLComponents = {
         h(Field, { label: '承办省部' }, h(Select, { value: form.department, onChange: v => set('department', v) }, Object.entries(ROLE_NAMES).map(([value, label]) => h('option', { key: value, value }, label)))),
         h(Field, { label: 'PMP 领域' }, h(Select, { value: form.domain, onChange: v => set('domain', v) }, ['整合','范围','进度','成本','质量','资源','沟通','风险','采购','干系人'].map(value => h('option', { key: value, value }, value)))),
         h(Field, { label: '优先级 / 期限' }, h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' } }, h(Select, { value: form.priority, onChange: v => set('priority', v) }, h('option', { value: 'high' }, '高'), h('option', { value: 'normal' }, '中'), h('option', { value: 'low' }, '低')), h(Text, { type: 'date', value: form.dueDate, onChange: v => set('dueDate', v) }))),
-        h('div', { className: 'sh-actions', style: { justifyContent: 'flex-end', marginTop: '14px' } }, h('button', { className: 'sh-btn', onClick: onClose, title:'取消本次提交并保留草稿' }, '取消'), h('button', { className: 'sh-btn primary', onClick: () => onSave({ ...form, estimate: Number(form.estimate) || 0 }) }, '登记')),
+        h('div', { className: 'sh-actions', style: { justifyContent: 'flex-end', marginTop: '14px' } }, h('button', { className: 'sh-btn', onClick: onClose, title:'收起后本页保留草稿' }, '稍后继续'), h('button', { className: 'sh-btn primary', onClick: () => onSave({ ...form, estimate: Number(form.estimate) || 0 }) }, '登记')),
       )
     }
-
+/* end frontend/forms.js */
+/* frontend/chat-drawer.js */
     function ChatDrawer({ state, project, onClose, notify, question, cache }) {
       const pane=React.useRef(null)
       useSheetFocus(pane)
@@ -3284,7 +3383,7 @@ const SSLComponents = {
 
       React.useEffect(() => {
         const onKey = event => {
-          if(event.key!=='Escape'||event.isComposing)return
+          if(event.key!=='Escape'||event.isComposing||event.defaultPrevented||sheetStack.at(-1)!==pane.current||document.querySelector('dialog[open]'))return
           if(showHistory)setShowHistory(false)
           else if(finding)closeFind()
           else closeChat()
@@ -3574,7 +3673,7 @@ const SSLComponents = {
         ),
       ))
     }
-
+/* end frontend/chat-drawer.js */
     function PmiPage({ initial='',knowledge, notify }) {
       const legacy = Array.isArray(knowledge) ? knowledge : []
       const [query, setQuery] = React.useState(initial)
@@ -4109,28 +4208,20 @@ const SSLComponents = {
       )
     }
 
+/* frontend/task-drawer.js */
     function TaskDrawer({ drafts,task, project,viewEdict, onClose, onChanged, notify }) {
-      React.useEffect(() => {
-        const onKey = event => { if (event.key === 'Escape'&&!event.defaultPrevented&&!event.target?.closest?.('dialog[open]')&&!document.querySelector('[data-sansheng] dialog[open]')) onClose() }
-        document.addEventListener('keydown', onKey)
-        return () => document.removeEventListener('keydown', onKey)
-      }, [onClose])
-      const [view,chooseView]=React.useState(['review','done'].includes(task.status)||task.deliverables?.length||task.result?'results':'work')
+      const [busy, setBusy] = React.useState(false)
+      const close=()=>{if(!busy)onClose()}
       const workKey=JSON.stringify(['task',task.projectId,task.id])
+      const viewKey=workKey+':'+task.status+':view'
+      const [view,chooseView]=React.useState(()=>locations(drafts).get(viewKey)||(['review','done'].includes(task.status)||task.deliverables?.length||task.result?'results':'work'))
+      React.useLayoutEffect(()=>{locations(drafts).set(viewKey,view)},[viewKey,view,drafts])
       const initial=React.useRef(drafts.get(workKey)).current
       const [result, setResult] = React.useState(initial?.base===(task.result||'')?initial.result:task.result||'')
       const casePanel=React.useRef(null)
-      React.useLayoutEffect(()=>{
-        const node=casePanel.current,prior=document.activeElement
-        node?.querySelector('[aria-label="关闭"]')?.focus({preventScroll:true})
-        return ()=>prior?.isConnected&&prior.focus({preventScroll:true})
-      },[])
-      const trap=event=>{
-        if(event.key!=='Tab'||event.target.closest('dialog[open]'))return
-        const list=Array.from(casePanel.current.querySelectorAll('a[href],input,textarea,select,button,[tabindex="0"]')).filter(el=>!el.disabled&&el.getClientRects().length)
-        if(event.shiftKey&&event.target===list[0]){event.preventDefault();list.at(-1)?.focus()}
-        if(!event.shiftKey&&event.target===list.at(-1)){event.preventDefault();list[0]?.focus()}
-      }
+      useSheetFocus(casePanel,onClose,busy)
+      const pages=React.useRef(null)
+      useSheetPosition(pages,drafts,workKey+view)
       const [deliverable, setDeliverable] = React.useState(initial?.deliverable||{ title: '', kind: 'document', content: '' })
       const [pendingFiles, setPendingFiles] = React.useState(initial?.pendingFiles||[])
       const [comment, setComment] = React.useState(initial?.comment||'')
@@ -4139,7 +4230,7 @@ const SSLComponents = {
         if(hasDraft)drafts.set(workKey,{base:task.result||'',result,comment,deliverable,pendingFiles})
         else drafts.delete(workKey)
       },[workKey,hasDraft,drafts,task.result,result,comment,deliverable,pendingFiles])
-      const [busy, setBusy] = React.useState(false)
+
       const act = async fn => { setBusy(true); try { await fn(); await onChanged(); } catch (error) { notify(error.message, true) } finally { setBusy(false) } }
       const removeDeliverableFile = (deliverable, file, fileIndex) => act(async () => {
         if (file.path) await api('/attachment/delete', { relativePath: file.path })
@@ -4178,12 +4269,13 @@ const SSLComponents = {
           catch{notify('已登记修订正文，列表刷新失败。请重新查看，勿重复登记。',true)}
         }finally{setBusy(false)}
       }
+      const kindLabel={document:'文档',plan:'计划',report:'报告',code:'代码',test:'测试',meeting:'会议纪要',file:'文件',image:'图片',audio:'音频',other:'其他'}
       const sections=[['results','办理成果'],['work','执行与回奏'],['add','登记交付'],['ledger','办理记录']]
       const tab=(id,content)=>h('section',{hidden:view!==id,'data-task-view':id},content)
-      return h('div',{className:'sh-drawer task-case',role:'dialog','aria-modal':true,'aria-label':task.title,onMouseDown:e=>{if(e.target===e.currentTarget)onClose()}},
-        h('div',{className:'sh-drawer-panel sh-record','data-verdict':task.status==='review'?'pending':task.status==='done'?'done':'',ref:casePanel,onKeyDown:trap},
+      return h('div',{className:'sh-drawer task-case',role:'dialog','aria-modal':true,'aria-label':task.title,onMouseDown:e=>{if(e.target===e.currentTarget)close()}},
+        h('div',{className:'sh-drawer-panel sh-record','data-verdict':task.status==='review'?'pending':task.status==='done'?'done':'',ref:casePanel},
           h('header',{className:'sh-progress-head'},
-            h('button',{className:'sh-btn',onClick:onClose,'aria-label':'关闭'},'← 返回'),
+            h('button',{className:'sh-btn',disabled:busy,onClick:close,'aria-label':'关闭'},'收起'),
             h('strong',null,STATUS_LABELS[task.status]||'工作包'),
             hasDraft&&h('small',{role:'status'},'本页保留未提交草稿'),
             view==='results'&&task.status==='review'&&h('button',{className:'sh-btn primary',disabled:busy,onClick:accept},'验收通过')),
@@ -4191,7 +4283,8 @@ const SSLComponents = {
             h('small',null,[project?.title,ROLE_NAMES[task.department]||task.department].filter(Boolean).join(' · '))),
           h('div',{className:'jg-proceedings'},
             h('div',{className:'sh-tools',role:'group','aria-label':'办理视图'},sections.map(([id,label])=>
-              h('button',{key:id,'data-view':id,'aria-pressed':view===id,onClick:()=>{chooseView(id);casePanel.current.scrollTop=0}},label))),
+              h('button',{key:id,'data-view':id,'aria-pressed':view===id,disabled:busy,onClick:()=>chooseView(id)},label))),
+            h('div',{ref:pages,className:'case-pages'},
             tab('results',h('div',{className:'sh-result-body'},
               !task.result&&!task.deliverables?.length&&h('p',null,'暂无成果，可在执行与回奏中填写结果，或登记交付文件。'),
               h(TaskSave.Provider,{value:task.status==='done'||task.dispatch?.edictId?null:{saveText,busy}},
@@ -4211,7 +4304,7 @@ const SSLComponents = {
             h('span',{className:'sh-muted'},project?.review?.status!=='approved'?'项目准奏后可转办':(task.edictHistory||[]).join(' → '))),
           h('div', { className: 'sh-grid' },
             h('div', { className: 'sh-panel' }, h('h2', null, '任务说明'), h('div', { className: 'sh-pre' }, task.description || '暂无说明'), h('h3', { style: { fontSize: '13px' } }, '验收标准'), h('div', { className: 'sh-pre' }, task.acceptance || '暂无')),
-            h('div', { className: 'sh-panel' }, h('h2', null, '执行与回奏'), h(Field, { label: '结果说明' }, h(Area, { value: result, onChange: setResult })), h('div', { className: 'sh-actions' }, h('button', { className: 'sh-btn', disabled: busy || task.status === 'done' || !!task.dispatch?.edictId, onClick: dispatch }, '派给' + (ROLE_NAMES[task.department] || '承办部')), h('button', { className: 'sh-btn primary', disabled: busy || task.status === 'done', onClick: submitReview }, '提交回奏'))),
+            h('div', { className: 'sh-panel' }, h('h2', null, '执行与回奏'), h(Field, { label: '结果说明' }, h(Area, { value: result, onChange: setResult })), ),
           ),
             )),
             tab('add',h(React.Fragment,null,
@@ -4219,7 +4312,7 @@ const SSLComponents = {
             h('h2', null, '登记新交付物'),
             h('div', { className: 'sh-grid' },
               h(Field, { label: '标题' }, h(Text, { value: deliverable.title, onChange: v => setDeliverable(c => ({ ...c, title: v })) })),
-              h(Field, { label: '类型' }, h(Select, { value: deliverable.kind, onChange: v => setDeliverable(c => ({ ...c, kind: v })) }, DELIVERABLE_KINDS.map(v => h('option', { key: v, value: v }, v)))),
+              h(Field, { label: '类型' }, h(Select, { value: deliverable.kind, onChange: v => setDeliverable(c => ({ ...c, kind: v })) }, DELIVERABLE_KINDS.map(v => h('option', { key: v, value: v }, kindLabel[v]||v)))),
               h('div', { style: { gridColumn: '1/-1' } },
                 h(Field, { label: '正文 / 证据' }, h(Area, { value: deliverable.content, onChange: v => setDeliverable(c => ({ ...c, content: v })), rows: 5 })),
                 h('div', { style: { marginTop: '10px' } },
@@ -4236,7 +4329,6 @@ const SSLComponents = {
                 ),
               ),
             ),
-            h('button', { className: 'sh-btn', disabled: busy || deliverable.title.trim().length < 2, onClick: addDeliverable }, '登记交付物'),
           ),
             )),
             tab('ledger',h(React.Fragment,null,
@@ -4248,10 +4340,13 @@ const SSLComponents = {
               tone:v.status==='done'?'red':v.status==='review'?'purple':v.status==='working'?'blue':'jade'
             }))},h(OriginalSheet,{text:[task.title,task.description].filter(Boolean).join('\n')}))),
           h('div', { className: 'sh-panel full', style: { marginTop: '14px' } }, h('h2', null, '讨论与证据'), h('div', { className: 'sh-list' }, (task.comments || []).map(item => h('div', { className: 'sh-item', key: item.id }, h('h3', null, item.author), h('div', null, item.body)))), h('div', { style: { display: 'flex', gap: '8px', marginTop: '10px' } }, h('div', { style: { flex: 1 } }, h(Text, { value: comment, onChange: setComment, placeholder: '留下评论或待确认事项' })), h('button', { className: 'sh-btn', disabled: busy, onClick: () => act(async () => { await api('/task/comment', { id: task.id, body: comment, author: '项目经理' }); setComment('') }) }, '评论'))),
-          h('div', { className: 'sh-panel full', style: { marginTop: '14px' } }, h('h2', null, `流转日志（${(task.history || []).length} 条）`), h('div', { className: 'sh-timeline' }, (task.history || []).map((item, index) => h('div', { className: 'sh-timeline-item', key: `${item.at}-${index}` }, h('div', { className: 'sh-timeline-time' }, new Date(item.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })), h('span', { className: 'sh-timeline-dot' }), h('div', { className: 'sh-timeline-content' }, h('div', { className: 'who' }, `${item.by} → ${STATUS_LABELS[item.status] || item.status}`), h('div', { className: 'note' }, item.note)))))), 
-            )))))
+          h('div', { className: 'sh-panel full', style: { marginTop: '14px' } }, h('h2', null, `流转日志（${(task.history || []).length} 条）`), h('div', { className: 'sh-timeline' }, (task.history || []).map((item, index) => h('div', { className: 'sh-timeline-item', key: `${item.at}-${index}` }, h('div', { className: 'sh-timeline-time' }, new Date(item.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })), h('span', { className: 'sh-timeline-dot' }), h('div', { className: 'sh-timeline-content' }, h('div', { className: 'who' }, `${item.by} → ${STATUS_LABELS[item.status] || item.status}`), h('div', { className: 'note' }, item.note)))))),
+            ))),
+            (view==='add'||view==='work')&&h('footer',{className:'case-actions'},view==='add'?
+              h('button', { className: 'sh-btn primary case-submit', disabled: busy || deliverable.title.trim().length < 2, onClick: addDeliverable }, '登记交付物'):
+              h('div', { className: 'sh-actions' }, h('button', { className: 'sh-btn', disabled: busy || task.status === 'done' || !!task.dispatch?.edictId, onClick: dispatch }, '派给' + (ROLE_NAMES[task.department] || '承办部')), h('button', { className: 'sh-btn primary', disabled: busy || task.status === 'done', onClick: submitReview }, '提交回奏'))))))
     }
-
+/* end frontend/task-drawer.js */
     const MESSENGER_SVG = `<svg viewBox="0 0 60 64" width="55" height="59" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
 <ellipse cx="28" cy="60" rx="17" ry="2.5" fill="#4c3022" opacity=".2"/>
 <g fill="#292337" stroke="#231d2e" stroke-linejoin="round">
@@ -5607,6 +5702,7 @@ const SSLComponents = {
       })
     }
 
+/* frontend/review-state.js */
     const reviewStore='sansheng.review.1'
     const reviewMemory=new Map()
     function reviewScope(id,file,base){
@@ -5685,6 +5781,7 @@ const SSLComponents = {
       const value=state.key===key?state:readReview(key,count)
       return {...value,mark:(i,side,page=1,seen=true,pages)=>saveReview(key,count,i,side,page,seen,pages)}
     }
+/* end frontend/review-state.js */
     function Difference({before,after,choices,decide,busy,proofs,scope,receipt,tables,deskEdit}){
       const locations=React.useMemo(()=>{
         const map=new Map()
@@ -8389,6 +8486,8 @@ const SSLComponents = {
       const [invite,setInvite]=React.useState([])
       React.useEffect(()=>setInvite([]),[selected])
       const loadSerial=React.useRef(0)
+      const readEdicts=React.useMemo(()=>createListReader('/libu/edicts?projectId='+encodeURIComponent(projectId||''),'edicts',api),[projectId])
+      const lastList=React.useRef(null)
       const [order,setOrder]=React.useState([])
       const [shelf,setShelf]=React.useState(null)
       React.useEffect(()=>{if(page!=='memorials'||shelf?.projectId!==projectId)setShelf(null)},[page,projectId,shelf])
@@ -8403,7 +8502,12 @@ const SSLComponents = {
       const [stats,setStats]=React.useState([])
       const resources=React.useRef(new Map()).current
       const [partial,showPartial]=React.useState('')
+      const [offline,markOffline]=React.useState('')
+      const loadedAt=React.useRef(null)
+      const reading=React.useRef(false)
       const load = React.useCallback(async (background=false) => {
+        if(background===true&&reading.current)return
+        reading.current=true
         const seq=++loadSerial.current
         const missing=[]
         async function optional(path,name,field,ttl){
@@ -8423,20 +8527,35 @@ const SSLComponents = {
         try {
           const q='?projectId='+encodeURIComponent(projectId||'')
           const [a,b,c,d,e,f,g]=await Promise.all([
-            api('/libu/edicts'+q),optional('/libu/treasury','统计','',30000),
+            readEdicts(background===true),optional('/libu/treasury','统计','',30000),
             optional('/libu/catalog','名册','catalog',300000),optional('/libu/samples','样例','samples',300000),
             api('/libu/execution'),projectId?optional('/libu/lessons'+q,'经验','lessons',60000):null,
             optional('/libu/lessons','经验','lessons',60000)])
           if(seq!==loadSerial.current)return
           if (![a.edicts,c.catalog,d.samples,e.models].every(Array.isArray)) throw new Error('返回数据不完整')
           markLoaded(projectId);setLessons(projectId?[...f.lessons,...g.lessons]:g.lessons)
-          setOrder(a.queue||[]);setStats(a.performance||[]);setEdicts(a.edicts.filter(x=>!x.sourceTaskId||(projectId&&x.projectId===projectId))); setTreasury(b); setCatalog(c.catalog); setSamples(d.samples); setExecution(e)
+          if(lastList.current!==a){
+            lastList.current=a
+            setOrder(a.queue||[]);setStats(a.performance||[]);setEdicts(a.edicts.filter(x=>!x.sourceTaskId||(projectId&&x.projectId===projectId)))
+          }
+          setTreasury(b); setCatalog(c.catalog); setSamples(d.samples); setExecution(e)
           setModel(old=>old||e.models[0]||'')
           setChannel(old=>old??(e.hostModels?.length?pair(e.hostModels[0]):''))
           showPartial([...new Set(missing)].join('、'))
+          loadedAt.current={projectId,time:new Date().toLocaleTimeString()}
+          markOffline('')
           setFailure('')
-        } catch(error) { if(seq===loadSerial.current)setFailure(/403|401|forbidden/.test(error.message)?'无权访问，请检查宿主登录状态':error.message) }
-        finally { if(seq===loadSerial.current)setLoading(false) }
+        } catch(error) {
+          if(seq!==loadSerial.current)return
+          if(/403|401|forbidden|无权|登录/.test(error.message)){
+            loadedAt.current=null
+            resources.clear()
+            setFailure('无权访问，请检查宿主登录状态')
+          }else if(loadedAt.current&&loadedAt.current.projectId===projectId){
+            markOffline(loadedAt.current.time)
+          }else setFailure(error.message)
+        }
+        finally { if(seq===loadSerial.current){reading.current=false;setLoading(false)} }
       }, [projectId])
       React.useEffect(()=>{
         void load()
@@ -8664,6 +8783,7 @@ const SSLComponents = {
         h('small',{role:!model?'status':undefined},host?'可能外发并产生费用':!model||(!item&&!judgeTarget)?'请打开设置检查模型':'仅使用本机算力'))
       return h(WorkContext.Provider,{value:{receipt,judgeTarget,hostWarning,busy,revise,edicts,open:inspect,projectTasks,setOpenTask}},
         children,
+        offline&&h('div',{className:'sh-muted',role:'status'},'进度更新失败，上次同步 '+offline+' ',h('button',{className:'sh-btn',onClick:()=>load()},'重试')),
         partial&&h('div',{className:'sh-muted',role:'status'},partial+'暂未更新 ',h('button',{className:'sh-btn',onClick:()=>load(true)},'重试')),
         sheet&&h(DecisionSheet,{key:sheet.key,request:sheet,finish:note=>{
           showSheet(null)
@@ -9007,25 +9127,41 @@ const SSLComponents = {
       },[drawerDrafts])
       const [refreshId,forceRefresh]=React.useState(0)
       const formKey=JSON.stringify([modal?.type,modal?.project?.id||projectId,modal?.project?.updatedAt,modal?.draft])
-      const finishForm=()=>{drawerDrafts.delete(formKey);setModal(null)}
+      const finishForm=()=>{drawerDrafts.delete(formKey);locations(drawerDrafts).delete(formKey);setModal(null)}
       const [toast, setToast] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
 
       const notify = React.useCallback((message, error = false) => { setToast({ message, error }); if (notify.timer) window.clearTimeout(notify.timer); notify.timer = window.setTimeout(() => setToast(null), 3600) }, [])
       React.useEffect(() => () => { if (notify.timer) window.clearTimeout(notify.timer) }, [])
       const stateSerial=React.useRef(0)
-      const reload = React.useCallback(async () => {
+      const stateReading=React.useRef(false)
+      const readTasks=React.useMemo(()=>createListReader('/state','tasks',async path=>{
+        const {state,cursor,...details}=await api(path==='/state?cursor='?'/state':path)
+        return {...state,cursor,...(state.tasks?{details}:{})}
+      }),[])
+      const lastTasks=React.useRef(null)
+      const reload = React.useCallback(async (background=false) => {
+        if(background===true&&stateReading.current)return
+        stateReading.current=true
         const seq=++stateSerial.current
-        const payload = await api('/state')
+        let data
+        try {data=await readTasks(background===true)}
+        catch(error){if(seq!==stateSerial.current)return;throw error}
+        finally{if(seq===stateSerial.current)stateReading.current=false}
         if(seq!==stateSerial.current)return
-        setLoadError(false);setState(payload.state)
+        setLoadError(false)
+        if(lastTasks.current===data)return
+        lastTasks.current=data
+        const {details,cursor,...state}=data
+        const payload={...details,state}
+        setState(state)
         if(Array.isArray(payload.roles))setOffices(payload.roles)
         if (Array.isArray(payload.pmi)) setPmi(payload.pmi)
         setOpenTask(current => current === null ? null : payload.state.tasks.find(task => task.id === current.id) || null)
         if (!projectId && payload.state.projects[0]) setProjectId(payload.state.projects[0].id)
       }, [projectId])
       React.useEffect(() => { void reload().catch(error => {setLoadError(true);notify(error.message, true)}); void api('/models').then(payload => setModels(payload.models)).catch(() => notify('模型列表加载失败，可稍后刷新重试', true)); void api('/skills').then(payload => {setSkills(payload.skills);if(payload.warning)notify(payload.warning,true)}).catch(() => notify('技能列表加载失败，可稍后刷新重试', true)) }, [refreshId])
-      React.useEffect(() => { if (openTask !== null || modal !== null) return undefined; const refresh=()=>{if(document.visibilityState!=='hidden')return reload().catch(()=>setLoadError(true))}; const stop=onReturn(refresh); const timer=window.setInterval(refresh,12000); return ()=>{stop();window.clearInterval(timer)} }, [reload, openTask, modal])
+      React.useEffect(() => { if (openTask !== null || modal !== null) return undefined; const refresh=()=>{if(document.visibilityState!=='hidden')return reload(true).catch(()=>setLoadError(true))}; const stop=onReturn(refresh); const timer=window.setInterval(refresh,12000); return ()=>{stop();window.clearInterval(timer)} }, [reload, openTask, modal])
 
       const run = async fn => { setBusy(true); try { await fn(); await reload() } catch (error) { notify(error.message, true) } finally { setBusy(false) } }
       if (state === null) return h('div', { 'data-sansheng': '' }, h('style', null, CSS), h('div', { className: 'sh-body' }, loadError?h(Empty,{text:'暂时无法读取数据，请检查宿主连接',action:'重新加载',onAction:()=>{setLoadError(false);void reload().catch(()=>setLoadError(true))}}):'正在进入三省六部…'))
@@ -9110,7 +9246,7 @@ const SSLComponents = {
         h(InkScroll),
         h('header', { className: 'sh-head' },
           h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, '三省六部'))), h('div', { className: 'sh-actions' }, h(QuickJump,{items:shortcuts,visit:jump}),h('button',{className:'sh-btn',onClick:()=>setChatOpen(true)},'君臣密奏'),
-            h('button',{className:'sh-btn','aria-label':'刷新',title:'刷新',onClick:()=>forceRefresh(x=>x+1)},'↻'))),
+            loadError&&h('small',{role:'status'},'未更新'),h('button',{className:'sh-btn','aria-label':'刷新',title:loadError?'重新读取最新数据':'刷新',onClick:()=>forceRefresh(x=>x+1)},'↻'))),
           h('nav',{className:'sh-tabs','aria-label':'三省六部'},tabItems.map(([id,label,title])=>
             h('button',{key:id,className:'sh-tab',title,'aria-label':label,'aria-current':parent===id?'page':undefined,
               onClick:()=>visit(id)},label))),
@@ -9161,6 +9297,7 @@ const SSLComponents = {
       )
     }
 
+/* frontend/review-forms.js */
     function ReviewForm({ project, onClose, onSave }) {
       const [note, setNote] = usePaperDraft('')
       const gate = project.readiness || { ready: false, checks: [], missing: [] }
@@ -9177,15 +9314,15 @@ const SSLComponents = {
     function RiskForm({ projectId, onClose, onSave }) {
       const [form, setForm] = usePaperDraft({ title: '', category: '项目风险', probability: 3, impact: 3, response: '', owner: '', trigger: '' })
       const set = (key, value) => setForm(current => ({ ...current, [key]: value }))
-      return h(Modal, { title: '登记风险', onClose }, h(Field, { label: '风险名称' }, h(Text, { value: form.title, onChange: v => set('title', v) })), h(Field, { label: '类别' }, h(Text, { value: form.category, onChange: v => set('category', v) })), h(Field, { label: '概率 / 影响' }, h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' } }, h(Select, { value: form.probability, onChange: v => set('probability', Number(v)) }, [1,2,3,4,5].map(v => h('option', { key: v, value: v }, v))), h(Select, { value: form.impact, onChange: v => set('impact', Number(v)) }, [1,2,3,4,5].map(v => h('option', { key: v, value: v }, v))))), h(Field, { label: '应对策略' }, h(Area, { value: form.response, onChange: v => set('response', v) })), h(Field, { label: '责任人' }, h(Text, { value: form.owner, onChange: v => set('owner', v) })), h(Field, { label: '触发条件' }, h(Area, { value: form.trigger, onChange: v => set('trigger', v) })), h('div', { className: 'sh-actions', style: { justifyContent: 'flex-end' } }, h('button', { className: 'sh-btn', onClick: onClose, title:'取消本次提交并保留草稿' }, '取消'), h('button', { className: 'sh-btn primary', onClick: () => onSave({ ...form, projectId }) }, '登记')))
+      return h(Modal, { title: '登记风险', onClose }, h(Field, { label: '风险名称' }, h(Text, { value: form.title, onChange: v => set('title', v) })), h(Field, { label: '类别' }, h(Text, { value: form.category, onChange: v => set('category', v) })), h(Field, { label: '概率 / 影响' }, h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' } }, h(Select, { value: form.probability, onChange: v => set('probability', Number(v)) }, [1,2,3,4,5].map(v => h('option', { key: v, value: v }, v))), h(Select, { value: form.impact, onChange: v => set('impact', Number(v)) }, [1,2,3,4,5].map(v => h('option', { key: v, value: v }, v))))), h(Field, { label: '应对策略' }, h(Area, { value: form.response, onChange: v => set('response', v) })), h(Field, { label: '责任人' }, h(Text, { value: form.owner, onChange: v => set('owner', v) })), h(Field, { label: '触发条件' }, h(Area, { value: form.trigger, onChange: v => set('trigger', v) })), h('div', { className: 'sh-actions', style: { justifyContent: 'flex-end' } }, h('button', { className: 'sh-btn', onClick: onClose, title:'收起后本页保留草稿' }, '稍后继续'), h('button', { className: 'sh-btn primary', onClick: () => onSave({ ...form, projectId }) }, '登记')))
     }
 
     function ChangeForm({ projectId, onClose, onSave }) {
       const [form, setForm] = usePaperDraft({ title: '', type: '范围', reason: '', impact: '', estimatedCost: 0, requestedBy: '' })
       const set = (key, value) => setForm(current => ({ ...current, [key]: value }))
-      return h(Modal, { title: '登记变更', onClose }, h(Field, { label: '变更名称' }, h(Text, { value: form.title, onChange: v => set('title', v) })), h(Field, { label: '类型' }, h(Select, { value: form.type, onChange: v => set('type', v) }, ['范围','进度','成本','质量','风险','资源'].map(v => h('option', { key: v, value: v }, v)))), h(Field, { label: '变更原因' }, h(Area, { value: form.reason, onChange: v => set('reason', v) })), h(Field, { label: '影响分析' }, h(Area, { value: form.impact, onChange: v => set('impact', v) })), h(Field, { label: '预计成本' }, h(Text, { type: 'number', value: form.estimatedCost, onChange: v => set('estimatedCost', v) })), h(Field, { label: '申请人' }, h(Text, { value: form.requestedBy, onChange: v => set('requestedBy', v) })), h('div', { className: 'sh-actions', style: { justifyContent: 'flex-end' } }, h('button', { className: 'sh-btn', onClick: onClose, title:'取消本次提交并保留草稿' }, '取消'), h('button', { className: 'sh-btn primary', onClick: () => onSave({ ...form, projectId }) }, '登记')))
+      return h(Modal, { title: '登记变更', onClose }, h(Field, { label: '变更名称' }, h(Text, { value: form.title, onChange: v => set('title', v) })), h(Field, { label: '类型' }, h(Select, { value: form.type, onChange: v => set('type', v) }, ['范围','进度','成本','质量','风险','资源'].map(v => h('option', { key: v, value: v }, v)))), h(Field, { label: '变更原因' }, h(Area, { value: form.reason, onChange: v => set('reason', v) })), h(Field, { label: '影响分析' }, h(Area, { value: form.impact, onChange: v => set('impact', v) })), h(Field, { label: '预计成本' }, h(Text, { type: 'number', value: form.estimatedCost, onChange: v => set('estimatedCost', v) })), h(Field, { label: '申请人' }, h(Text, { value: form.requestedBy, onChange: v => set('requestedBy', v) })), h('div', { className: 'sh-actions', style: { justifyContent: 'flex-end' } }, h('button', { className: 'sh-btn', onClick: onClose, title:'收起后本页保留草稿' }, '稍后继续'), h('button', { className: 'sh-btn primary', onClick: () => onSave({ ...form, projectId }) }, '登记')))
     }
-
+/* end frontend/review-forms.js */
     function Icon({ size = 16 }) {
       return h('svg', { width: size, height: size, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': true }, h('g', { stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: 'M7 11h22M10 11v15h16V11M8 27h20M14 15v7M22 15v7M12 8l6-3 6 3' }), h('path', { d: 'M6 30h24' })))
     }
