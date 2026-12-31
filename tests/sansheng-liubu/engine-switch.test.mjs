@@ -1977,8 +1977,11 @@ test('密奏关闭保留草稿，发送中防重复，失败恢复，成功清�
   document.body.append(el)
   const root=ReactDOMClient.createRoot(el)
   const original=global.fetch
+  const oldConfirm=window.confirm
+  window.confirm=()=>true
   let count=0,finish
   global.fetch=async(url,init)=>{
+    if(url.endsWith('/chat/preview'))return {ok:true,json:async()=>({result:{token:'demo',model:'示例',provider:'模拟',chars:4}})}
     if(!url.endsWith('/chat/send'))return original(url,init)
     count++
     return new Promise(resolve=>{finish=ok=>resolve({ok,status:ok?200:503,json:async()=>({ok,result:{reply:'模拟答复',chatId:'demo'},error:'暂时不可用'})})})
@@ -2007,5 +2010,5 @@ test('密奏关闭保留草稿，发送中防重复，失败恢复，成功清�
     await close()
     await open()
     assert.equal(text().value,'')
-  }finally{global.fetch=original;await act(async()=>root.unmount());el.remove()}
+  }finally{window.confirm=oldConfirm;global.fetch=original;await act(async()=>root.unmount());el.remove()}
 })

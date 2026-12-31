@@ -65,8 +65,10 @@ const MOCK_STATE = {
 }
 
 const fetchLog = []
+let failOptional=false
 global.fetch = async (url) => {
   fetchLog.push(String(url))
+  if(failOptional&&/\/(samples|models)$/.test(String(url)))throw Error('模拟断开')
   const body = {
     ok: true,
     state: MOCK_STATE,
@@ -160,6 +162,19 @@ check(text.includes('君臣密奏'), '主页面含「君臣密奏」按钮')
 check(!text.includes('PMI 知识库'), '知识库收进史馆')
 check(text.includes('测试项目'), '项目数据已渲染')
 check(text.includes('测试工作包'), '工作包卡片已渲染')
+
+const refreshPage=()=>act(async()=>{
+  container.querySelector('[aria-label="刷新"]').click()
+  await new Promise(resolve=>setTimeout(resolve,80))
+})
+const modelRequests=()=>fetchLog.filter(path=>path.endsWith('/models')).length
+const beforeRetry=modelRequests()
+failOptional=true
+await refreshPage()
+check(container.textContent.includes('下旨')&&container.textContent.includes('样例（上次更新'),'样例暂不可用时保留朝堂并提示数据时间')
+failOptional=false
+await refreshPage()
+check(!container.textContent.includes('样例（上次更新')&&modelRequests()>=beforeRetry+2,'刷新时重新取模型并撤销样例错误提示')
 
 const chatButton = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('君臣密奏'))
 check(chatButton !== undefined, '找到「君臣密奏」按钮')
