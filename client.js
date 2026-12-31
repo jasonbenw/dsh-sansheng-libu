@@ -3000,6 +3000,37 @@ const SSLComponents = {
 .sh-jade[data-page][data-layout=paper] .sh-body .sh-role .sh-person .sh-person-info small{line-height:1.45}
 .sh-jade[data-page][data-layout=paper] .sh-body .sh-role .sh-person .sh-person-status{white-space:nowrap}
 
+.sh-jade .outcome-tools{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.sh-jade .outcome-tools h2{margin:0;font-size:17px}
+/* 小窗口优先留出下旨、当前节点与常用工具。 */
+.sh-jade[data-layout=paper] .team-filter:empty{display:none}
+.sh-jade[data-layout=paper] .sh-results[data-reading=false] .sh-documents>.sh-launcher{width:fit-content;margin-inline-start:auto;padding:6px 12px}
+@container imperial (max-width:900px){
+ .sh-jade[data-page=朝堂][data-layout=paper]:has(.sh-compose) .sh-panorama{height:clamp(112px,calc(var(--ink-height,100dvh) - 556px),min(39cqw,300px));margin-bottom:-14px}
+ .sh-jade[data-page=朝堂][data-layout=paper] .sh-compose .court-compose-tools{align-items:center;gap:4px 8px}
+ .sh-jade[data-page=朝堂][data-layout=paper] .sh-compose .court-compose-tools .sh-target{min-width:0;max-width:100%;margin:0;padding:0}
+ .sh-jade[data-page=朝堂][data-layout=paper] .sh-compose .sh-recent>.sh-launcher{white-space:nowrap}
+}
+@container imperial (max-width:479px){
+ .sh-jade[data-page=朝堂][data-layout=paper] .sh-body .sh-center>.sh-panel.sh-compose{padding:12px 10px}
+ .sh-jade[data-page=朝堂] .sh-compose>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+ .sh-jade[data-page=朝堂] .sh-compose .sh-scroll-sheet{margin:0 3px 8px;height:232px}
+ .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false]{margin:0;padding:0}
+ .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false] .hm-track{display:none}
+ .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false] .hm-controls{margin:0;display:flex;justify-content:space-between;align-items:center;gap:4px}
+ .sh-jade[data-page=朝堂] .sh-compose .hm-road[data-demo=false] .hm-controls>span{width:auto;font-size:12px;margin:0}
+ .sh-jade[data-page=朝堂][data-layout=paper] .sh-compose .court-compose-tools{display:flex;flex-wrap:wrap;padding-top:4px}
+ .sh-jade[data-page=朝堂] .sh-compose .sh-settings{min-width:0;width:100%}
+ .sh-jade[data-page=朝堂] .sh-compose .court-compose-tools .sh-settings>.sh-launcher{display:flex;flex-wrap:nowrap;gap:6px;max-width:100%;min-height:30px;padding:4px}
+ .sh-jade[data-page=朝堂] .sh-compose .court-compose-tools .sh-settings>.sh-launcher span{white-space:nowrap;min-width:0;text-overflow:ellipsis;overflow:hidden}
+ .sh-jade[data-page=朝堂] .sh-compose .court-compose-tools .sh-settings>.sh-launcher b{flex-shrink:0}
+ .sh-jade[data-page=值房][data-layout=paper] .court-duty .sh-duty{grid-template-columns:repeat(auto-fit,minmax(min(144px,100%),1fr));gap:6px}
+ .sh-jade[data-page=值房][data-layout=paper] .court-duty .sh-duty .sh-launcher{display:grid;grid-template-columns:36px minmax(0,1fr);gap:1px 5px;align-items:center;justify-items:start;text-align:left;padding:6px;min-height:78px}
+ .sh-jade[data-page=值房] .court-duty .sh-duty .cq-portrait{grid-row:1/4;width:36px}
+ .sh-jade[data-page=值房] .court-duty .sh-duty .sh-launcher small{font-size:12px;text-align:left}
+ .sh-jade[data-page=值房] .court-duty-state{padding:1px 6px}
+}
+
 `
 
     async function api(path, body, signal) {
@@ -3195,6 +3226,8 @@ const SSLComponents = {
       const [busy, setBusy] = React.useState(false)
       const [recording, setRecording] = React.useState(false)
       const [voiceNote, setVoiceNote] = React.useState('')
+      const pendingSend=React.useRef(false)
+      const retry=React.useRef(saved?.retry??null)
       const [chatFiles, setChatFiles] = React.useState(saved?.files||[])
       const [chatId, setChatId] = React.useState(saved?.id||'')
       const [history, setHistory] = React.useState([])
@@ -3202,13 +3235,14 @@ const SSLComponents = {
         const slot=JSON.stringify([draftKey,chatId])
         if(busy)return
         if(text||chatFiles.length){
-          cache.set(slot,{text,files:chatFiles,mode})
-          cache.set(draftKey,{text,files:chatFiles,id:chatId,mode,messages})
+          cache.set(slot,{text,files:chatFiles,mode,retry:retry.current})
+          cache.set(draftKey,{text,files:chatFiles,id:chatId,mode,messages,retry:retry.current})
         }else{cache.delete(slot);cache.delete(draftKey)}
       },[text,chatFiles,chatId,mode,messages,draftKey,cache,busy])
       const resume=id=>{
         const draft=cache.get(JSON.stringify([draftKey,id]))
         setText(draft?.text||'');setChatFiles(draft?.files||[])
+        retry.current=draft?.retry??null
         if(draft)setMode(draft.mode)
       }
       const canSwitch=()=>{
@@ -3392,22 +3426,30 @@ const SSLComponents = {
 
       const send = async () => {
         const message = text.trim()
-        if (message === '' || busy || recording) return
+        if (!message || busy || recording || pendingSend.current) return
         const slot=JSON.stringify([draftKey,chatId])
         const unsent=cache.get(draftKey)
-        cache.delete(slot)
-        cache.delete(draftKey)
-        closeFind()
+        const body={message,mode,projectId:project?.id??'',department:mode==='slow'?'shangshu':'chengxiang',chatId,files:chatFiles}
+        const signature=JSON.stringify(body)
+        if(retry.current?.signature!==signature)retry.current={signature,id:globalThis.crypto.randomUUID?.()??Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4))).join('-')}
+        pendingSend.current=true
         setBusy(true)
-        setText('')
-        const attachmentNote = chatFiles.length > 0 ? `\n[附 ${chatFiles.length} 个文件]` : ''
-        setMessages(current => [...current, { role: 'user', text: `${message}${attachmentNote}`, at: Date.now(), files: chatFiles }])
+        let submitted=false
         try {
-          const payload = await api('/chat/send', {
-            message, mode, projectId: project?.id ?? '',
-            department: mode === 'slow' ? 'shangshu' : 'chengxiang',
-            chatId, files: chatFiles,
-          })
+          const {result:plan}=await api('/chat/preview',body)
+          if(!plan?.token||!plan.model||!plan.provider)throw Error('未取得调用目标，请刷新重试')
+          const scope=mode==='slow'?'将登记工作包，发送项目计划、里程碑和要求':'将发送本轮问题'+(plan.history?'和最近对话':'')
+          const material=chatFiles.length?'，含 '+chatFiles.length+' 份附件正文':''
+          const risk=plan.local?'仅使用本机算力':'宿主可能外发并产生费用'
+          if(!window.confirm(scope+material+'。本轮输入 '+plan.chars+' 字。\n'+plan.provider+' / '+plan.model+' · '+risk+'。确认继续？'))return
+          closeFind()
+          setText('')
+          submitted=true
+          setMessages(current => [...current, { role:'user',text:message,at:Date.now(),files:chatFiles }])
+          const payload=await api('/chat/send',{...body,confirm:true,token:plan.token,requestId:retry.current.id})
+          retry.current=null
+          cache.delete(slot)
+          cache.delete(draftKey)
           const reply = payload.result?.reply ?? ''
           if (payload.result?.chatId) setChatId(payload.result.chatId)
           setMessages(current => [...current, {
@@ -3417,7 +3459,7 @@ const SSLComponents = {
               : `丞相 · ${payload.result?.model || '默认模型'}${payload.result?.provider ? ` · ${payload.result.provider}` : ''}${payload.result?.local === true ? ' · 本机推理（较慢）' : ''}${payload.result?.local === false ? ' · 远程模型' : ''}`,
           }])
           setChatFiles([])
-          notify(mode === 'slow' ? '已按三省六部流程立旨派单' : '丞相已回复')
+          notify(mode === 'slow' ? reply : '丞相已回复')
           void loadHistory()
         } catch (error) {
           if(unsent&&!cache.has(draftKey)&&!cache.has(slot)){
@@ -3425,9 +3467,9 @@ const SSLComponents = {
             cache.set(slot,unsent)
           }
           setText(current=>current||message)
-          setMessages(current => [...current, { role: 'assistant', text: `【无法回复】${error.message}`, at: Date.now(), meta: '系统' }])
+          if(submitted)setMessages(current=>current.slice(0,-1))
           notify(error.message, true)
-        } finally { setBusy(false) }
+        } finally { pendingSend.current=false;setBusy(false) }
       }
 
       const removeFile = async (file, index) => {
@@ -3484,12 +3526,12 @@ const SSLComponents = {
           voiceNote ? h('div', { className: 'sh-voice-text', style: { marginTop: '6px' } }, voiceNote) : null,
           chatFiles.length > 0 ? h('div', { className: 'sh-list', style: { marginTop: '6px' } }, chatFiles.map((file, index) => h('span', { className: 'sh-file-chip', key: `${file.path ?? file.name}-${index}` },
             h('span', null, '📄'),
-            h('span', null, file.name),
+            h('span', null, file.name+' · 已读取 '+file.quote.length+' 字'),
             file.path ? h('a', { href: `${API}/attachment/download?path=${encodeURIComponent(file.path)}`, target: '_blank', rel: 'noreferrer' }, '下载') : null,
             h('button', { className: 'sh-btn danger', disabled:busy, style: { padding: '0 5px', fontSize: '10px' }, onClick: () => void removeFile(file, index), title: '删除该附件' }, '×'),
           ))) : null,
           h('div', { className: 'sh-chat-foot' },
-            h('span', { className: 'sh-muted' }, mode === 'fast' ? '快速答复 · 已关闭思考 · ⌘/Ctrl+Enter 发送' : '走流转 · 需已准奏项目'),
+            h('span', { className: 'sh-muted' }, mode === 'fast' ? '快速答复 · '+(state.config.fastNoThinking===false?'':'已关闭思考 · ')+'⌘/Ctrl+Enter 发送' : '走流转 · 需已准奏项目'),
             h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
               h('button', {
                 className: 'sh-btn', disabled: busy, onClick: () => { if (recording) stopRecording(); else void startRecording() },
@@ -3505,15 +3547,25 @@ const SSLComponents = {
                   const picked = Array.from(e.target.files ?? [])
                   e.target.value = ''
                   if (picked.length === 0) return
+                  if(chatFiles.length+picked.length>10)return notify('每次最多引用 10 份附件',true)
+                  setBusy(true)
                   try {
-                    const uploaded = []
                     for (const file of picked) {
-                      const saved = await uploadFile(file, 'chat', project?.id ?? 'general')
-                      uploaded.push({ name: saved.name, path: saved.relativePath, mime: saved.mime, size: saved.size })
+                      const format=file.name.split('.').pop().toLowerCase()
+                      if(file.size>5000000)throw Error('请选择 5 MB 以内的引用文件')
+                      const bytes=await file.arrayBuffer()
+                      let quote
+                      if(['docx','pdf'].includes(format))quote=await extractDocument(bytes,format)
+                      else if(['txt','md','csv','log'].includes(format))quote=new TextDecoder('utf-8',{fatal:true}).decode(bytes)
+                      else throw Error('暂不支持直接引用此格式，请先转换为文本')
+                      quote=String(quote||'').trim()
+                      if(!quote)throw Error('未读到正文，扫描件请先在奏折阁识别')
+                      if(quote.length>10000)throw Error('附件超过一万字，请摘取相关段落')
+                      const saved=await uploadFile(file,'chat',project?.id||'general')
+                      setChatFiles(current=>[...current,{name:saved.name,path:saved.relativePath,mime:saved.mime,size:saved.size,quote}])
                     }
-                    setChatFiles(current => [...current, ...uploaded])
-                    notify(`已上传 ${uploaded.length} 个附件`)
-                  } catch (error) { notify(error.message, true) }
+                  } catch(error){ notify('未添加该附件：'+error.message,true) }
+                  finally{setBusy(false)}
                 },
               }),
               h('button', { className: 'sh-btn primary', disabled: busy || recording || text.trim() === '', onClick: () => void send() }, busy ? '处理中…' : '奏呈'),
@@ -6856,7 +6908,7 @@ const SSLComponents = {
         current&&h('button',{style:{justifySelf:'start'},className:'sh-btn sh-back',onClick:back},'← 返回成果列表'),
         current&&h('div',{className:'outcome-title'},h('h2',null,current.title),
           current.action&&h('button',{className:'sh-btn primary',onClick:()=>current.t?setOpenTask(current.t):open(current.records[0].id)},current.t?'前往验收':current.action==='待指定定稿'?'指定定稿与批阅':'前往批阅')),
-        h(DocumentPanel,{key:'documents'}),
+        h('div',{className:'outcome-tools'},!current&&h('h2',null,'交付成果'),h(DocumentPanel,{key:'documents'})),
         !current&&(candidates.length>0||filter!=='all')&&h('div',{className:'outcome-nav',role:'group','aria-label':'成果范围'},
           groups.map(([key,label,items])=>h('button',{key,'aria-pressed':key===filter,onClick:()=>setFilter(key)},label,h('span',null,items.length)))),
         (candidates.length>0||query||filter!=='all')&&h('input',{className:'sh-input','aria-label':'搜索成果',value:query,placeholder:'搜索奏折、工作包或定稿文件名',onChange:e=>{search(e.target.value);select(null)}}),
@@ -7960,7 +8012,7 @@ const SSLComponents = {
         filter==='需恢复'&&h('div',null,h('h3',null,'异常恢复中心'),
           h('p',null,'协办待裁决满 60 分钟提示跟进。点击奏折查看续办或整改选项，核验文件不会启动模型。')),
         rows.length>0&&h('div',{className:'team-filter'},
-          ['待批阅','新进展','已办结'].map(k=>h('button',{key:k,className:'team-focus','aria-pressed':filter===k,onClick:()=>change({filter:filter===k?'全部':k})},k+' · '+select(k).length)),
+          ['待批阅','新进展','已办结'].filter(k=>filter===k||select(k).length).map(k=>h('button',{key:k,className:'team-focus','aria-pressed':filter===k,onClick:()=>change({filter:filter===k?'全部':k})},k+' · '+select(k).length)),
           filter==='全部'&&select('待处理').length>0&&h('button',{className:'team-focus',onClick:()=>change({filter:'待处理'})},'只看待处理 · '+select('待处理').length),
           filter==='待处理'&&h('button',{className:'team-focus',onClick:()=>change({filter:'全部'})},'返回全部')),
         !shown.length?h('small',{role:'status'},!rows.length?'此范围暂无任务。':filter==='新进展'?'暂无未读进展。':'暂无匹配的任务。'):
@@ -8154,7 +8206,7 @@ const SSLComponents = {
             h('button',{className:'sh-btn primary',disabled:!note.trim()||note.length>1000,onClick:()=>finish(note)},request.submit))))
     }
 
-    function OrchestrationView({ editOffice,children,lookup,state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
+    function OrchestrationView({ refreshId,editOffice,children,lookup,state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
       const [busy, setBusy] = React.useState(false)
       const [choices,storeChoices]=React.useState(()=>new Map())
       const setCandidate=entry=>storeChoices(prev=>new Map(prev).set(entry.key,entry))
@@ -8349,16 +8401,39 @@ const SSLComponents = {
       const length=brief.trim().length+(previous?previous.question.length+previous.reply.length:0)
       const tooLong=length>8000
       const [stats,setStats]=React.useState([])
-      const load = React.useCallback(async () => {
+      const resources=React.useRef(new Map()).current
+      const [partial,showPartial]=React.useState('')
+      const load = React.useCallback(async (background=false) => {
         const seq=++loadSerial.current
+        const missing=[]
+        async function optional(path,name,field,ttl){
+          const previous=resources.get(path)
+          if(background===true&&previous&&Date.now()-previous.time<ttl)return previous.value
+          try{
+            const value=await api(path)
+            if(field&&!Array.isArray(value[field]))throw Error('数据不完整')
+            if(seq===loadSerial.current)resources.set(path,{value,time:Date.now()})
+            return value
+          }catch(error){
+            if(/403|401|forbidden|无权|登录/.test(error.message))throw error
+            missing.push(previous?name+'（上次更新 '+new Date(previous.time).toLocaleTimeString()+'）':name)
+            return previous?.value||(field?{[field]:[]}:null)
+          }
+        }
         try {
-          const [a,b,c,d,e,f,g] = await Promise.all([api('/libu/edicts?projectId='+encodeURIComponent(projectId||'')),api('/libu/treasury'),api('/libu/catalog'),api('/libu/samples'),api('/libu/execution'),api('/libu/lessons?projectId='+encodeURIComponent(projectId||'')),api('/libu/lessons')])
+          const q='?projectId='+encodeURIComponent(projectId||'')
+          const [a,b,c,d,e,f,g]=await Promise.all([
+            api('/libu/edicts'+q),optional('/libu/treasury','统计','',30000),
+            optional('/libu/catalog','名册','catalog',300000),optional('/libu/samples','样例','samples',300000),
+            api('/libu/execution'),projectId?optional('/libu/lessons'+q,'经验','lessons',60000):null,
+            optional('/libu/lessons','经验','lessons',60000)])
           if(seq!==loadSerial.current)return
           if (![a.edicts,c.catalog,d.samples,e.models].every(Array.isArray)) throw new Error('返回数据不完整')
           markLoaded(projectId);setLessons(projectId?[...f.lessons,...g.lessons]:g.lessons)
           setOrder(a.queue||[]);setStats(a.performance||[]);setEdicts(a.edicts.filter(x=>!x.sourceTaskId||(projectId&&x.projectId===projectId))); setTreasury(b); setCatalog(c.catalog); setSamples(d.samples); setExecution(e)
           setModel(old=>old||e.models[0]||'')
           setChannel(old=>old??(e.hostModels?.length?pair(e.hostModels[0]):''))
+          showPartial([...new Set(missing)].join('、'))
           setFailure('')
         } catch(error) { if(seq===loadSerial.current)setFailure(/403|401|forbidden/.test(error.message)?'无权访问，请检查宿主登录状态':error.message) }
         finally { if(seq===loadSerial.current)setLoading(false) }
@@ -8366,9 +8441,9 @@ const SSLComponents = {
       React.useEffect(()=>{
         void load()
         const stop=onReturn(load)
-        const timer=window.setInterval(load,5000)
+        const timer=window.setInterval(()=>{if(document.visibilityState!=='hidden')return load(true)},5000)
         return ()=>{stop();window.clearInterval(timer)}
-      },[load])
+      },[load,refreshId])
 
       const totals = treasury?.totals || {}
       const projectTasks=state.tasks.filter(t=>t.projectId===projectId)
@@ -8589,6 +8664,7 @@ const SSLComponents = {
         h('small',{role:!model?'status':undefined},host?'可能外发并产生费用':!model||(!item&&!judgeTarget)?'请打开设置检查模型':'仅使用本机算力'))
       return h(WorkContext.Provider,{value:{receipt,judgeTarget,hostWarning,busy,revise,edicts,open:inspect,projectTasks,setOpenTask}},
         children,
+        partial&&h('div',{className:'sh-muted',role:'status'},partial+'暂未更新 ',h('button',{className:'sh-btn',onClick:()=>load(true)},'重试')),
         sheet&&h(DecisionSheet,{key:sheet.key,request:sheet,finish:note=>{
           showSheet(null)
           if(!note)return
@@ -8924,6 +9000,12 @@ const SSLComponents = {
       const [openTask, setOpenTask] = React.useState(null)
       const [modal, setModal] = React.useState(null)
       const drawerDrafts=React.useRef(new Map()).current
+      React.useEffect(()=>{
+        const protect=e=>{if(drawerDrafts.size){e.preventDefault();e.returnValue=''}}
+        window.addEventListener('beforeunload',protect)
+        return ()=>window.removeEventListener('beforeunload',protect)
+      },[drawerDrafts])
+      const [refreshId,forceRefresh]=React.useState(0)
       const formKey=JSON.stringify([modal?.type,modal?.project?.id||projectId,modal?.project?.updatedAt,modal?.draft])
       const finishForm=()=>{drawerDrafts.delete(formKey);setModal(null)}
       const [toast, setToast] = React.useState(null)
@@ -8942,8 +9024,8 @@ const SSLComponents = {
         setOpenTask(current => current === null ? null : payload.state.tasks.find(task => task.id === current.id) || null)
         if (!projectId && payload.state.projects[0]) setProjectId(payload.state.projects[0].id)
       }, [projectId])
-      React.useEffect(() => { void reload().catch(error => {setLoadError(true);notify(error.message, true)}); void api('/models').then(payload => setModels(payload.models)).catch(() => notify('模型列表加载失败，可稍后刷新重试', true)); void api('/skills').then(payload => {setSkills(payload.skills);if(payload.warning)notify(payload.warning,true)}).catch(() => notify('技能列表加载失败，可稍后刷新重试', true)) }, [])
-      React.useEffect(() => { if (openTask !== null || modal !== null) return undefined; const refresh=()=>void reload().catch(() => {}); const stop=onReturn(refresh); const timer=window.setInterval(refresh,12000); return ()=>{stop();window.clearInterval(timer)} }, [reload, openTask, modal])
+      React.useEffect(() => { void reload().catch(error => {setLoadError(true);notify(error.message, true)}); void api('/models').then(payload => setModels(payload.models)).catch(() => notify('模型列表加载失败，可稍后刷新重试', true)); void api('/skills').then(payload => {setSkills(payload.skills);if(payload.warning)notify(payload.warning,true)}).catch(() => notify('技能列表加载失败，可稍后刷新重试', true)) }, [refreshId])
+      React.useEffect(() => { if (openTask !== null || modal !== null) return undefined; const refresh=()=>{if(document.visibilityState!=='hidden')return reload().catch(()=>setLoadError(true))}; const stop=onReturn(refresh); const timer=window.setInterval(refresh,12000); return ()=>{stop();window.clearInterval(timer)} }, [reload, openTask, modal])
 
       const run = async fn => { setBusy(true); try { await fn(); await reload() } catch (error) { notify(error.message, true) } finally { setBusy(false) } }
       if (state === null) return h('div', { 'data-sansheng': '' }, h('style', null, CSS), h('div', { className: 'sh-body' }, loadError?h(Empty,{text:'暂时无法读取数据，请检查宿主连接',action:'重新加载',onAction:()=>{setLoadError(false);void reload().catch(()=>setLoadError(true))}}):'正在进入三省六部…'))
@@ -9028,7 +9110,7 @@ const SSLComponents = {
         h(InkScroll),
         h('header', { className: 'sh-head' },
           h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, '三省六部'))), h('div', { className: 'sh-actions' }, h(QuickJump,{items:shortcuts,visit:jump}),h('button',{className:'sh-btn',onClick:()=>setChatOpen(true)},'君臣密奏'),
-            h('button',{className:'sh-btn','aria-label':'刷新',title:'刷新',onClick:()=>void reload().catch(error=>notify(error.message,true))},'↻'))),
+            h('button',{className:'sh-btn','aria-label':'刷新',title:'刷新',onClick:()=>forceRefresh(x=>x+1)},'↻'))),
           h('nav',{className:'sh-tabs','aria-label':'三省六部'},tabItems.map(([id,label,title])=>
             h('button',{key:id,className:'sh-tab',title,'aria-label':label,'aria-current':parent===id?'page':undefined,
               onClick:()=>visit(id)},label))),
@@ -9049,7 +9131,7 @@ const SSLComponents = {
               [...sections[parent],...(parent==='值房'?access:[])].map(navButton)):
               h('span',{className:'court-caption'},'办差成果中心')),
           h('div',{className:'sh-workspace'},
-          h('div',{hidden:!court&&!openTask},h(OrchestrationView,{editOffice:id=>{officeTarget.current=id;setTab('roles')},lookup:q=>{setPmiQuery(q);setTab('pmi')},projectId:project?.id,state,notify,onReload:reload,page:tab,go:setTab,decree,setChatOpen,setProjectId,setModal,setOpenTask},
+          h('div',{hidden:!court&&!openTask},h(OrchestrationView,{refreshId,editOffice:id=>{officeTarget.current=id;setTab('roles')},lookup:q=>{setPmiQuery(q);setTab('pmi')},projectId:project?.id,state,notify,onReload:reload,page:tab,go:setTab,decree,setChatOpen,setProjectId,setModal,setOpenTask},
             openTask !== null ? h(TaskDrawer, { drafts:drawerDrafts,key:JSON.stringify([openTask.projectId,openTask.id]),viewEdict:id=>{setOpenTask(null);setTab('朝堂');setDecree({id})},task: state.tasks.find(t=>t.id===openTask.id&&t.projectId===openTask.projectId)||openTask, project: state.projects.find(item => item.id === openTask.projectId), onClose: () => setOpenTask(null), onChanged: reload, notify }) : null)),
           tab==='board'&&!project&&h(Empty,{text:'请先建立项目章程。',action:'新建项目',onAction:()=>setModal({type:'project'})}),
           h('div', { id: 'sh-panel-host' },

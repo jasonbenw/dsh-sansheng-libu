@@ -1,3 +1,4 @@
+import { chatPlan } from './src/chat-plan.mjs'
 /**
  * 三省六部框架 — DSH 宿主层。
  * 提供项目台账、PMP 门禁、审批审计、模型枚举、真实子智能体派单与模型可调用工具。
@@ -59,7 +60,8 @@ const ROUTE_FIELDS = {
   '/role/config': ['roleRevision','roles', 'concurrency', 'theme', 'chatMode', 'fastNoThinking'],
   '/models/probe-and-apply': ['provider'],
   '/models/optimize': ['contextLength'],
-  '/chat/send': ['message', 'mode', 'projectId', 'department', 'chatId', 'files'],
+  '/chat/preview': ['message','mode','projectId','department','chatId','files'],
+  '/chat/send': ['confirm','token','requestId','message', 'mode', 'projectId', 'department', 'chatId', 'files'],
   '/chat/history': ['chatId'],
   '/chat/list': ['projectId'],
   '/chat/delete': ['chatId'],
@@ -304,6 +306,7 @@ export function apply(ctx) {
     auditEvent(draft, { action, target, detail: clean(detail, 1000), by })
   }
 
+  const activeChats = new Set()
   const mutate = (fn) => store.mutate(fn)
 
   const createTask = (input, by = '项目经理', draft = undefined) => {
@@ -446,10 +449,9 @@ export function apply(ctx) {
       if (event?.type !== 'assistant/message') continue
       const message = event?.data?.message ?? event?.data
       const content = Array.isArray(message?.content) ? message.content : []
-      // 推理模型可能把正文放在 reasoning 块里，这里一并兼容。
       const text = content
-        .filter(block => block?.type === 'text' || block?.type === 'reasoning')
-        .map(block => String(block.text ?? block.reasoning ?? ''))
+        .filter(block => block?.type === 'text')
+        .map(block => String(block.text ?? ''))
         .join('')
         .trim()
       if (text !== '') latest = text
@@ -505,6 +507,7 @@ export function apply(ctx) {
     if (effectiveProvider === '' || effectiveModel === '') {
       throw new Error(`${role.name} 尚未配置模型：请在「官员配置」中选择 provider 与模型，或先设置宿主默认模型`)
     }
+    if(options.expected&&(options.expected.provider!==effectiveProvider||options.expected.model!==effectiveModel))throw Error('目标已变化，请重新核对')
     const targetModel = effectiveModel
     // 不同 provider 的「关闭推理」档位命名不同：
     // Bionic（oMLX）用 off，云端 our-free-model 用 disabled。
@@ -563,8 +566,9 @@ export function apply(ctx) {
     // 本机推理与探测共用一条串行通道，避免互相堵塞导致假超时。
     const isLocalProvider = effectiveProvider === DEFAULT_LOCAL_PROVIDER
     const timeoutMs = isLocalProvider ? 240000 : 180000
-    return withLocalGate(localGate, effectiveProvider, async () => {
-      agent.followup({
+    try {
+    return await withLocalGate(localGate, effectiveProvider, async () => {
+      await agent.followup({
         id: `sansheng:${sessionId}:${Date.now()}`,
         role: 'user',
         content: [{ type: 'text', text: prompt }],
@@ -572,8 +576,15 @@ export function apply(ctx) {
       })
       const deadline = Date.now() + timeoutMs
       while (Date.now() < deadline) {
+        const ended = (agent.session?.surface?.nodes ?? []).some(seq =>
+          Number(seq) > before && agent.session.eventAt?.(seq)?.type === 'turn/end')
+        if (ended) {
+          const error = readTurnFailure(sessionId)
+          if (error) throw Error(error)
+        }
         const reply = readAssistantReply(sessionId, before)
         if (reply !== '') return { reply, sessionId, roleId, roleName: role.name, provider: effectiveProvider, model: targetModel, reasoningEffort: targetEffort }
+        if (ended) throw Error('本轮未收到正式答复，请重试')
         const failure = readTurnFailure(sessionId)
         if (failure !== '') throw new Error(failure)
         await new Promise(resolve => setTimeout(resolve, 300))
@@ -582,9 +593,14 @@ export function apply(ctx) {
       ? `本机模型 ${targetModel} 在 ${timeoutMs/1000} 秒内没有返回。请到「官员配置」用「🔍 探测本机模型」确认该模型是否可用；若不可用，请改选其他本机模型或切到云端通道。`
         : `模型未在 180 秒内返回回复，可稍后重试或切换模型`)
     })
+    } finally {
+      const handle=handles.get(sessionId)
+      handles.delete(sessionId)
+      if(handle)await Promise.resolve().then(()=>handle.dispose()).catch(()=>{})
+    }
   }
 
-  const dispatchTask = async (taskId, department, by = '项目经理') => {
+  const dispatchTask = async (taskId, department, by = '项目经理', expected) => {
     const state = store.snapshot()
     const task = taskById(state, clean(taskId, 80))
     const project = projectById(state, task.projectId)
@@ -604,6 +620,7 @@ export function apply(ctx) {
     const defaultSelection = readDefaultSelection()
     const dispatchProvider = config.provider || defaultSelection?.provider || ''
     const dispatchModel = config.model || defaultSelection?.model || ''
+    if(expected&&(expected.provider!==dispatchProvider||expected.model!==dispatchModel))throw Error('模型已变化，请重新核对')
     const skills = skillInstructions(config,await catalogForRoles())
     const sessionId = `sansheng-${task.id}-${roleId}`
     let agent = agentServices.agents.get(sessionId)
@@ -1188,7 +1205,7 @@ export function apply(ctx) {
     }
 
     if (method === 'GET' && (routePath === '/' || routePath === '/state')) {
-      await store.ready
+      await store.refresh()
       sendJson(res, 200, { ok: true, state: publicState(store.snapshot()), phases: PHASES, statuses: STATUSES, roles: DEFAULT_ROLES, pmi: PMI_KNOWLEDGE })
       return
     }
@@ -1418,94 +1435,74 @@ export function apply(ctx) {
         })
         break
       }
+      case '/chat/preview':
       case '/chat/send': {
-        const message = clean(body.message, 20000)
-        if (message.length < 2) throw new Error('请输入要商议的内容')
-        const mode = body.mode === 'slow' ? 'slow' : 'fast'
-        const requestedChatId = clean(body.chatId, 80)
-        const now = Date.now()
-        // 续接已有会话；没有则新建。历史会话全部保留，不做截断丢弃。
-        const chatId = await mutate(state => {
-          let chat = requestedChatId === '' ? undefined : state.chats.find(row => row.id === requestedChatId)
-          if (chat === undefined) {
-            chat = {
-              id: id('chat'), mode, title: message.slice(0, 40), projectId: clean(body.projectId, 80),
-              department: clean(body.department, 40), createdAt: now, updatedAt: now, messages: [],
-            }
-            state.chats.unshift(chat)
-          } else {
-            chat.mode = mode
-            chat.updatedAt = now
-          }
-          chat.messages.push({ id: id('msg'), role: 'user', at: now, text: message, files: Array.isArray(body.files) ? body.files.slice(0, 20) : [] })
-          audit(state, 'chat.send', chat.id, `${mode === 'fast' ? '快速' : '慢速'}：${message.slice(0, 120)}`)
-          return chat.id
-        })
-        if (mode === 'fast') {
-          // 把该会话最近几轮作为上下文，让模型记得前面聊过什么
-          const context = store.snapshot().chats.find(row => row.id === chatId)?.messages
-            ?.filter(item => item.role === 'user' || item.role === 'assistant')
-            .slice(-6)
-            .map(item => `${item.role === 'user' ? '项目经理' : '丞相'}：${String(item.text ?? '').slice(0, 500)}`)
-            .join('\n') ?? ''
-          // 本机 provider 走直连：宿主 agent 路由附加的系统提示与工具 schema
-          // 会产生十几K token 的 prefill，本机小模型会被直接拖死。
-          const fastConfig = roleConfig(store.snapshot(), 'chengxiang')
-          if (fastConfig.enabled===false) throw new Error('丞相已停用')
-          const guidance = [fastConfig.prompt,dutyGuide(DEFAULT_ROLES.find(r=>r.id==='chengxiang')),skillInstructions(fastConfig,await catalogForRoles())].filter(Boolean).join('\n')
-          const fastProvider = fastConfig.provider || ''
-          if (supportsDirectChat(fastProvider) && fastConfig.model) {
-            // 本机模型输出上限压低：本机推理约 0.25 秒/token，输出越长越慢。
-            const prompt = [guidance,
-              '你是三省六部项目治理框架的丞相。直接给结论，不展开推理，不调用工具，控制在 150 字以内。',
-              context === '' ? '' : `此前对话：${context.slice(-600)}\n本轮问题：`,
-              `项目经理问：${message}`,
-            ].filter(Boolean).join('\n')
-            const reply = await withLocalGate(localGate, fastProvider, () => chatDirect(fastProvider, fastConfig.model, prompt, 768))
-            await mutate(state => {
-              const chat = state.chats.find(row => row.id === chatId)
-              if (chat === undefined) return
-              chat.messages.push({ id: id('msg'), role: 'assistant', at: Date.now(), text: reply, mode: 'fast', roleId: 'chengxiang' })
-              chat.updatedAt = Date.now()
-            })
-            result = { chatId, mode, reply, provider: fastProvider, model: fastConfig.model, local:true }
-            break
-          }
-          const turn = await runChatTurn('chengxiang', [guidance,
-            '【君臣密奏 · 快速模式】直接回答，不走工作流转。',
-            '只给结论与必要依据；不确定的标为待确认；不要创建任务、不要派单、不要调用工具。',
-            '回答控制在 300 字以内，直接给结论，不要展开推理过程，不要复述问题。',
-            context === '' ? '' : `【此前对话记录】\n${context}\n【本轮问题】`,
-            `项目经理问：${message}`,
-          ].filter(Boolean).join('\n'), 'sansheng-chat', { fastMode: store.snapshot().config.fastNoThinking !== false })
-          await mutate(state => {
-            const chat = state.chats.find(row => row.id === chatId)
-            if (chat === undefined) return
-            chat.messages.push({ id: id('msg'), role: 'assistant', at: Date.now(), text: turn.reply, mode: 'fast', roleId: 'chengxiang' })
-            chat.updatedAt = Date.now()
-          })
-          result = { chatId, mode, reply: turn.reply, sessionId: turn.sessionId, roleName: turn.roleName, provider: turn.provider, model: turn.model }
-        } else {
-          const state = store.snapshot()
-          const project = state.projects.find(row => row.id === clean(body.projectId, 80))
-          if (project === undefined) throw new Error('慢速模式需要先选择一个项目，才能走三省六部流转')
-          if (project.phase !== 'executing' || project.review?.status !== 'approved') throw new Error('该项目尚未准奏，无法走慢速流转；请先在项目章程中完成门下审议与准奏')
-          const department = ROLE_IDS.has(clean(body.department, 40)) ? clean(body.department, 40) : 'shangshu'
-          const task = await mutate(draft => {
-            const created = createTask({
-              projectId: project.id, title: `议事·${message.slice(0, 40)}`, description: message,
-              acceptance: '按三省六部流程产出可核验的结论与交付物', department, domain: '整合', priority: 'normal',
-            }, '丞相', draft)
-            return created
-          })
-          await dispatchTask(task.id, department, '丞相')
-          result = { chatId, mode, taskId: task.id, department, roleName: roleOf(state, department).name, reply: '已按三省六部流程立旨派单，结果将在看板任务卡中回奏。' }
-          await mutate(state => {
-            const chat = state.chats.find(row => row.id === chatId)
-            if (chat === undefined) return
-            chat.messages.push({ id: id('msg'), role: 'assistant', at: Date.now(), text: result.reply, mode: 'slow', taskId: task.id, roleId: department })
-          })
+        const department=body.mode === 'slow' && ROLE_IDS.has(body.department)?body.department:'shangshu'
+        const target=body.mode==='slow'?department:'chengxiang'
+        const plan=()=>chatPlan(body,store.snapshot(),roleConfig(store.snapshot(),target),readDefaultSelection(),supportsDirectChat)
+        const {mode,projectId,requested,project,message,input,files,context,key,preview}=plan()
+        if(routePath==='/chat/preview'){
+          sendJson(res,200,{ok:true,result:preview})
+          return
         }
+        const requestId=clean(body.requestId,90)
+        if(!/^[\w-]{8,90}$/.test(requestId)||body.confirm!==true||body.token!==preview.token)
+          throw Error('模型或引用范围已变化，请重新核对后发送')
+        const done=store.snapshot().chats.find(c=>c.messages.some(m=>m.requestId===requestId&&m.role==='assistant'))
+        if(done){
+          const answer=done.messages.find(m=>m.requestId===requestId&&m.role==='assistant')
+          if(answer.key!==key)throw Error('请重新打开对话核对已提交内容')
+          result={chatId:done.id,mode,reply:answer.text,taskId:answer.taskId,...preview}
+          break
+        }
+        const chatId=requested||id('chat')
+        const locks=['request:'+requestId,...(requested?['chat:'+requested]:[])]
+        if(locks.some(lock=>activeChats.has(lock)))throw Error('本轮仍在处理中，请稍候')
+        for(const lock of locks)activeChats.add(lock)
+        try{
+          if(mode === 'fast'){
+            const fastConfig=roleConfig(store.snapshot(),'chengxiang')
+            const guidance=[fastConfig.prompt,dutyGuide(DEFAULT_ROLES.find(r=>r.id==='chengxiang')),skillInstructions(fastConfig,await catalogForRoles())].filter(Boolean).join('\n')
+            if(plan().preview.token!==preview.token)throw Error('配置已变化，请重新核对')
+            const prompt=[guidance,'【君臣密奏 · 快速模式】只答复当前问题，给出结论与必要依据，不调用工具，不展开推理。',context?'【此前对话】\n'+context:'','【本轮问题】\n'+input].filter(Boolean).join('\n')
+            const {provider,model,local}=preview
+            const turn=local?{reply:await withLocalGate(localGate,provider,()=>chatDirect(provider,model,prompt,768)),provider,model}
+              :await runChatTurn('chengxiang',prompt,'sansheng-chat-'+chatId+'-'+id('turn'),{fastMode:store.snapshot().config.fastNoThinking!==false,expected:preview})
+            if(!turn.reply?.trim())throw Error('未收到正式答复，请重试')
+            result={...turn,chatId,mode,local}
+          }else{
+            if(!agentServices)throw Error('宿主暂不可派单，请稍后重试')
+            const task=await mutate(draft=>{
+              const existing=draft.tasks.find(t=>t.chatRequest===requestId)
+              if(existing){
+                if(existing.chatKey!==key)throw Error('请先核对已登记的工作包')
+                return existing
+              }
+              if(plan().preview.token!==preview.token)throw Error('项目或配置已变化，请重新核对')
+              const created=createTask({projectId,title:'议事·'+message.slice(0,40),description:input,
+                acceptance:'按三省六部流程产出可核验的结论与交付物',department,domain:'整合',priority:'normal'},'丞相',draft)
+              Object.assign(created,{attachments:files,chatRequest:requestId,chatKey:key})
+              return created
+            })
+            let reply='已立旨派单，可在御案查看进度。'
+            if(!task.dispatch)try{await dispatchTask(task.id,department,'丞相',preview)}
+            catch{reply='已登记，尚未确认派单。请在御案核对该工作包，避免重复提交。'}
+            result={chatId,mode,taskId:task.id,department,roleName:roleOf(store.snapshot(),department).name,reply}
+          }
+          await mutate(state=>{
+            let chat=state.chats.find(c=>c.id===chatId)
+            if(!chat){
+              if(requested)throw Error('原对话已删除，未恢复该对话')
+              chat={id:chatId,title:message.slice(0,40),projectId,department:target,createdAt:Date.now(),messages:[]}
+              state.chats.unshift(chat)
+            }
+            chat.mode=mode
+            chat.updatedAt=Date.now()
+            chat.messages.push({id:id('msg'),role:'user',at:chat.updatedAt,text:message,files,requestId},
+              {id:id('msg'),role:'assistant',at:chat.updatedAt,text:result.reply,mode,roleId:target,taskId:result.taskId,requestId,key})
+            audit(state,'chat.send',chatId,mode==='fast'?'快速答复':'转办工作包')
+          })
+        }finally{for(const lock of locks)activeChats.delete(lock)}
         break
       }
       case '/chat/history': {
@@ -1536,8 +1533,8 @@ export function apply(ctx) {
         result = await mutate(state => {
           const index = state.chats.findIndex(row => row.id === chatId)
           if (index === -1) throw new Error('没有找到这个会话')
-          const [removed] = state.chats.splice(index, 1)
-          audit(state, 'chat.delete', chatId, removed?.title ?? chatId)
+          state.chats.splice(index, 1)
+          audit(state, 'chat.delete', chatId, chatId)
           return { id: chatId, deleted: true }
         })
         break

@@ -259,7 +259,7 @@ export function transition(project, task, next) {
   task.updatedAt = Date.now()
 }
 export function publicState(state) {
-  const {customSkills,...publicLedger}=state
+  const {customSkills,chats,...publicLedger}=state
   return {
     ...publicLedger,
     projects: state.projects.map(project => ({

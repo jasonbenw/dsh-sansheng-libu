@@ -45,12 +45,13 @@
     "locale/*.json",
     "skills",
     "src",
+    "scripts/check-syntax.mjs",
     "src/engine-b",
     "screenshots.json"
   ],
   "scripts": {
     "test": "node --test tests/sansheng-liubu/*.test.mjs",
-    "check": "node --check index.js && node --check client.js && node --check src/*.js"
+    "check": "node scripts/check-syntax.mjs"
   },
   "dsh": {
     "bundle": {
