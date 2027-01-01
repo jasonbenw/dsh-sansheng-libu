@@ -2,17 +2,29 @@
 
 把一件事从提出要求办到交付定稿。你可以先问丞相，再让多个部门分头办理，最后在一处核对原稿、修订稿和批注。适用于 DeepSeek Harness（DSH），其他智能体可通过 MCP 接入获准的功能。
 
-[下载 3.2.0 安装包](https://github.com/jasonbenw/dsh-sansheng-libu/releases/download/v3.2.0/dsh-sansheng-libu-3.2.0.tgz) · [首次使用](docs/START.md) · [智能体接入](docs/AGENT_INTEGRATION.md) · [版本记录](docs/RELEASES.md)
+## 首选安装方式 · 复制包名即可
 
-**直接安装，无需添加索引源**　打开 DSH「插件 → 添加插件」，粘贴下面的包名，核对来源后点「安装 → 立即启用」。
+在 DSH 打开 **插件 → 添加插件**，将下面一行粘贴到「包名或地址」。使用默认安装源即可，无需添加社区索引。
 
 ```text
 dsh-sansheng-libu
 ```
 
-已有旧版？打开「插件 → 我的 → 三省六部框架」，点「重新检查」，确认版本后升级。使用压缩包或本地链接安装的用户请先看[安装图解与升级说明](docs/START.md)。
+核对 [npm 包名与来源](https://www.npmjs.com/package/dsh-sansheng-libu)，点 **安装 → 立即启用**。在侧栏打开「三省六部框架」即可开始使用。
 
-「发现」只搜索已选索引。若搜不到或仍显示旧版，可直接使用上面的包名安装，已安装的用户无需重复安装。
+| ① 粘贴包名，确认安装 | ② 安装完成，立即启用 |
+| --- | --- |
+| [![填写完整包名](screenshots/v32-add.jpg)](screenshots/v32-add.jpg) | [![核对版本并立即启用](screenshots/v32-enable.jpg)](screenshots/v32-enable.jpg) |
+
+**已有旧版**　先等任务结束并备份资料。通过 npm 安装的用户打开「插件 → 三省六部框架 → 版本信息」，等待检查完成，再点「升级到 3.2.0 → 更新」。无需添加索引或先卸载。[查看升级大图与其他安装来源](docs/START.md#升级已有插件)
+
+| ③ 确认升级前后的版本 | ④ 更新完成，核对运行状态 |
+| --- | --- |
+| [![确认从 3.1.0 更新到 3.2.0](screenshots/v32-confirm.jpg)](screenshots/v32-confirm.jpg) | [![新版已开始运行](screenshots/v32-done.jpg)](screenshots/v32-done.jpg) |
+
+**想在「发现」里搜索？**　已有社区源可搜索「三省六部」。新环境需要先启用「自定义插件索引」并添加来源。[查看 DSH Open 和 Awesome 安装图解](docs/START.md#通过社区发现安装)
+
+[安装与首次使用](docs/START.md) · [离线安装包](https://github.com/jasonbenw/dsh-sansheng-libu/releases/download/v3.2.0/dsh-sansheng-libu-3.2.0.tgz) · [智能体接入](docs/AGENT_INTEGRATION.md) · [版本记录](docs/RELEASES.md)
 
 **第一次试用**　打开「值房 → 初入朝堂」预演流程。实际办差前请核对模型、外发范围和费用。以下为虚构书展项目的隔离演示，未使用真实业务材料。
 
