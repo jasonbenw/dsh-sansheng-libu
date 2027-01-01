@@ -1,0 +1,17 @@
+.sh-jade .sh-tab .flow-badge{display:inline-block;min-width:1.3em;margin-left:3px;padding:0 3px;font:600 11px/1.45 system-ui;color:white;background:#973e30;border-radius:1em;vertical-align:middle}
+.sh-jade .flow-head .flow-bell{width:auto;white-space:nowrap;margin-left:auto;border-radius:6px;border:none;background:none;color:inherit;font-size:12px;cursor:pointer;padding:5px}
+.sh-jade .flow-head .flow-bell[aria-pressed=true]{color:#18665b;text-decoration:underline;text-underline-offset:4px}
+.sh-jade .case-problem{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:#7c3728;background:#fff4e4;border-left:3px solid #a45036;padding:8px 12px;margin:6px 0;font-size:14px}
+.sh-jade .case-problem span{flex:1 1 14em;overflow-wrap:anywhere}
+.sh-jade .review-strip{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-block:6px}
+.sh-jade .review-strip>.revision-nav{margin:0;gap:4px}
+.sh-jade .review-strip .proof-progress{margin-left:auto}
+.sh-jade .review-strip progress{width:56px;height:6px;accent-color:#236658}
+.sh-jade .sh-diff .pair-change:focus-within{outline:2px solid #23726a;outline-offset:-2px}
+.sh-jade .sh-diff [data-review]{scroll-margin-top:54px}
+@container imperial (max-width:550px){
+ .sh-jade .review-strip .proof-progress{margin-left:0}
+ .sh-jade .review-strip progress{display:none}
+ .sh-jade .flow-head{flex-wrap:wrap}
+}
+.sh-jade .flow-badge:after{content:attr(data-count)}

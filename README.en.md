@@ -1,12 +1,12 @@
-# Three Departments and Six Ministries 3.1
+# Three Departments and Six Ministries 3.2
 
-[Illustrated walkthrough](docs/DETAIL.md) · [Release](https://github.com/jasonbenw/dsh-sansheng-libu/releases/tag/v3.1.0)
+[Illustrated walkthrough](docs/DETAIL.md) · [Release](https://github.com/jasonbenw/dsh-sansheng-libu/releases/tag/v3.2.0)
 
 Follow a task from the initial brief to a signed delivery. Compare revisions, review Word comments one at a time, and keep internal records separate from the external package. The top-right conversation panel is now called 君臣密奏. Screenshots use fictional examples.
 
 A multi-agent project-governance and PMP workspace for DeepSeek Harness (DSH) project managers: the Secretariat drafts, the Censor reviews independently, the Department of State Affairs dispatches, and the six ministries execute — connected by a local project ledger, deliverable evidence, and audit records across initiation, planning, review, execution, acceptance, and archive.
 
-Version 3.1 adds a compact review queue, split-screen reading, direct approval from deliveries, and page-scoped drafts. Save important edits before reloading.
+Version 3.2 adds optional background progress alerts, recovery guidance and an unread revision filter. It also includes a compact review queue, split-screen reading, direct approval from deliveries, and page-scoped drafts. Save important edits before reloading.
 
 ## Features
 

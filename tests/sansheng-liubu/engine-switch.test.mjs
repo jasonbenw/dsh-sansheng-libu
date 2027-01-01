@@ -424,12 +424,21 @@ test('统一朝堂、下旨、路线与官职配置',async t=>{
   await input(inputs[2],'第二版模拟说明')
   await click(button('保存新版本'))
   assert.ok(!editor.textContent.includes('第 2 版'))
+  // 版本列表来自保存后的重新读取，等待指定技能版本，保留后面的独立接口核验。
+  const waitForSkill=async version=>{
+    const shown=()=>Array.from(editor.querySelectorAll('option')).some(o=>o.value==='界面验证'&&o.textContent.includes('第 '+version+' 版'))
+    const deadline=Date.now()+5000
+    while(!shown()&&Date.now()<deadline)await act(async()=>new Promise(r=>setTimeout(r,40)))
+    assert.ok(shown(),'未完成技能第 '+version+' 版保存')
+  }
   window.confirm=()=>true
   await click(button('保存新版本'))
+  await waitForSkill(2)
   assert.ok(editor.textContent.includes('第 2 版'))
   await click(button('引用为草稿'))
   assert.equal(inputs[2].value,'只输出模拟材料')
   await click(button('保存新版本'))
+  await waitForSkill(3)
   const stored=await callApi(harness,'GET','/sansheng-api/skills')
   const skill=stored.body.skills.find(s=>s.name==='界面验证')
   assert.equal(skill.version,3)

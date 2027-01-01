@@ -2,7 +2,7 @@
 
 适用于 DeepSeek Harness（DSH）。以下截图来自 macOS 上的 DSH 0.3.0-rc.5 隔离环境，使用模拟材料。核对包名 **`dsh-sansheng-libu`**，末尾为 `libu`。对应 [npm 正式包](https://www.npmjs.com/package/dsh-sansheng-libu) 和 [jasonbenw 的源码仓库](https://github.com/jasonbenw/dsh-sansheng-libu)。
 
-当前稳定版为 **3.1.0**。下方安装和升级图解保留 3.0.0 到 3.0.1 的历史示例。请以当前索引显示的目标版本为准。[查看新版界面](../docs/DETAIL.md)
+当前稳定版为 **3.2.0**。下方安装和升级图解保留 3.0.0 到 3.0.1 的历史示例。请以当前索引显示的目标版本为准。[查看新版界面](../docs/DETAIL.md)
 
 ## 1　搜索三省六部
 
@@ -16,7 +16,7 @@ https://raw.githubusercontent.com/jasonbenw/dsh-sansheng-libu/main/market/index.
 
 ## 2　安装后点「立即启用」
 
-选择「三省六部框架」，核对包名和版本，在宿主确认窗口点「安装」。安装完成后点「立即启用」，侧栏会出现「三省六部框架」。首次打开可从「值房 → 初入朝堂」开始预演。如果索引暂时无法连接，也可以在「已安装 → 添加插件」中输入完整包名与版本 `dsh-sansheng-libu@3.1.0`。
+选择「三省六部框架」，核对包名和版本，在宿主确认窗口点「安装」。安装完成后点「立即启用」，侧栏会出现「三省六部框架」。首次打开可从「值房 → 初入朝堂」开始预演。如果索引暂时无法连接，也可以在「已安装 → 添加插件」中输入完整包名与版本 `dsh-sansheng-libu@3.2.0`。
 
 ![安装成功后立即启用](installed.png)
 
@@ -36,6 +36,6 @@ https://raw.githubusercontent.com/jasonbenw/dsh-sansheng-libu/main/market/index.
 
 - **旧压缩包或本地链接没有更新按钮**　DSH 按安装来源决定能否检查更新。先备份原配置和业务数据，旧压缩包需在同一配置改用同名 npm 包。本地开发链接由开发目录维护，避免再安装一份。
 - **只有「已安装」没有侧栏入口**　打开插件详情启用插件。请使用有效的 DSH 所有者会话，重新从宿主打开页面。
-- **某个源显示加载失败**　刷新或切换索引源。不同社区的收录和审核相互独立。索引暂不可用时还可下载 [GitHub 发行附件](https://github.com/jasonbenw/dsh-sansheng-libu/releases/tag/v3.1.0)。
+- **某个源显示加载失败**　刷新或切换索引源。不同社区的收录和审核相互独立。索引暂不可用时还可下载 [GitHub 发行附件](https://github.com/jasonbenw/dsh-sansheng-libu/releases/tag/v3.2.0)。
 
 [查看九图功能说明](../docs/DETAIL.md) · [首次使用与资料备份](../docs/START.md)
