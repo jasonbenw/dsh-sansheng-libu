@@ -3031,6 +3031,25 @@ const SSLComponents = {
  .sh-jade[data-page=值房] .court-duty-state{padding:1px 6px}
 }
 
+/* frontend/progress.css */
+.sh-jade .sh-tab .flow-badge{display:inline-block;min-width:1.3em;margin-left:3px;padding:0 3px;font:600 11px/1.45 system-ui;color:white;background:#973e30;border-radius:1em;vertical-align:middle}
+.sh-jade .flow-head .flow-bell{width:auto;white-space:nowrap;margin-left:auto;border-radius:6px;border:none;background:none;color:inherit;font-size:12px;cursor:pointer;padding:5px}
+.sh-jade .flow-head .flow-bell[aria-pressed=true]{color:#18665b;text-decoration:underline;text-underline-offset:4px}
+.sh-jade .case-problem{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:#7c3728;background:#fff4e4;border-left:3px solid #a45036;padding:8px 12px;margin:6px 0;font-size:14px}
+.sh-jade .case-problem span{flex:1 1 14em;overflow-wrap:anywhere}
+.sh-jade .review-strip{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-block:6px}
+.sh-jade .review-strip>.revision-nav{margin:0;gap:4px}
+.sh-jade .review-strip .proof-progress{margin-left:auto}
+.sh-jade .review-strip progress{width:56px;height:6px;accent-color:#236658}
+.sh-jade .sh-diff .pair-change:focus-within{outline:2px solid #23726a;outline-offset:-2px}
+.sh-jade .sh-diff [data-review]{scroll-margin-top:54px}
+@container imperial (max-width:550px){
+ .sh-jade .review-strip .proof-progress{margin-left:0}
+ .sh-jade .review-strip progress{display:none}
+ .sh-jade .flow-head{flex-wrap:wrap}
+}
+.sh-jade .flow-badge:after{content:attr(data-count)}
+/* end frontend/progress.css */
 /* frontend/sheets.css */
 .sh-jade[data-page][data-layout=paper] .paper-form .paper-fields>fieldset{overflow:visible}
 .sh-jade[data-page][data-layout=paper] .paper-form .paper-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px 12px;flex-wrap:wrap}
@@ -3070,6 +3089,57 @@ const SSLComponents = {
 
 `
 
+/* frontend/progress.js */
+    function handlingAdvice(reason,status){
+      const text=String(reason||'')
+      if(/权限|登录|401|403|认证/.test(text))return '请先核对宿主登录状态和访问权限，再刷新办理记录。'
+      if(/文件|原件|附件|签名|路径|摘要/.test(text))return '请先核验本轮成果。缺失或有变动的文件需要重新核对。'
+      if(/429|配额|限流|调用上限|额度/.test(text))return '请核对模型额度和调用上限，恢复后再续办。'
+      if(/断网|超时|网络|连接|fetch|timeout|502|503|504/i.test(text))return '尚不能确认办理结果。先刷新进度，避免重复提交。'
+      if(/模型|400|服务不可用/.test(text))return '请在值房核对模型配置，测试链路后再继续。'
+      if(/冲突|过期|另一窗口|版本已/.test(text))return '内容已变化。请先保留草稿，刷新核对最新版本。'
+      return ({interrupted:'办理中断。请先核验已完成的成果，再决定是否续办。',stopped:'办理已停止。核对已完成步骤后再决定是否继续。',review:'请核对退回意见和涉及的部门，再提交整改。'})[status]||'请先核对办理记录和已生成的成果，再决定是否重试。'
+    }
+
+    function activitySummary(rows){
+      const count=rows.filter(r=>r.fresh).length
+      const urgent=rows.filter(r=>r.fresh&&(r.task?.blocked||r.task?.status==='review'||r.items.some(e=>
+        ['failed','interrupted','council','awaiting-approval','review'].includes(e.status)||e.steps?.some(s=>s.assist?.status==='pending')))).length
+      return {count,urgent,label:count?count+' 项新进展'+(urgent?'，其中 '+urgent+' 项需关注':''):''}
+    }
+
+    function useProgressAlerts(enabled,report,jump){
+      const latest=React.useRef(jump)
+      latest.current=jump
+      const last=React.useRef(new Map())
+      const timer=React.useRef(null)
+      const notice=React.useRef(null)
+      const size=React.useRef(0)
+      React.useEffect(()=>()=>{clearTimeout(timer.current);notice.current?.close?.()},[])
+      React.useEffect(()=>{
+        if(!enabled){clearTimeout(timer.current);timer.current=null;notice.current?.close?.()}
+      },[enabled])
+      return React.useCallback((scope,marks,rows)=>{
+        const previous=last.current.get(scope)
+        last.current.set(scope,marks)
+        const summary=activitySummary(rows)
+        size.current=summary.count
+        report(summary)
+        if(!summary.count){notice.current?.close?.();return}
+        if(!enabled||!previous||!document.hidden||timer.current!=null)return
+        if(!Object.entries(marks).some(([key,m])=>m[1]&&m[0]!==previous[key]?.[0]))return
+        timer.current=setTimeout(()=>{
+          timer.current=null
+          if(!size.current||!document.hidden||window.Notification?.permission!=='granted')return
+          try{
+            const n=new window.Notification('三省六部',{body:'御案有 '+size.current+' 项新进展，点击核对',tag:'sansheng-progress',silent:true})
+            notice.current=n
+            n.onclick=()=>{window.focus();latest.current();n.close()}
+          }catch{/* 系统拒绝时保留御案未读标记 */}
+        },1500)
+      },[enabled,report])
+    }
+/* end frontend/progress.js */
 /* frontend/refresh.js */
     // 仅在请求仍属于当前视图时提交游标，防止慢响应覆盖新结果。
     function createListReader(path,field,request){
@@ -4231,7 +4301,18 @@ const SSLComponents = {
         else drafts.delete(workKey)
       },[workKey,hasDraft,drafts,task.result,result,comment,deliverable,pendingFiles])
 
-      const act = async fn => { setBusy(true); try { await fn(); await onChanged(); } catch (error) { notify(error.message, true) } finally { setBusy(false) } }
+      const [issue,setIssue]=React.useState('')
+      const act=async fn=>{
+        if(busy)return
+        setBusy(true);setIssue('')
+        let submitted=false
+        try { await fn();submitted=true;await onChanged() }
+        catch(error){
+          pages.current?.scrollTo?.(0,0)
+          setIssue(submitted?'操作已提交，请刷新查看最新结果。':handlingAdvice(error.message))
+          if(!submitted)notify(error.message,true)
+        }finally{setBusy(false)}
+      }
       const removeDeliverableFile = (deliverable, file, fileIndex) => act(async () => {
         if (file.path) await api('/attachment/delete', { relativePath: file.path })
         await api('/task/deliverable/remove-file', {
@@ -4285,6 +4366,11 @@ const SSLComponents = {
             h('div',{className:'sh-tools',role:'group','aria-label':'办理视图'},sections.map(([id,label])=>
               h('button',{key:id,'data-view':id,'aria-pressed':view===id,disabled:busy,onClick:()=>chooseView(id)},label))),
             h('div',{ref:pages,className:'case-pages'},
+            issue&&h('div',{role:'alert',className:'case-problem'},
+              h('span',null,issue),
+              h('button',{className:'sh-btn',disabled:busy,onClick:async()=>{
+                try{await onChanged();setIssue('')}catch{setIssue('暂时无法刷新，稍后再核对进度。')}
+              }},'核对进度')),
             tab('results',h('div',{className:'sh-result-body'},
               !task.result&&!task.deliverables?.length&&h('p',null,'暂无成果，可在执行与回奏中填写结果，或登记交付文件。'),
               h(TaskSave.Provider,{value:task.status==='done'||task.dispatch?.edictId?null:{saveText,busy}},
@@ -5827,6 +5913,9 @@ const SSLComponents = {
       const progress=useReview(scope,before,actual,reviewGroups.length)
       const unread=nextUnread(reviewGroups.length,progress)
       const remaining=reviewGroups.length-progress.seen.size
+      const [filterKey,filterReview]=React.useState(null)
+      const canFilter=!large&&index<0&&!context&&remaining>0&&progress.seen.size>0&&!choices?.size&&deskEdit?.active==null
+      const onlyUnread=canFilter&&filterKey===progress.key
       const partial=progress.pending[unread]
       const continueUnread=()=>resume(unread,partial?.side,missingPages(partial)[0])
       const identify=row=>{
@@ -5858,11 +5947,14 @@ const SSLComponents = {
       }
       const toggleContext=!!visible.length&&index<0&&!large&&h('button',{className:'orbit-step pair-toggle','aria-pressed':context,onClick:()=>showContext(!context)},context?'仅看修改':'全文对照')
       return h(React.Fragment,null,
+        h('div',{className:'review-strip',role:'group','aria-label':'核阅操作'},
+        reviewGroups.length>0&&h('progress',{'aria-label':'修改核阅进度',max:reviewGroups.length,value:progress.seen.size}),
+        canFilter&&h('button',{className:'orbit-step','aria-pressed':onlyUnread,disabled:busy,onClick:()=>filterReview(onlyUnread?null:progress.key)},onlyUnread?'显示全部':'只看未核对'),
         receipt&&h('div',{className:'revision-nav proof-progress'},
           progress.last>=0&&!progress.pending[progress.last]&&h('button',{className:'orbit-step',disabled:busy,onClick:()=>resume(progress.last,progress.side,progress.page)},'继续第 '+(progress.last+1)+' 处'),
           h('small',{role:'status'},(remaining?'还有 '+remaining+' 处修改未查看':reviewGroups.length?'全部修改已查看':'正文一致')+(progress.temporary?' · 仅本次有效':'')),
           unread>=0&&h('button',{className:'orbit-step',disabled:busy,onClick:continueUnread},partial?'继续第 '+missingPages(partial)[0]+' 页':progress.last<0?'开始核对':'下一处未看'),toggleContext),
-        !receipt&&groups.length>1&&h('div',{className:'revision-nav'},
+        !receipt&&!onlyUnread&&groups.length>1&&h('div',{className:'revision-nav'},
           h('small',{role:'status'},index<0?'共 '+groups.length+' 处修改':'第 '+(index+1)+' / '+groups.length+' 处'),
           (!decide||large||index>=0)&&h('button',{className:'orbit-step',onClick:()=>step(-1)},'上一处修改'),
           (!decide||large||index>=0)&&h('button',{className:'orbit-step',onClick:()=>step(1)},'下一处修改'),
@@ -5873,15 +5965,15 @@ const SSLComponents = {
           choices?.size>0&&h('small',{role:'status'},'已撤销 '+choices.size+' 处'+(restored?' · 此处保留原文':current<0?' · 仅展示保留的修改':''))),
         !receipt&&reviewGroups.length>0&&h('div',{className:'revision-nav proof-progress'},
           h('small',{role:'status'},'已查看 '+progress.seen.size+' / '+reviewGroups.length+(progress.temporary?' · 仅本次有效':'')),
-          progress.last>=0&&h('button',{className:'orbit-step',disabled:busy,onClick:progress.pending[progress.last]?continueUnread:()=>resume(progress.last,progress.side,progress.page)},progress.pending[progress.last]?'继续第 '+missingPages(partial)[0]+' 页':'继续第 '+(progress.last+1)+' 处'),
-          unread>=0&&progress.last>=0&&unread!==progress.last&&h('button',{className:'orbit-step',disabled:busy,onClick:continueUnread},'下一处未看')),
+          progress.last>=0&&!onlyUnread&&h('button',{className:'orbit-step',disabled:busy,onClick:progress.pending[progress.last]?continueUnread:()=>resume(progress.last,progress.side,progress.page)},progress.pending[progress.last]?'继续第 '+missingPages(partial)[0]+' 页':'继续第 '+(progress.last+1)+' 处'),
+          unread>=0&&unread!==progress.last&&h('button',{className:'orbit-step',disabled:busy,onClick:continueUnread},progress.last<0?'开始核对':'下一处未看')),
+        !receipt&&!onlyUnread&&toggleContext),
         proofs&&h(PageProof,{key:progress.key,open,proofs,groups:reviewGroups,before,after:actual,progress}),
-        !receipt&&toggleContext,
-        h('div',{className:'sh-diff paired',key:index,ref:list,'aria-label':'原稿与修订稿对照'},
+        h('div',{className:'sh-diff paired',key:index+':'+onlyUnread,ref:list,'aria-label':'原稿与修订稿对照'},
         !!visible.length&&h('header',null,h('strong',null,'原稿'),h('strong',null,'修订稿')),
         !receipt&&!visible.length&&h('small',null,'正文一致'),
         large&&h('small',null,'内容较长，按变化区段展示，区段内可能包含相同行。'),
-        pairedRows(visible,before,context&&index<0&&!large).map(({pair,plain},i)=>plain!==undefined?
+        pairedRows(visible,before,context&&index<0&&!large).filter(({pair})=>!onlyUnread||!progress.seen.has(identify(pair[0]))).map(({pair,plain},i)=>plain!==undefined?
           h('section',{key:i,className:'pair-plain'},h('pre',null,plain),h('pre',null,plain)):
           h('section',{key:i,className:'pair-change'},['删','增'].map(opKey=>{
           const row=pair.find(r=>r.op===opKey)
@@ -6099,7 +6191,7 @@ const SSLComponents = {
           h('div',{className:'sheet-head'},h('strong',null,spot?(spot.row.op==='删'?'原稿 · 删除':'新稿 · 新增')+' · '+(spot.index+1)+' / '+groups.length:label),
             h('button',{className:'sh-btn',onClick:()=>dialog.current.close()},'关闭预览')),
           spot&&h('aside',{className:'proof-index','aria-label':'修订目录'},
-            h('strong',null,'修订目录'),
+            h('strong',null,'修订目录'),h('progress',{'aria-label':'修改核阅进度',max:groups.length,value:progress.seen.size}),
             h('small',{role:'status'},'未查看 '+(groups.length-progress.seen.size)+' / '+groups.length),
             h('select',{'aria-label':'定位修订',value:spot.index,disabled:busy,onChange:e=>visit(Number(e.target.value))},
               groups.map((g,i)=>h('option',{key:i,value:i,disabled:!g.some(r=>proofs[r.op])},'第 '+(i+1)+' 处'+(progress.seen.has(i)?' · 已看':'')))),
@@ -7930,7 +8022,7 @@ const SSLComponents = {
       }
       return next
     }
-    function useFlow(edicts,tasks,order,projectId,ready){
+    function useFlow(edicts,tasks,order,projectId,ready,report){
       const cache=React.useRef(new Map())
       const [marks,setMarks]=React.useState({})
       const rows=React.useMemo(()=>flowRows(edicts,tasks.filter(t=>t.projectId===projectId),order),[edicts,tasks,order,projectId])
@@ -7960,6 +8052,7 @@ const SSLComponents = {
           try{if(JSON.stringify(before)!==JSON.stringify(next))window.localStorage.setItem(key,JSON.stringify(next))}catch{}
         }
         setMarks(all)
+        report(projectId||'',all,groups.cards.map(r=>({...r,fresh:r.keys.some(k=>all[k]?.[1])})))
       }
       React.useEffect(()=>sync(),[groups,ready])
       const fresh=key=>!!marks[key]?.[1]
@@ -8049,7 +8142,7 @@ const SSLComponents = {
       return {ref,arrows}
     }
 
-    function PendingDesk({closeDetail,active,flow,position,phases,unavailable,go,open,setOpenTask,status,view,update}){
+    function PendingDesk({alerts,toggleAlerts,closeDetail,active,flow,position,phases,unavailable,go,open,setOpenTask,status,view,update}){
       const {rows,fresh,read}=flow
       const {filter='全部',query='',limits={},urgent=false,board=false}=view
       const change=patch=>update({...view,limits:{},...patch})
@@ -8086,7 +8179,7 @@ const SSLComponents = {
           h('div',{className:'paper-meta'},h('span',null,task?ROLE_NAMES[task.department]||'工作包':items[0]?.sourceTaskId?'项目办差':'独立办差'),h('time',null,(task?.updatedAt||items[0]?.updatedAt)?new Date((task?.updatedAt||items[0]?.updatedAt)).toLocaleDateString('zh-CN'):'')),
           high&&h('strong',{className:'sh-urgent'},'急件'),
           items.length>0&&entry(items[0],keys[0],items.length>1),
-          !finished&&items.length>0&&items[0].status!=='running'&&(filter==='需恢复'||items[0].artifacts?.length>0)&&h(RecoveryCheck,{
+          !finished&&items.length>0&&items[0].status!=='running'&&(filter==='需恢复'||items[0].artifacts?.length>0||['failed','interrupted'].includes(items[0].status))&&h(RecoveryCheck,{
             key:items[0].id+'-'+items[0].updatedAt,item:items[0],go,unavailable,compact:filter!=='需恢复',
             flag:failed=>flag(prev=>{
               const next={...prev}
@@ -8099,7 +8192,9 @@ const SSLComponents = {
             !items.length?h(React.Fragment,null,h('b',null,task.title),h('span',null,task.blocked?'核对阻塞原因':STATUS_LABELS[task.status]||task.status)):(task.blocked?'核对阻塞原因':task.status==='review'?'项目待核':items[0]?.status==='registered'?'回工作包提交验收':'查看原工作包')+' · '+task.title),
           items.length>1&&h('details',null,h('summary',null,(keys.slice(1).some(fresh)?'有新进展 · ':'')+'同类记录共 '+items.length+' 条 · 核对各次编排设置'),items.slice(1).map((e,i)=>entry(e,keys[i+1],true))))
       return h('section',{className:'sh-panel sh-register','aria-label':'御案待办'},
-        h('div',{className:'flow-head'},h('h2',null,'任务流转'),h('button',{type:'button',className:'sh-btn',onClick:()=>{if(active)closeDetail();update({...view,board:!board})}},board?'切换列表':'横向看板'),board&&arrows),
+        h('div',{className:'flow-head'},h('h2',null,'任务流转'),
+          !!window.Notification&&h('button',{className:'flow-bell',type:'button','aria-pressed':alerts,title:'仅在页面后台运行时提醒进展数量，不发送任务内容',onClick:toggleAlerts},alerts?'提醒已开':'后台提醒'),
+          h('button',{type:'button',className:'sh-btn',onClick:()=>{if(active)closeDetail();update({...view,board:!board})}},board?'切换列表':'横向看板'),board&&arrows),
         (rows.length>0||query||urgent||filter!=='全部')&&h('div',{className:'sh-actions sh-search'},
           h('input',{className:'sh-input','aria-label':'搜索待办',placeholder:'搜索正文、工作包或编号',value:query,onChange:e=>change({query:e.target.value})}),
           h('select',{className:'sh-select','aria-label':'筛选待办',value:filter,onChange:e=>change({filter:e.target.value})},
@@ -8253,6 +8348,7 @@ const SSLComponents = {
         }catch(e){set('核验失败 · '+e.message)}finally{wait(false)}
       }
       return h('div',{className:'sh-recover'},
+        compact&&['interrupted','failed'].includes(item.status)&&h('small',null,handlingAdvice(reason,item.status)),
         !compact&&h('strong',null,assist?'协办待裁决'+(elapsed===null?' · 时长待核实':' · 已等 '+Math.max(0,elapsed)+' 分钟'+(elapsed>=60?' · 建议跟进':'')):
           model?'先核对模型和调用上限':item.recheck?.verdict==='reject'?'复核退回 · 核对整改范围':'核对办理记录'),
         !compact&&h('p',null,reason.slice(0,200)||(unavailable?'未发现可用模型，请先核对宿主或本机配置。':'未记录原因，请查看办理卷。')),
@@ -8303,7 +8399,7 @@ const SSLComponents = {
             h('button',{className:'sh-btn primary',disabled:!note.trim()||note.length>1000,onClick:()=>finish(note)},request.submit))))
     }
 
-    function OrchestrationView({ refreshId,editOffice,children,lookup,state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
+    function OrchestrationView({ alerts,toggleAlerts,report,refreshId,editOffice,children,lookup,state, projectId, notify, onReload,page,go,decree,setChatOpen,setProjectId,setModal,setOpenTask }) {
       const [busy, setBusy] = React.useState(false)
       const [choices,storeChoices]=React.useState(()=>new Map())
       const setCandidate=entry=>storeChoices(prev=>new Map(prev).set(entry.key,entry))
@@ -8545,6 +8641,7 @@ const SSLComponents = {
           loadedAt.current={projectId,time:new Date().toLocaleTimeString()}
           markOffline('')
           setFailure('')
+          return true
         } catch(error) {
           if(seq!==loadSerial.current)return
           if(/403|401|forbidden|无权|登录/.test(error.message)){
@@ -8570,7 +8667,20 @@ const SSLComponents = {
       const visibleEdicts=edicts.filter(inRange)
       const rangeTasks=range==='solo'?[]:projectTasks
       const visibleLessons=range==='all'?lessons:lessons.filter(l=>l.edictId?visibleEdicts.some(e=>e.id===l.edictId):range==='project'&&l.projectId===projectId)
-      const flow=useFlow(edicts,state.tasks,order,projectId,!loading&&!failure&&loadedProject===projectId)
+      const alertFlow=useProgressAlerts(alerts,report,()=>{
+        leaveDetail();setRange('all');setDesk({filter:'新进展'});go('pending')
+      })
+      const [problem,warn]=React.useState(null)
+      const flow=useFlow(edicts,state.tasks,order,projectId,!loading&&!failure&&loadedProject===projectId,alertFlow)
+      React.useEffect(()=>{
+        if(!alerts)return
+        const timer=window.setInterval(()=>{
+          if(!document.hidden||window.Notification?.permission!=='granted')return
+          void load(true)
+          void onReload(true).catch(()=>{})
+        },30000)
+        return ()=>window.clearInterval(timer)
+      },[alerts,load,onReload])
       const dutyWork=new Map()
       if(page==='值房')for(const task of projectTasks){
         if(task.status!=='working')continue
@@ -8586,13 +8696,18 @@ const SSLComponents = {
       )
 
       const action = async (route,body,success) => {
-        setBusy(true)
+        setBusy(true);warn(null)
+        let submitted=false
         try {
           const res=await api('/libu/'+route,body)
+          submitted=true
           if(route==='edict') {open(res.edict.id);resetDraft();}
           notify(res.edict?.note || success)
           await onReload()
-        } catch(error) { notify(error.message,true) }
+        } catch(error) {
+          warn({page,projectId,id:body.edictId||'',text:submitted?'操作已提交，刷新失败。请核对最新状态，不要重复办理。':handlingAdvice(error.message)})
+          if(!submitted)notify(error.message,true)
+        }
         finally { setBusy(false); await load() }
       }
       if (loading||(!failure&&loadedProject!==projectId)) return h('div',{role:'status'},'正在读取编排数据…')
@@ -8793,11 +8908,16 @@ const SSLComponents = {
           sheet.done(note)
         }}),
         h('div', { className: 'sh-orchestration','data-split':page==='pending'&&!!localId&&!desk.board },
+        problem&&problem.page===page&&problem.projectId===projectId&&(!problem.id||problem.id===selected)&&
+          h('div',{className:'case-problem',role:'alert'},
+            h('span',null,problem.text),
+            h('button',{className:'sh-btn',disabled:busy,onClick:async()=>{try{await onReload();if(await load())warn(null)}catch{notify('刷新失败，请稍后再试',true)}}},'核对进度'),
+            h('button',{className:'sh-btn','aria-label':'关闭办理提示',onClick:()=>warn(null)},'×')),
         ['pending','memorials','史馆'].includes(page)&&!localId&&h('nav',{className:'paper-range','aria-label':'办理范围'},
           [['all','项目与独立办差'],['project','仅当前项目'],['solo','仅独立办差']].map(([id,name])=>
             h('button',{type:'button',key:id,'aria-pressed':range===id,onClick:()=>{setRange(id);setShelf(null);setDesk(prev=>({board:prev.board}));setHistory({})}},name))),
         page==='memorials'&&h('div',{hidden:!!localId},h(DeliveryCenter,{key:JSON.stringify([projectId,range]),target:range==='all'&&shelf?.projectId===projectId?shelf:null,edicts:visibleEdicts,tasks:rangeTasks,open:inspect,setOpenTask})),
-        page==='pending'&&h('div',{className:'paper-queue',hidden:!!localId&&!!desk.board},h(PendingDesk,{closeDetail:leaveDetail,active:localId,go,unavailable:!hosts.length&&!execution.models.length,view:desk,update:setDesk,key:projectId,flow:{...flow,rows:flow.rows.filter(row=>range==='all'||(range==='solo'?!row.task&&!row.items.some(e=>e.sourceTaskId):!!row.task||row.items.some(e=>e.sourceTaskId)))},position:deskPosition,phases,open:inspect,setOpenTask,status})),
+        page==='pending'&&h('div',{className:'paper-queue',hidden:!!localId&&!!desk.board},h(PendingDesk,{alerts,toggleAlerts,closeDetail:leaveDetail,active:localId,go,unavailable:!hosts.length&&!execution.models.length,view:desk,update:setDesk,key:projectId,flow:{...flow,rows:flow.rows.filter(row=>range==='all'||(range==='solo'?!row.task&&!row.items.some(e=>e.sourceTaskId):!!row.task||row.items.some(e=>e.sourceTaskId)))},position:deskPosition,phases,open:inspect,setOpenTask,status})),
         page==='成效与国库'&&h('div', { className: 'sh-metrics' },
           h(StatCard, { label: '在朝', value: running.length, variant: running.length ? 'warn' : '' }),
           h(StatCard, { label: '累计 Token', value: totals.input ? `${Math.round((totals.input + totals.output) / 1000)}K` : '—' }),
@@ -8847,6 +8967,7 @@ const SSLComponents = {
                   canRepair&&h(RepairChoice,{key:item.id+'-'+item.attemptCount,item,disabled:busy||!model,apply:intervene}),
                   recovery&&!requestStep&&!canRepair&&h('section',{className:'sh-item','aria-label':'恢复办理'},
                     h('strong',null,'恢复办理'),
+                    h('p',{role:'status'},handlingAdvice(item.note||item.review?.issues?.[0],item.status)),
                     h('p',null,resumable?'续办前核验 '+finishedSteps.length+' 份成果，文件缺失或变动将停止。'+(remainingSteps.length?'待办 '+remainingSteps.length+' 项，前序办妥后再交接。':'仅重试门下复核，不重办六部。'):'请核对退回意见或失败原因，修改后重新办理。'),
                     remainingSteps.length>0&&h(SidePanel,{title:'待办步骤与批示'},
                     resumable&&remainingSteps.map(s=>h('button',{key:'guide'+s.seq,className:'sh-btn',disabled:busy||!model,onClick:()=>intervene('guide',s)},'补充批示并续办 · 第'+s.seq+'步')),
@@ -9128,6 +9249,21 @@ const SSLComponents = {
       const [refreshId,forceRefresh]=React.useState(0)
       const formKey=JSON.stringify([modal?.type,modal?.project?.id||projectId,modal?.project?.updatedAt,modal?.draft])
       const finishForm=()=>{drawerDrafts.delete(formKey);locations(drawerDrafts).delete(formKey);setModal(null)}
+      const [summary,report]=React.useState({count:0})
+      const [alerts,enable]=React.useState(()=>{
+        try{return window.Notification?.permission==='granted'&&window.localStorage.getItem('sansheng.alert.1')==='1'}catch{return false}
+      })
+      const toggleAlerts=async()=>{
+        try{
+          const next=!alerts
+          if(next&&await window.Notification.requestPermission()!=='granted'){
+            notify('未获系统通知权限，仍可在御案查看新进展',true);return
+          }
+          enable(next)
+          try{window.localStorage.setItem('sansheng.alert.1',next?'1':'0')}catch{}
+          notify(next?'后台仅提醒进展数量，页面关闭后停止':'已关闭后台提醒')
+        }catch{notify('系统通知不可用，请在御案查看新进展',true)}
+      }
       const [toast, setToast] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
 
@@ -9168,14 +9304,14 @@ const SSLComponents = {
       const project = state.projects.find(item => item.id === projectId) || state.projects[0] || null
       const tasks = state.tasks.filter(task => (!project || task.projectId === project.id) && (!department || task.department === department) && (!search || `${task.title} ${task.description} ${task.assignee}`.toLowerCase().includes(search.toLowerCase())))
       const health = project?.health || { healthy: 0, warning: 0, attention: 0, overdue: 0, blocked: 0, highRisks: 0, progress: 0, total: 0, done: 0 }
-      const alerts=[['逾期',health.overdue],['阻塞',health.blocked],['高风险',health.highRisks]].filter(([,n])=>n>0)
+      const healthAlerts=[['逾期',health.overdue],['阻塞',health.blocked],['高风险',health.highRisks]].filter(([,n])=>n>0)
       const Board = tab==='board'&&project&&h('div',{className:'sh-tracker'},
         h('section',{className:'court-board-tools'},
         h('div',{className:'sh-actions sh-board-progress'},
           h('b',null,'总体进度 '+(health.progress||0)+'%'),
           h('progress',{'aria-label':'总体进度',value:health.progress,max:100}),
           h('span',null,'在办 '+(health.open||0)),
-          alerts.map(([name,n])=>h('span',{key:name,className:'sh-chip error'},name+' '+n)),
+          healthAlerts.map(([name,n])=>h('span',{key:name,className:'sh-chip error'},name+' '+n)),
           health.costWarning&&h('span',{className:'sh-chip error'},'预算预警')),
         h('div', { className: 'sh-filters' },
           h(Select, { label:'看板项目', value: project.id, onChange: setProjectId }, state.projects.map(item => h('option', { key: item.id, value: item.id }, item.title))),
@@ -9241,15 +9377,15 @@ const SSLComponents = {
         window.requestAnimationFrame(()=>desk.current?.querySelector('.sh-documents .sh-launcher')?.click())
       }
       const court=['pending','memorials','朝堂','值房','成效与国库','史馆','群臣市场'].includes(tab)
-      return h('div', { ref:desk,'data-layout':'paper','data-sansheng': '', className:'sh-jade','data-ui-build':'3.1.0','data-page':tab },
+      return h('div', { ref:desk,'data-layout':'paper','data-sansheng': '', className:'sh-jade','data-ui-build':'3.2.0','data-page':tab },
         h('style', null, CSS),
         h(InkScroll),
         h('header', { className: 'sh-head' },
           h('div', { className: 'sh-titlebar' }, h('div', { className: 'sh-brand' }, h('div', { className: 'sh-seal' }, '政'), h('div', null, h('h1', null, '三省六部'))), h('div', { className: 'sh-actions' }, h(QuickJump,{items:shortcuts,visit:jump}),h('button',{className:'sh-btn',onClick:()=>setChatOpen(true)},'君臣密奏'),
             loadError&&h('small',{role:'status'},'未更新'),h('button',{className:'sh-btn','aria-label':'刷新',title:loadError?'重新读取最新数据':'刷新',onClick:()=>forceRefresh(x=>x+1)},'↻'))),
           h('nav',{className:'sh-tabs','aria-label':'三省六部'},tabItems.map(([id,label,title])=>
-            h('button',{key:id,className:'sh-tab',title,'aria-label':label,'aria-current':parent===id?'page':undefined,
-              onClick:()=>visit(id)},label))),
+            h('button',{key:id,className:'sh-tab',title:id==='pending'&&summary.count?summary.label:title,'aria-label':label,'aria-current':parent===id?'page':undefined,
+              onClick:()=>visit(id)},label,id==='pending'&&summary.count>0&&h('span',{className:'flow-badge',role:'status','aria-label':summary.label,'data-count':summary.count>99?'99+':summary.count})))),
         ),
         h(Palace),
         h('div',{className:'palace-mark','aria-hidden':true},'朝堂',h('span',null,'御前')),
@@ -9267,7 +9403,7 @@ const SSLComponents = {
               [...sections[parent],...(parent==='值房'?access:[])].map(navButton)):
               h('span',{className:'court-caption'},'办差成果中心')),
           h('div',{className:'sh-workspace'},
-          h('div',{hidden:!court&&!openTask},h(OrchestrationView,{refreshId,editOffice:id=>{officeTarget.current=id;setTab('roles')},lookup:q=>{setPmiQuery(q);setTab('pmi')},projectId:project?.id,state,notify,onReload:reload,page:tab,go:setTab,decree,setChatOpen,setProjectId,setModal,setOpenTask},
+          h('div',{hidden:!court&&!openTask},h(OrchestrationView,{alerts,toggleAlerts,report,refreshId,editOffice:id=>{officeTarget.current=id;setTab('roles')},lookup:q=>{setPmiQuery(q);setTab('pmi')},projectId:project?.id,state,notify,onReload:reload,page:tab,go:setTab,decree,setChatOpen,setProjectId,setModal,setOpenTask},
             openTask !== null ? h(TaskDrawer, { drafts:drawerDrafts,key:JSON.stringify([openTask.projectId,openTask.id]),viewEdict:id=>{setOpenTask(null);setTab('朝堂');setDecree({id})},task: state.tasks.find(t=>t.id===openTask.id&&t.projectId===openTask.projectId)||openTask, project: state.projects.find(item => item.id === openTask.projectId), onClose: () => setOpenTask(null), onChanged: reload, notify }) : null)),
           tab==='board'&&!project&&h(Empty,{text:'请先建立项目章程。',action:'新建项目',onAction:()=>setModal({type:'project'})}),
           h('div', { id: 'sh-panel-host' },

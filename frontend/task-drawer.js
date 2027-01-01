@@ -20,7 +20,18 @@
         else drafts.delete(workKey)
       },[workKey,hasDraft,drafts,task.result,result,comment,deliverable,pendingFiles])
 
-      const act = async fn => { setBusy(true); try { await fn(); await onChanged(); } catch (error) { notify(error.message, true) } finally { setBusy(false) } }
+      const [issue,setIssue]=React.useState('')
+      const act=async fn=>{
+        if(busy)return
+        setBusy(true);setIssue('')
+        let submitted=false
+        try { await fn();submitted=true;await onChanged() }
+        catch(error){
+          pages.current?.scrollTo?.(0,0)
+          setIssue(submitted?'操作已提交，请刷新查看最新结果。':handlingAdvice(error.message))
+          if(!submitted)notify(error.message,true)
+        }finally{setBusy(false)}
+      }
       const removeDeliverableFile = (deliverable, file, fileIndex) => act(async () => {
         if (file.path) await api('/attachment/delete', { relativePath: file.path })
         await api('/task/deliverable/remove-file', {
@@ -74,6 +85,11 @@
             h('div',{className:'sh-tools',role:'group','aria-label':'办理视图'},sections.map(([id,label])=>
               h('button',{key:id,'data-view':id,'aria-pressed':view===id,disabled:busy,onClick:()=>chooseView(id)},label))),
             h('div',{ref:pages,className:'case-pages'},
+            issue&&h('div',{role:'alert',className:'case-problem'},
+              h('span',null,issue),
+              h('button',{className:'sh-btn',disabled:busy,onClick:async()=>{
+                try{await onChanged();setIssue('')}catch{setIssue('暂时无法刷新，稍后再核对进度。')}
+              }},'核对进度')),
             tab('results',h('div',{className:'sh-result-body'},
               !task.result&&!task.deliverables?.length&&h('p',null,'暂无成果，可在执行与回奏中填写结果，或登记交付文件。'),
               h(TaskSave.Provider,{value:task.status==='done'||task.dispatch?.edictId?null:{saveText,busy}},

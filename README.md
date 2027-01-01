@@ -1,8 +1,8 @@
-# 三省六部 3.1 · 多智能体协作工作台
+# 三省六部 3.2 · 多智能体协作工作台
 
 把一件事从提出要求办到交付定稿。你可以先问丞相，再让多个部门分头办理，最后在一处核对原稿、修订稿和批注。适用于 DeepSeek Harness（DSH），其他智能体可通过 MCP 接入获准的功能。
 
-[下载 3.1.0 安装包](https://github.com/jasonbenw/dsh-sansheng-libu/releases/download/v3.1.0/dsh-sansheng-libu-3.1.0.tgz) · [首次使用](docs/START.md) · [智能体接入](docs/AGENT_INTEGRATION.md) · [版本记录](docs/RELEASES.md)
+[下载 3.2.0 安装包](https://github.com/jasonbenw/dsh-sansheng-libu/releases/download/v3.2.0/dsh-sansheng-libu-3.2.0.tgz) · [首次使用](docs/START.md) · [智能体接入](docs/AGENT_INTEGRATION.md) · [版本记录](docs/RELEASES.md)
 
 **直接安装，无需添加索引源**　打开 DSH「插件 → 添加插件」，粘贴下面的包名，核对来源后点「安装 → 立即启用」。
 
@@ -68,7 +68,15 @@ dsh-sansheng-libu
 
 ![奏折阁 · 签收后找定稿](screenshots/v3-files.jpg)
 
-### 3.1 的日常操作
+### 3.2 新增体验
+
+在御案查看未读进展，按需开启后台提醒。提交结果不明时可以先核对办理记录。核阅长文时，可只看尚未核对的修改。以下为模拟材料和演示界面。
+
+![御案提醒及异常处理](screenshots/v32-progress.png)
+
+![仅查看待核对修改](screenshots/v32-revision.png)
+
+### 日常操作
 
 从奏折阁点开待签收稿，直接查看回奏或核对文件。半屏用「定位签收栏」回到意见区。未提交的批示只在当前页面暂存。
 
