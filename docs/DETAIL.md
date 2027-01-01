@@ -2,11 +2,9 @@
 
 把一件事从提出要求办到交付定稿。你可以先问丞相，再让多个部门分头办理，最后在一处核对原稿、修订稿和批注。适用于 DeepSeek Harness（DSH），其他智能体可通过 MCP 接入获准的功能。
 
-[下载 3.2.0 安装包](https://github.com/jasonbenw/dsh-sansheng-libu/releases/download/v3.2.0/dsh-sansheng-libu-3.2.0.tgz) · [首次使用](START.md) · [智能体接入](AGENT_INTEGRATION.md) · [版本记录](RELEASES.md)
+**免加源安装**　进入 DSH「插件 → 添加插件」，填写 `dsh-sansheng-libu`，核对来源后点「安装 → 立即启用」。已有 npm 旧版可打开插件详情的「版本信息」检查更新。
 
-**在 DSH 安装**　打开「插件 → 发现」，选中已收录的索引源，搜索「三省六部」。核对包名 `dsh-sansheng-libu` 和仓库 `jasonbenw/dsh-sansheng-libu`。搜不到时，在「索引源」中添加下方地址并切换到「三省六部 · 官方发布」。
-
-`https://raw.githubusercontent.com/jasonbenw/dsh-sansheng-libu/main/market/index.json`
+[安装与升级图解](START.md) · [通过社区发现安装](START.md#通过社区发现安装) · [智能体接入](AGENT_INTEGRATION.md) · [版本记录](RELEASES.md)
 
 **第一次试用**　打开「值房 → 初入朝堂」预演流程。实际办差前请核对模型、外发范围和费用。以下为虚构书展项目的隔离演示，未使用真实业务材料。
 
